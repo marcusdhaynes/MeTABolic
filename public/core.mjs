@@ -4,8 +4,8 @@ export function positive(x){return typeof x==='number'&&Number.isFinite(x)&&x>=0
 export function normalize(raw){return Object.fromEntries(NUTRIENTS.map(k=>[k,positive(raw[k])?raw[k]:null]))}
 export function portion(raw,grams){if(!positive(grams)||grams===0)throw Error('Enter a positive portion');return Object.fromEntries(Object.entries(normalize(raw)).map(([k,v])=>[k,v===null?null:v*grams/100]))}
 export function tabs(kcal,target){if(!positive(kcal)||!positive(target)||target===0)return null;return kcal*20/target}
-export function displayTabs(value){return value===null?'—':String(Math.round(value*10)/10)}
-export function totals(entries){const out={};for(const k of NUTRIENTS){let sum=0,missing=0;for(const e of entries){const v=e.nutrients?.[k];if(positive(v))sum+=v;else missing++}out[k]={sum,missing}}return out}
+export function displayTabs(value){return value===null?'—':String(Math.round((value+Number.EPSILON*Math.max(1,Math.abs(value))*4)*10)/10)}
+export function totals(entries){const out={};for(const k of NUTRIENTS){let sum=0,missing=0,correction=0;for(const e of entries){const v=e.nutrients?.[k];if(positive(v)){const y=v-correction,t=sum+y;correction=(t-sum)-y;sum=t}else missing++}out[k]={sum,missing}}return out}
 export function dayKey(date=new Date()){return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-')}
 export function validEntry(e){return !!e&&typeof e.id==='string'&&typeof e.name==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(e.date)&&positive(e.grams)&&e.grams>0&&positive(e.nutrients?.kcal)}
 export function estimateMET(met,kg,minutes){return [met,kg,minutes].every(positive)&&kg>0?met*3.5*kg*minutes/200:null}
