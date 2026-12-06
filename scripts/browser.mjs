@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import { chromium, firefox, webkit } from 'playwright';
+import {spawn} from 'node:child_process';
+const port=18889, base='http://localhost:'+port;
+const server=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:String(port)},stdio:'inherit'});
+let pass=0;function ok(name){console.log('PASS '+name);pass++}
+try{
+for(let i=0;i<80;i++){try{const r=await fetch(base);if(r.ok)break}catch{}if(i===79)throw Error('server not started');await new Promise(r=>setTimeout(r,150))}
+for(const [engine,kind] of [[chromium,'Chromium'],[firefox,'Firefox'],[webkit,'WebKit']]){
+const browser=await engine.launch();try{
+const ctx=await browser.newContext({viewport:{width:360,height:740},reducedMotion:'reduce'});const p=await ctx.newPage();const errors=[];p.on('pageerror',e=>errors.push(e.message));await p.goto(base);await p.getByRole('heading',{name:'Make today count.'}).waitFor();ok(kind+' app shell');
+assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);ok(kind+' responsive width');
+await p.getByRole('button',{name:'Settings',exact:true}).click();await p.locator('#target input').fill('2000');await p.locator('#target button').click();await p.getByRole('button',{name:'ocean',exact:true}).click();assert.equal(await p.locator('html').getAttribute('data-theme'),'ocean');ok(kind+' goal and theme');
+await p.getByRole('button',{name:'Food',exact:true}).click();await p.locator('#manual [name=name]').fill('Test rice');await p.locator('#manual [name=kcal]').fill('200');await p.locator('#manual [name=grams]').fill('50');await p.locator('#manual [name=protein]').fill('5');await p.locator('#manual button').click();await p.getByText('Test rice',{exact:true}).waitFor();await p.getByRole('button',{name:'Today',exact:true}).click();await p.getByText('100 kcal logged',{exact:true}).waitFor();assert.equal(await p.locator('.ring strong').textContent(),'19');ok(kind+' food and TAB calculation');
+await p.getByRole('button',{name:'Food',exact:true}).click();await p.locator('#savemeal [name=name]').fill('Breakfast template');await p.locator('#savemeal button').click();await p.getByText('Breakfast template',{exact:true}).waitFor();await p.locator('[data-repeat-meal]').click();assert.equal(await p.getByText('Test rice',{exact:true}).count(),2);ok(kind+' meal reuse');
+await p.locator('#search [name=q]').fill('rice');await p.locator('#search button[type=submit],#search button.primary').first().click();await p.locator('#results [data-result]').waitFor();ok(kind+' local catalog');
+await p.getByRole('button',{name:'Move',exact:true}).click();await p.locator('#moveform [name=name]').fill('Walk');await p.locator('#moveform [name=minutes]').fill('20');await p.locator('#moveform button').click();await p.getByText('Walk',{exact:true}).waitFor();ok(kind+' activity diary');
+await p.getByRole('button',{name:'Progress',exact:true}).click();await p.locator('#weight [name=kg]').fill('70');await p.locator('#weight button').click();await p.getByText('70 kg',{exact:true}).waitFor();ok(kind+' progress measurement');
+await p.reload();await p.getByText('70 kg',{exact:true}).waitFor();assert.equal(await p.locator('html').getAttribute('data-theme'),'ocean');ok(kind+' local persistence');
+assert.deepEqual(errors,[]);ok(kind+' no runtime errors');
+if(kind==='Chromium'){await p.evaluate(()=>navigator.serviceWorker.ready);await p.waitForFunction(()=>!!navigator.serviceWorker.controller);await ctx.setOffline(true);await p.reload();await p.getByText('70 kg',{exact:true}).waitFor();ok(kind+' offline reload');await ctx.setOffline(false)}
+await ctx.close();
+}finally{await browser.close()}}
+console.log('Total browser checks: '+pass);
+}finally{server.kill()}

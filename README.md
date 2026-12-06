@@ -23,3 +23,6 @@ Set FDC_API_KEY for USDA queries. OFF_USER_AGENT must contain a real project con
 This is an initial functional foundation, not a top-20-app feature-parity or clinically validated product. Native packaging, wearables, camera fallback, recipe parsing, full micronutrients, regional database ingestion, cloud sync, nutrition professional review, privacy review, localization, store signing and device testing are tracked in docs/ROADMAP.md.
 
 The app header uses a compact vector trace of the approved bilingual artwork. Reusable meal templates and the browser install prompt are included in this preview.
+
+## Public preview
+GitHub Pages deploys only the public/ shell after qualification. Local diary and previously logged foods work without a backend; external catalog searches require a trusted server proxy. No cloud sync or medical validation is implied. CI exercises actual Chromium, Firefox and WebKit engines, including a narrow viewport and offline reload.
