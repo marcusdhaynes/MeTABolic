@@ -1,2 +1,23 @@
 # MeTABolic
-Global points-based nutrition and weight management.
+A global nutrition and fitness journal with a simple TAB energy budget and a transparent nutrient layer.
+
+## Run
+Node.js 22+; no dependencies. `npm start` serves the app and catalog proxy on http://localhost:8080. `npm test` runs deterministic engine and adapter tests. Static files in public/ form an installable PWA when served over HTTPS. The static build does not have a live catalog proxy; set a trusted HTTPS proxy in Settings. Local records are not cloud-synced.
+
+Set FDC_API_KEY for USDA queries. OFF_USER_AGENT must contain a real project contact before enabling Open Food Facts in production. Configure PORT as needed. The server accepts only fixed catalog endpoints, no user-provided URLs. Production deployment needs HTTPS, operational rate limiting and provider quota monitoring.
+
+## Architecture
+- Motion-first responsive app shell, theme tokens, reduced-motion accessibility, offline app shell, local-first journal.
+- Versioned energy engine with exact kcal internally, 20 nominal daily TABs, rounding only at presentation; nutrient quality remains separate and optional. No automatic exercise credit, punitive messages or restrictive default goal. Energy target is user-entered; no medical recommendations.
+- Source-specific adapters; retain source, reference ID, portion basis, missing values and provenance. Do not merge or redistribute incompatible datasets.
+- Somniel Supabase schema app_metabolic is reserved. No credentials or personal records in Git. Authenticated cloud sync requires a reviewed API and user consent.
+
+## Data sources
+- Open Food Facts: https://world.openfoodfacts.org/ (ODbL; image licenses separate). Barcode and full-text search through a rate-limited proxy. Attribution is shown.
+- USDA FoodData Central: https://fdc.nal.usda.gov/api-guide/ (public domain, API key). Search adapter; verify serving units and nutrient mapping.
+- wger: https://wger.de/en/software/api (exercise catalog, per-record licensing; no images copied).
+- 2024 Adult Compendium: https://pacompendium.com/ (reference for MET estimates; bulk integration requires license review).
+- FDA nutrition label reference: https://www.fda.gov/food/nutrition-facts-label/how-understand-and-use-nutrition-facts-label
+
+## Release gates
+This is an initial functional foundation, not a top-20-app feature-parity or clinically validated product. Native packaging, wearables, camera fallback, recipe parsing, full micronutrients, regional database ingestion, cloud sync, nutrition professional review, privacy review, localization, store signing and device testing are tracked in docs/ROADMAP.md.

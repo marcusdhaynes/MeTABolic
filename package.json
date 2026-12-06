@@ -1,0 +1,14 @@
+{
+  "name": "metabolic",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test",
+    "check": "node --check server.mjs && node --check public/app.mjs && node --check public/core.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

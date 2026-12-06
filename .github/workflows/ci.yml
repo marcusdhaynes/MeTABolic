@@ -1,0 +1,23 @@
+name: MeTABolic qualification
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: npm run check
+      - run: npm test
+      - name: Verify app shell
+        run: node --input-type=module -e "import {spawn} from 'node:child_process'; const p=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:'18888'}}); try { for(let i=0;i<50;i++){try{const r=await fetch('http://localhost:18888');if(r.ok && (await r.text()).includes('MeTABolic'))process.exitCode=0;else throw Error('Invalid shell');break}catch{if(i===49)throw Error('Server startup failed');await new Promise(r=>setTimeout(r,100))}} } finally {p.kill()}"
