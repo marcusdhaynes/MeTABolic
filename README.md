@@ -26,3 +26,6 @@ The app header uses a compact vector trace of the approved bilingual artwork. Re
 
 ## Public preview
 GitHub Pages deploys only the public/ shell after qualification. Local diary and previously logged foods work without a backend; external catalog searches require a trusted server proxy. No cloud sync or medical validation is implied. CI exercises actual Chromium, Firefox and WebKit engines, including a narrow viewport and offline reload.
+
+## 2.0 redesign
+The hosted release ingests USDA SR Legacy, Foundation Foods and FNDDS archives into a lazy-loaded public-domain catalog. SR Legacy must contain at least 6,000 records before publishing. Other source counts appear in build logs. The bundled search works without a key. Open Food Facts and wger web queries are best-effort, subject to upstream CORS, quotas and availability; an identified proxy is recommended for production. Whole TAB display conserves the rounded total and retains exact calories. Optional nutrient compass is descriptive only; no validated nutrition quality or superiority claim. Local workout templates, rest timer, sleep/steps and nutrient targets added. No personal records sent to catalog providers.

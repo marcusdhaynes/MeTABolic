@@ -5,3 +5,7 @@ test('missing values remain missing',()=>{assert.equal(normalize({fiber:null}).f
 test('OFF units and kJ fallback',()=>{const x=fromOFF({code:'123',nutriments:{energy_100g:418.4,sodium_100g:.25}});assert.ok(Math.abs(x.nutrients.kcal-100)<1e-9);assert.equal(x.nutrients.sodium,250)});
 test('USDA units',()=>{const x=fromFDC({fdcId:123,foodNutrients:[{nutrientId:1008,value:200,unitName:'KCAL'},{nutrientId:1093,value:12,unitName:'MG'},{nutrientId:1003,value:3,unitName:'MG'}]});assert.equal(x.nutrients.kcal,200);assert.equal(x.nutrients.protein,null);assert.equal(x.nutrients.sodium,12)});
 test('MET estimate is separate and entry validation',()=>{assert.equal(estimateMET(4,70,30),147);assert.equal(validEntry({id:'a',name:'a',date:'2026-12-06',grams:100,nutrients:{kcal:10}}),true)});
+
+import {tabLedger,distributeTabs,nutritionCoverage} from '../public/core.mjs';
+test('whole TAB ledger conserves rounded total across tiny entries',()=>{const entries=Array.from({length:25},()=>({nutrients:{kcal:18}}));assert.equal(distributeTabs(entries,2000).reduce((a,b)=>a+b,0),tabLedger(entries,2000).used);assert.equal(tabLedger(entries,2000).used,5);assert.equal(tabLedger(entries,2000).calorieErrorMax,50)});
+test('nutrient coverage reports missing values rather than rewarding absent data',()=>{assert.equal(nutritionCoverage([{nutrients:{protein:50}}],{protein:50,fiber:25}).score,null);assert.equal(nutritionCoverage([{nutrients:{protein:25,fiber:25}}],{protein:50,fiber:25}).score,75)});

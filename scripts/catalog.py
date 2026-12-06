@@ -1,0 +1,43 @@
+import json,zipfile,urllib.request,io,math,pathlib,time
+SOURCES=[
+ ("SR Legacy","https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_sr_legacy_food_json_2018-04.zip"),
+ ("Foundation Foods","https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_foundation_food_json_2026-10-29.zip"),
+ ("FNDDS 2021-2023","https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_survey_food_json_2024-10-31.zip")]
+MAP={1008:('kcal','KCAL'),1003:('protein','G'),1005:('carbs','G'),1004:('fat','G'),1079:('fiber','G'),2000:('sugar','G'),1063:('sugar','G'),1258:('saturatedFat','G'),1093:('sodium','MG'),1087:('calcium','MG'),1089:('iron','MG'),1090:('magnesium','MG'),1092:('potassium','MG'),1095:('zinc','MG'),1162:('vitaminC','MG'),1114:('vitaminD','UG'),1178:('vitaminB12','UG'),1177:('folate','UG'),1235:('addedSugar','G')}
+def fetch(url):
+ for i in range(3):
+  try:
+   req=urllib.request.Request(url,headers={'User-Agent':'MeTABolic/2.0 (https://github.com/marcusdhaynes/MeTABolic)'})
+   with urllib.request.urlopen(req,timeout=90) as r:
+    b=r.read(50*1024*1024+1)
+    if len(b)>50*1024*1024: raise ValueError('archive too large')
+    return b
+  except Exception:
+   if i==2: raise
+   time.sleep(3)
+def foods(raw):
+ for k,v in raw.items():
+  if isinstance(v,list) and v and isinstance(v[0],dict) and 'fdcId' in v[0]: return v
+ raise ValueError('No food records in archive')
+out=[];counts={}
+for name,url in SOURCES:
+ try:
+  z=zipfile.ZipFile(io.BytesIO(fetch(url)))
+  file=next(x for x in z.infolist() if x.filename.lower().endswith('.json') and x.file_size<300*1024*1024)
+  records=foods(json.loads(z.read(file)));before=len(out)
+  for p in records:
+   n={}
+   for v in p.get('foodNutrients',[]):
+    d=v.get('nutrient',{}); item=MAP.get(d.get('id'))
+    a=v.get('amount');u=str(d.get('unitName','')).upper().replace('Μ','U').replace('µ','U')
+    if item and u==item[1] and isinstance(a,(float,int)) and math.isfinite(a) and a>=0:n[item[0]]=round(a,5)
+    if d.get('id') in (2047,2048) and u=='KCAL' and isinstance(a,(float,int)) and a>=0 and math.isfinite(a):n.setdefault('kcal',round(a,5))
+   if 'kcal' not in n or not p.get('description'):continue
+   out.append({'id':str(p['fdcId']),'name':p['description'],'source':'USDA '+name,'reference':'https://fdc.nal.usda.gov/food-details/'+str(p['fdcId'])+'/nutrients','nutrients':n})
+  counts[name]=len(out)-before
+ except Exception as e:
+  print(name,'unavailable:',str(e))
+  counts[name]=0
+if counts.get('SR Legacy',0)<6000:raise SystemExit('USDA SR Legacy catalog did not meet minimum coverage')
+pathlib.Path('public/catalog.json').write_text(json.dumps({'sources':counts,'items':out},ensure_ascii=False,separators=(',',':')),encoding='utf-8')
+print('Catalog counts:',counts,'total',len(out))
