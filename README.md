@@ -33,3 +33,5 @@ The hosted release ingests USDA SR Legacy, Foundation Foods and FNDDS archives i
 The Supabase metabolic-catalog edge function uses a public anonymous gateway key solely for public catalog reads, fixed upstream endpoints, no user health data, and durable global minute/day quotas in the private app_metabolic schema. Source availability is checked by CI. Personal diary data remains local; cloud sync needs a dedicated origin and account/session review.
 
 The former wger search endpoint returned 404. The release now includes a pinned, independently searchable Free Exercise DB catalog (public-domain text and metadata; no images copied), with exercise instructions and one-tap use. The mandatory live integration check remains for Open Food Facts barcode lookup. Dataset provenance and counts are validated before publication.
+
+Native platform builds use isolated Electron and Capacitor shells; see docs/NATIVE.md. The ZXing decoder is vendored during releases for browsers without native BarcodeDetector, including photo scanning. Native signing and physical-device qualification are separate gates.

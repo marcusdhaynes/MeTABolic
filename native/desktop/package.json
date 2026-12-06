@@ -1,0 +1,34 @@
+{
+  "name": "metabolic-desktop",
+  "version": "2.0.0",
+  "description": "MeTABolic nutrition and movement",
+  "main": "main.cjs",
+  "private": true,
+  "devDependencies": {
+    "electron": "45.6.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.somniel.metabolic",
+    "productName": "MeTABolic",
+    "files": [
+      "main.cjs",
+      "public/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "mac": {
+      "identity": null,
+      "target": "dir"
+    },
+    "win": {
+      "target": "dir"
+    },
+    "linux": {
+      "target": "dir",
+      "category": "HealthFitness"
+    }
+  }
+}

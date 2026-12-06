@@ -1,0 +1,130 @@
+name: Native platform builds
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'native/**'
+      - 'public/**'
+      - 'scripts/catalog.py'
+      - 'scripts/vendor.mjs'
+      - '.github/workflows/native.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: metabolic-native-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  assets:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24'
+      - run: python3 scripts/catalog.py
+      - run: npm install --no-save --package-lock=false @zxing/browser@0.1.5 && node scripts/vendor.mjs
+      - run: node scripts/check-data.mjs
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: metabolic-web-assets
+          path: public
+          retention-days: 5
+  desktop:
+    needs: assets
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: Windows
+          - os: macos-latest
+            name: macOS
+          - os: ubuntu-24.04
+            name: Linux
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: metabolic-web-assets
+          path: native/desktop/public
+      - name: Install pinned direct dependencies
+        working-directory: native/desktop
+        run: npm install --no-audit --no-fund
+      - name: Build native desktop bundle
+        working-directory: native/desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --dir --publish never
+      - name: Package bundle preserving executable metadata
+        shell: bash
+        working-directory: native/desktop
+        run: tar -czf MeTABolic-${{ matrix.name }}.tar.gz -C dist .
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: MeTABolic-${{ matrix.name }}
+          path: native/desktop/MeTABolic-${{ matrix.name }}.tar.gz
+          if-no-files-found: error
+  android:
+    needs: assets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: metabolic-web-assets
+          path: native/mobile/public
+      - working-directory: native/mobile
+        run: npm install --no-audit --no-fund && npx cap add android && python3 permissions.py android && npx cap sync android
+      - working-directory: native/mobile/android
+        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: MeTABolic-Android-debug
+          path: native/mobile/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+  ios:
+    needs: assets
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: metabolic-web-assets
+          path: native/mobile/public
+      - working-directory: native/mobile
+        run: npm install --no-audit --no-fund && npx cap add ios && python3 permissions.py ios && npx cap sync ios
+      - working-directory: native/mobile
+        run: xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO -derivedDataPath build
+      - working-directory: native/mobile
+        run: tar -czf MeTABolic-iOS-simulator.tar.gz -C build/Build/Products/Debug-iphonesimulator App.app
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: MeTABolic-iOS-simulator
+          path: native/mobile/MeTABolic-iOS-simulator.tar.gz
+          if-no-files-found: error

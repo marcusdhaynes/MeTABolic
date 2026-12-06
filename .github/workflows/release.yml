@@ -38,6 +38,8 @@ jobs:
           persist-credentials: false
       - name: Ingest official USDA food composition archives
         run: python3 scripts/catalog.py
+      - name: Bundle camera and image barcode decoder
+        run: npm install --no-save --package-lock=false @zxing/browser@0.1.5 && node scripts/vendor.mjs
       - name: Verify bundled food and exercise catalogs
         run: node scripts/check-data.mjs
       - uses: actions/configure-pages@v5
