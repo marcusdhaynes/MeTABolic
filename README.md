@@ -21,3 +21,5 @@ Set FDC_API_KEY for USDA queries. OFF_USER_AGENT must contain a real project con
 
 ## Release gates
 This is an initial functional foundation, not a top-20-app feature-parity or clinically validated product. Native packaging, wearables, camera fallback, recipe parsing, full micronutrients, regional database ingestion, cloud sync, nutrition professional review, privacy review, localization, store signing and device testing are tracked in docs/ROADMAP.md.
+
+The app header uses a compact vector trace of the approved bilingual artwork. Reusable meal templates and the browser install prompt are included in this preview.

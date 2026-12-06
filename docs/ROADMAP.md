@@ -1,6 +1,6 @@
 # Delivery plan and acceptance criteria
 ## Foundation implemented
-Responsive app shell, four themes, reduced motion, local journal, nutrition totals, exact energy/TAB computation, food lookup and manual entry, camera barcode detection when supported, manual exercise and strength logging, exercise search, weight, water, export/import, offline shell, source attribution, cross-OS core CI.
+Responsive app shell, four themes, reduced motion, local journal, nutrition totals, exact energy/TAB computation, food lookup and manual entry, reusable meal templates, browser installation prompt, camera barcode detection when supported, manual exercise and strength logging, exercise search, weight, water, export/import, offline shell, source attribution, cross-OS core CI.
 ## Competitive parity backlog (not yet implemented)
 Nutrition comparison set: MyFitnessPal, Lose It!, Cronometer, MacroFactor, FatSecret, MyNetDiary, Yazio, Lifesum, Noom, WW. Fitness comparison set: Apple Fitness, Fitbit, Garmin Connect, Strava, Nike Training Club, Peloton, Fitbod, Strong, Hevy, Caliber. This is a feature benchmark, not an asserted current ranking.
 - Nutrition: complete micronutrients with regional dietary reference ranges, multi-language foods, regional datasets (FAO/INFOODS and national composition tables with license checks), restaurant coverage, custom foods/recipes, recipe portions, meal planning, shopping lists, photo-assisted estimates with confirmation, label OCR, allergies and dietary filters, repeat meals, favorites, nutrient confidence, data correction workflow.

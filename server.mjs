@@ -1,5 +1,5 @@
 import http from 'node:http';import {readFile} from 'node:fs/promises';import {join} from 'node:path';import {fromOFF,fromFDC} from './public/core.mjs';
-const assets=new Set(['index.html','style.css','app.mjs','core.mjs','sw.js','icon.svg','manifest.webmanifest']);const types={html:'text/html; charset=utf-8',css:'text/css',mjs:'text/javascript',js:'text/javascript',svg:'image/svg+xml',webmanifest:'application/manifest+json'};
+const assets=new Set(['index.html','style.css','app.mjs','core.mjs','sw.js','icon.svg','brand.svg','manifest.webmanifest']);const types={html:'text/html; charset=utf-8',css:'text/css',mjs:'text/javascript',js:'text/javascript',svg:'image/svg+xml',webmanifest:'application/manifest+json'};
 const cache=new Map(),rate=new Map();const json=(res,status,body)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(body))};
 async function get(url,options={}){const r=await fetch(url,{...options,signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error('Upstream unavailable');return r.json()}
 const fields='code,product_name,product_name_en,nutriments';
