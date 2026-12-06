@@ -38,6 +38,8 @@ jobs:
           persist-credentials: false
       - name: Ingest official USDA food composition archives
         run: python3 scripts/catalog.py
+      - name: Verify bundled food and exercise catalogs
+        run: node scripts/check-data.mjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
