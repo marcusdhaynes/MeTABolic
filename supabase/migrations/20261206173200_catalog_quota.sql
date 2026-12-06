@@ -1,0 +1,2 @@
+-- Applied to the dedicated app_metabolic schema.
+create table if not exists app_metabolic.catalog_quota(bucket text primary key, minute_window timestamptz not null, minute_count integer not null check(minute_count>=0), day_window date not null, day_count integer not null check(day_count>=0)); alter table app_metabolic.catalog_quota enable row level security; revoke all on app_metabolic.catalog_quota from public,anon,authenticated,service_role;
