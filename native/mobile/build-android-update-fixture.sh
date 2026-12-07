@@ -19,7 +19,19 @@ python3 permissions.py android
 for code in 100001 100002; do
   python3 configure-android-updater.py --fixture-cert "$pin" --fixture-version "$code"
   npx cap sync android
-  (cd android && chmod +x gradlew && ./gradlew :app:assembleDebug --no-daemon)
+  chmod +x android/gradlew
+  for attempt in 1 2 3; do
+    log="$src/gradle-$code-$attempt.log"
+    if (cd android && ./gradlew :app:assembleDebug --no-daemon) 2>&1 | tee "$log"; then
+      break
+    fi
+    if [[ "$attempt" == 3 ]] || ! grep -Eq "repo\.maven\.apache\.org/.*Received status code 429" "$log"; then
+      exit 1
+    fi
+    delay=$((attempt * 20))
+    echo "Maven Central throttled dependency fetches; retrying this unchanged build in ${delay}s."
+    sleep "$delay"
+  done
   unsigned=android/app/build/outputs/apk/debug/app-debug.apk
   dest="$out/base.apk"
   if [ "$code" = 100002 ]; then dest="$out/site/android-$code/MeTABolic-Android.apk"; fi
