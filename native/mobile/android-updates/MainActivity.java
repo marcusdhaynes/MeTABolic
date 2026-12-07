@@ -23,7 +23,7 @@ public class MainActivity extends BridgeActivity {
         super.load();
     }
 
-    @Override protected void onDestroy() {
+    @Override public void onDestroy() {
         // The diary WebView closes before its updater lease is released.
         super.onDestroy();
         if (protectedDiary && AndroidUpdateGuard.exitBrowser()) AndroidUpdateJob.schedule(this, true);
