@@ -24,7 +24,15 @@ for code in 100001 100002; do
   dest="$out/base.apk"
   if [ "$code" = 100002 ]; then dest="$out/site/android-$code/MeTABolic-Android.apk"; fi
   "$apksigner" sign --ks "$src/isolated.jks" --ks-key-alias fixture --ks-pass pass:qualification --out "$dest" "$unsigned"
-  "$apksigner" verify --print-certs "$dest" | grep -Fx "Signer #1 certificate SHA-256 digest: $pin"
+  report=$("$apksigner" verify --print-certs "$dest")
+  printf '%s\n' "$report"
+  # Build Tools 36 can prefix a signer with its verified scheme ("V2 Signer").
+  # Require all reported certificates to collapse to the exact one qualified pin.
+  actual=$(printf '%s\n' "$report" | sed -En 's/^([Vv][0-9.]+[[:space:]]+)?Signer #[0-9]+ certificate SHA-256 digest: ([a-fA-F0-9]{64})$/\2/p' | tr '[:upper:]' '[:lower:]' | sort -u)
+  if [[ "$actual" != "$pin" ]]; then
+    echo "::error::Fixture APK signer does not exactly match its pinned certificate."
+    exit 1
+  fi
 done
 apk="$out/site/android-100002/MeTABolic-Android.apk"
 jq -nc --arg sha "$(sha256sum "$apk" | cut -d' ' -f1)" --argjson size "$(stat -c %s "$apk")"   '{packageName:"com.somniel.metabolic.updaterfixture",versionCode:100002,tag:"android-100002",sha256:$sha,size:$size}'   > "$out/site/android-latest/metabolic-update.json"
