@@ -26,9 +26,22 @@ for code in 100001 100002; do
   "$apksigner" sign --ks "$src/isolated.jks" --ks-key-alias fixture --ks-pass pass:qualification --out "$dest" "$unsigned"
   report=$("$apksigner" verify --print-certs "$dest")
   printf '%s\n' "$report"
-  # Build Tools 36 can prefix a signer with its verified scheme ("V2 Signer").
-  # Require all reported certificates to collapse to the exact one qualified pin.
-  actual=$(printf '%s\n' "$report" | sed -En 's/^([Vv][0-9.]+[[:space:]]+)?Signer #[0-9]+ certificate SHA-256 digest: ([a-fA-F0-9]{64})$/\2/p' | tr '[:upper:]' '[:lower:]' | sort -u)
+  # Parse both legacy indexed signers and scheme-specific Build Tools 36
+  # signers, including its unnumbered "V3.0 Signer:" spelling.
+  actual=$(printf '%s\n' "$report" | python3 -c '
+import re, sys
+signers = set()
+for line in sys.stdin:
+    if "certificate SHA-256 digest:" not in line:
+        continue
+    match = re.fullmatch(r"(?:V[0-9]+(?:\.[0-9]+)* )?Signer(?: #[1-9][0-9]*)?:? certificate SHA-256 digest: ([a-fA-F0-9]{64})", line.strip())
+    if not match:
+        raise SystemExit("Unrecognized verified certificate output")
+    signers.add(match[1].lower())
+if len(signers) != 1:
+    raise SystemExit("Expected exactly one verified certificate identity")
+print(signers.pop())
+')
   if [[ "$actual" != "$pin" ]]; then
     echo "::error::Fixture APK signer does not exactly match its pinned certificate."
     exit 1
