@@ -1,5 +1,4 @@
 import { execFileSync } from 'node:child_process';
-import { chromium } from 'playwright';
 
 const pkg = 'com.somniel.metabolic.updaterfixture';
 const cmd = (...args) => execFileSync('adb', args, { encoding: 'utf8' }).trim();
@@ -7,21 +6,102 @@ const shell = (...args) => cmd('shell', ...args);
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const installed = () => Number(shell('dumpsys', 'package', pkg).match(/versionCode=(\d+)/)?.[1]);
 const fail = message => { throw Error(message); };
-async function diary() {
-  const pid = shell('pidof', pkg).split(' ')[0];
-  cmd('forward', 'tcp:9439', 'localabstract:webview_devtools_remote_' + pid);
-  let browser;
-  for (let i = 0; i < 30; i++) {
-    try { browser = await chromium.connectOverCDP('http://127.0.0.1:9439', { timeout: 2000 }); break; }
-    catch { await pause(1000); }
-  }
-  if (!browser) fail('No fixture-only WebView DevTools');
-  const page = browser.contexts().flatMap(c => c.pages()).find(p => p.url().startsWith('https://localhost'));
-  if (!page) fail('Local MeTABolic WebView not found');
-  await page.getByRole('button', { name: '+ 250 mL', exact: true }).waitFor();
-  return { browser, page };
+async function evaluate(url, expression) {
+  const socket = new WebSocket(url);
+  return await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => finish(Error('CDP page timed out')), 3500);
+    function finish(error, value) {
+      clearTimeout(timer);
+      if (socket.readyState === WebSocket.OPEN) socket.close();
+      if (error) reject(error); else resolve(value);
+    }
+    socket.addEventListener('error', () => finish(Error('CDP page connection failed')), { once: true });
+    socket.addEventListener('open', () => socket.send(JSON.stringify({
+      id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true }
+    })), { once: true });
+    socket.addEventListener('message', event => {
+      const reply = JSON.parse(event.data);
+      if (reply.id !== 1) return;
+      if (reply.error || reply.result?.exceptionDetails) finish(Error('CDP evaluation rejected'));
+      else finish(null, reply.result?.result?.value);
+    });
+  });
 }
-const launch = () => shell('am', 'start', '-W', '-n', pkg + '/com.somniel.metabolic.MainActivity');
+
+function uiNode(label) {
+  const dump = '/sdcard/metabolic-fixture-ui.xml';
+  shell('uiautomator', 'dump', dump);
+  const xml = shell('cat', dump);
+  for (const node of xml.matchAll(/<node [^>]*>/g)) {
+    const raw = node[0];
+    if (!raw.includes('text="' + label + '"') && !raw.includes('content-desc="' + label + '"')) continue;
+    const bounds = raw.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+    if (bounds) return [Math.round((+bounds[1] + +bounds[3]) / 2), Math.round((+bounds[2] + +bounds[4]) / 2)];
+  }
+}
+
+async function diary(add) {
+  let forwardedPid = '';
+  let lastError = 'not yet attempted';
+  for (let i = 0; i < 18; i++) {
+    try {
+      const pid = shell('pidof', pkg).split(/\s+/)[0];
+      if (!/^\d+$/.test(pid)) throw Error('MeTABolic process not running');
+      if (forwardedPid !== pid) {
+        try { cmd('forward', '--remove', 'tcp:9439'); } catch {}
+        cmd('forward', 'tcp:9439', 'localabstract:webview_devtools_remote_' + pid);
+        forwardedPid = pid;
+      }
+      // Android WebViews can expose /json/list and page sockets without the
+      // browser-level websocket needed by Playwright connectOverCDP.
+      const response = await fetch('http://127.0.0.1:9439/json/list', {signal: AbortSignal.timeout(800)});
+      const entries = await response.json();
+      const target = entries.find(x => {
+        try { return x.type === 'page' && new URL(x.url).origin === 'https://localhost' && x.webSocketDebuggerUrl; }
+        catch { return false; }
+      });
+      if (!target) throw Error('No local diary page among ' + entries.length + ' DevTools targets');
+      const socket = new URL(target.webSocketDebuggerUrl);
+      if (socket.protocol !== 'ws:' || !/^\/devtools\/page\//.test(socket.pathname)) throw Error('Unexpected page websocket');
+      socket.host = '127.0.0.1:9439';
+      const expression = '(() => {' +
+        'if (location.origin!=="https://localhost") return "wrong origin";' +
+        'const button=document.querySelector("[data-water=\\"250\\"]"); if(!button) return "loading";' +
+        'const entries=()=>JSON.parse(localStorage.getItem("metabolic-v1")||"{}").water||[];' +
+        'if (' + String(add) + ' && !entries().some(x=>x.ml===250)) button.click();' +
+        'return entries().length===1 && entries()[0].ml===250 && document.querySelector("main").innerText.includes("250 mL") ? "saved" : "missing";})()';
+      const status = await evaluate(socket.href, expression);
+      if (status === 'saved') { console.log('Verified diary entry through WebView page socket'); return; }
+      lastError = 'diary state: ' + status;
+    } catch (problem) { lastError = problem.message; }
+    await pause(650);
+  }
+  console.log('Page socket unavailable; trying Android accessibility: ' + lastError);
+  if (add) {
+    for (let i = 0; i < 12; i++) {
+      try {
+        if (uiNode('250 mL')) break;
+        const button = uiNode('+ 250 mL');
+        if (button) { shell('input', 'tap', ...button.map(String)); break; }
+      } catch (problem) { lastError = problem.message; }
+      await pause(750);
+    }
+  }
+  for (let i = 0; i < 12; i++) {
+    try {
+      if (uiNode('250 mL')) { console.log('Verified diary entry through Android accessibility'); return; }
+    } catch (problem) { lastError = problem.message; }
+    await pause(750);
+  }
+  console.log(shell('dumpsys', 'activity', 'activities').split('\n').filter(line => line.includes(pkg)).slice(0, 20).join('\n'));
+  console.log(cmd('logcat', '-d', '-s', 'AndroidRuntime:E', 'MeTABolicUpdater:I', 'Capacitor:I', '*:S').slice(-16000));
+  fail('Could not verify the actual water diary entry: ' + lastError);
+}
+const launch = () => {
+  const output = shell('am', 'start', '-W', '-n', pkg + '/com.somniel.metabolic.MainActivity');
+  console.log(output);
+  if (!output.includes('Status: ok') || /\bError:/.test(output)) fail('The installed diary Activity did not launch');
+};
 const firstInstall = () => shell('dumpsys', 'package', pkg).match(/firstInstallTime=[^\r\n]+/)?.[0];
 const active = () => shell('dumpsys', 'activity', 'activities').includes(pkg + '/com.somniel.metabolic.MainActivity');
 
@@ -31,10 +111,7 @@ const first = firstInstall();
 if (!first) fail('Original install timestamp not found');
 cmd('logcat', '-c');
 launch();
-let { browser, page } = await diary();
-await page.getByRole('button', { name: '+ 250 mL', exact: true }).click();
-await page.getByText('250 mL', { exact: true }).waitFor();
-await browser.close();
+await diary(true);
 // One-time source permission is test setup, not an installer interaction.
 shell('appops', 'set', '--uid', pkg, 'REQUEST_INSTALL_PACKAGES', 'allow');
 // For this guard probe only, force the updater check, not installation.
@@ -63,7 +140,5 @@ const logs = cmd('logcat', '-d', '-s', 'MeTABolicUpdater:I', '*:S');
 if (!logs.includes('Android installer result for 100002: 0')) fail('Android did not report a successful commit: ' + logs);
 if (active()) fail('Diary was unexpectedly foregrounded');
 launch();
-({ browser, page } = await diary());
-await page.getByText('250 mL', { exact: true }).waitFor();
-await browser.close();
+await diary(false);
 console.log('PASS: signed fixture upgraded with zero installer interaction after diary closed; water diary and original install retained');
