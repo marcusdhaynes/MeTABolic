@@ -156,8 +156,21 @@ for (let i = 0; i < 150 && installed() === 100001; i++) {
   await pause(3000);
 }
 if (installed() !== 100002 || firstInstall() !== first) fail('Expected a signed in-place fixture upgrade');
-const logs = cmd('logcat', '-d', '-s', 'MeTABolicUpdater:I', '*:S');
-if (!logs.includes('Android installer result for 100002: 0')) fail('Android did not report a successful commit: ' + logs);
+// PackageManager can expose the new version before the installer callback
+// finishes delivery to the replaced app process. Never relaunch until both
+// signals are independently verified and retain the exact status 0 gate.
+let logs = '';
+let result;
+for (let i = 0; i < 40; i++) {
+  const foreground = focus();
+  if (foreground.includes(pkg) || /packageinstaller/i.test(foreground)) fail('Diary or installer appeared while awaiting Android result: ' + foreground);
+  logs = cmd('logcat', '-d', '-s', 'MeTABolicUpdater:I', '*:S');
+  result = logs.match(/Android installer result for 100002: (-?\d+)(?:\r?\n|$)/)?.[1];
+  if (result !== undefined) break;
+  await pause(1000);
+}
+if (result !== '0') fail('Android did not report a successful commit after installed version advanced: ' + logs);
+console.log('Android reported install status 0 for the exact target.');
 if (hasDiary() || focus().includes(pkg) || /packageinstaller/i.test(focus())) fail('Diary or installer was unexpectedly foregrounded');
 launch();
 await diary(false);
