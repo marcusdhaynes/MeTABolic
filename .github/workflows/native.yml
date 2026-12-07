@@ -94,7 +94,7 @@ jobs:
           name: metabolic-web-assets
           path: native/mobile/public
       - working-directory: native/mobile
-        run: npm install --no-audit --no-fund && npx cap add android && python3 permissions.py android && npx cap sync android
+        run: npm install --no-audit --no-fund && npx cap add android && python3 permissions.py android && python3 configure-android-updater.py && npx cap sync android
       - working-directory: native/mobile/android
         run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f

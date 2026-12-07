@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+base=$(pwd)
+out="$base/fixture"
+mkdir -p "$out/site/android-latest" "$out/site/android-100002"
+src=$(mktemp -d)
+trap 'rm -rf "$src"' EXIT
+# Ephemeral diagnostic key only: never stored or uploaded, never used with production package.
+keytool -genkeypair -keystore "$src/isolated.jks" -alias fixture -keyalg RSA -keysize 2048   -validity 7 -storepass qualification -keypass qualification -dname CN=MeTABolic-Local-Fixture
+pin=$(keytool -exportcert -keystore "$src/isolated.jks" -alias fixture -storepass qualification | sha256sum | cut -d' ' -f1)
+test "${#pin}" = 64
+apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+test -x "$apksigner"
+cp -r public native/mobile/public
+cd native/mobile
+npm install --no-audit --no-fund
+npx cap add android
+python3 permissions.py android
+for code in 100001 100002; do
+  python3 configure-android-updater.py --fixture-cert "$pin" --fixture-version "$code"
+  npx cap sync android
+  (cd android && chmod +x gradlew && ./gradlew :app:assembleDebug --no-daemon)
+  unsigned=android/app/build/outputs/apk/debug/app-debug.apk
+  dest="$out/base.apk"
+  if [ "$code" = 100002 ]; then dest="$out/site/android-$code/MeTABolic-Android.apk"; fi
+  "$apksigner" sign --ks "$src/isolated.jks" --ks-key-alias fixture --ks-pass pass:qualification --out "$dest" "$unsigned"
+  "$apksigner" verify --print-certs "$dest" | grep -Fx "Signer #1 certificate SHA-256 digest: $pin"
+done
+apk="$out/site/android-100002/MeTABolic-Android.apk"
+jq -nc --arg sha "$(sha256sum "$apk" | cut -d' ' -f1)" --argjson size "$(stat -c %s "$apk")"   '{packageName:"com.somniel.metabolic.updaterfixture",versionCode:100002,tag:"android-100002",sha256:$sha,size:$size}'   > "$out/site/android-latest/metabolic-update.json"
