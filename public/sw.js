@@ -1,1 +1,44 @@
-const CACHE='metabolic-shell-v8';const ASSETS=['./','./index.html','./style.css','./app.mjs','./core.mjs','./catalog.mjs','./catalog-config.mjs','./scanner.mjs','./icon.svg','./brand.svg','./manifest.webmanifest'];self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS))));self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('metabolic-shell-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==self.location.origin||!u.href.startsWith(self.registration.scope)||u.pathname.startsWith('/api/'))return;if(e.request.mode==='navigate'){e.respondWith(fetch(e.request).catch(()=>caches.match('./index.html')));return}if((u.pathname.endsWith('/catalog.json')||u.pathname.endsWith('/exercises.json')||u.pathname.endsWith('/zxing-browser.min.js'))){e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request).then(async response=>{if(response.ok){const cache=await caches.open(CACHE);await cache.put(e.request,response.clone())}return response})));return}if(ASSETS.some(a=>new URL(a,self.location.href).href===u.href))e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request)))});
+const SCOPE = new URL(self.registration.scope);
+const PREFIX = 'metabolic-shell-v9:' + encodeURIComponent(SCOPE.href) + ':';
+const CACHE = PREFIX + 'METABOLIC_BUILD_ID';
+const resolve = path => new URL(path, SCOPE).href;
+const SHELL = ['./', './index.html', './style.css', './app.mjs', './core.mjs',
+  './catalog.mjs', './catalog-config.mjs', './scanner.mjs',
+  './icon.svg', './brand.svg', './manifest.webmanifest'].map(resolve);
+const URLS = new Set([...SHELL, ...['./catalog.json', './exercises.json',
+  './zxing-browser.min.js'].map(resolve)]);
+
+self.addEventListener('install', event => {
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)));
+});
+self.addEventListener('activate', event => {
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys
+    .filter(key => key.startsWith(PREFIX) && key !== CACHE)
+    .map(key => caches.delete(key)))));
+  // Keep the normal waiting lifecycle; neither take over nor reload an open diary.
+});
+self.addEventListener('fetch', event => {
+  const request = event.request;
+  const url = new URL(request.url);
+  const index = resolve('./index.html');
+  const shellNavigation = request.mode === 'navigate' &&
+    (url.origin + url.pathname === SCOPE.href || url.origin + url.pathname === index);
+  const staticAsset = URLS.has(request.url);
+  if (request.method !== 'GET' || !(staticAsset || shellNavigation)) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    try {
+      // Unversioned shell and config must use the deployed bytes when online.
+      // Network First also lets catalog/vendor content refresh at its own pace.
+      const response = await fetch(request, { cache: 'no-cache' });
+      if (staticAsset && response.ok && response.type === 'basic' && !response.redirected) {
+        try { await cache.put(request, response.clone()); } catch { /* Quota may be full. */ }
+      }
+      return response;
+    } catch (error) {
+      const saved = await cache.match(request) || (shellNavigation ? await cache.match(index) : undefined);
+      if (saved) return saved;
+      throw error;
+    }
+  })());
+});
