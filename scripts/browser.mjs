@@ -34,6 +34,29 @@ await p.reload();await p.getByText('70 kg',{exact:true}).waitFor();assert.equal(
 assert.deepEqual(errors,[]);ok(kind+' no runtime errors');
 if(kind==='Chromium'){await p.evaluate(()=>navigator.serviceWorker.ready);await p.waitForFunction(()=>!!navigator.serviceWorker.controller);await ctx.setOffline(true);await p.reload();await p.getByText('70 kg',{exact:true}).waitFor();ok(kind+' offline reload');await ctx.setOffline(false)}
 await ctx.close();
+
+if(kind==='Chromium'){
+ const authCtx=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce',serviceWorkers:'block'});try{
+ const a=await authCtx.newPage(),errors=[];a.on('pageerror',e=>errors.push(e.message));
+ const nonce='a'.repeat(32),verifier='b'.repeat(43);let exchanged=0,cloud=null,rev=0;
+ await a.addInitScript(({nonce,verifier})=>{if(location.search.includes('metabolic_oauth')&&!location.search.includes('error=')){localStorage.setItem('metabolic.oauth.verifier.v2',JSON.stringify({nonce,verifier,started:Date.now()}))}},{nonce,verifier});
+ await authCtx.route('https://tbrqqjrzknhdnwcpkqro.supabase.co/**',async route=>{
+ const req=route.request(),u=new URL(req.url()),headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET, POST, OPTIONS'};
+ if(req.method()==='OPTIONS'){await route.fulfill({status:204,headers});return}
+ let data,status=200;
+ if(u.pathname==='/auth/v1/token'&&u.searchParams.get('grant_type')==='pkce'){const body=req.postDataJSON();assert.equal(body.auth_code,'fixture-code');assert.equal(body.code_verifier,verifier);exchanged++;data={access_token:'fixture-access',refresh_token:'fixture-refresh',expires_in:3600}}
+ else if(u.pathname==='/auth/v1/user')data={id:'fixture-user',email:'fixture@example.invalid',is_anonymous:false};
+ else if(u.pathname==='/rest/v1/rpc/metabolic_read')data={revision:rev,journal:cloud};
+ else if(u.pathname==='/rest/v1/rpc/metabolic_write'){cloud=req.postDataJSON().payload;data={saved:true,revision:++rev}}
+ else {status=400;data={error_code:'unexpected_fixture_request'}}
+ await route.fulfill({status,headers,contentType:'application/json',body:JSON.stringify(data)})
+ });
+ await a.goto(base+'/?metabolic_oauth='+nonce+'&code=fixture-code');await a.getByRole('heading',{name:'Welcome from Somniel'}).waitFor();
+ assert.equal(exchanged,1);assert.equal(await a.locator('#metabolic-setup').count(),1);assert.equal(await a.evaluate(()=>location.search),'');assert.equal(await a.evaluate(()=>localStorage.getItem('metabolic.oauth.verifier.v2')),null);assert.deepEqual(errors,[]);ok('Chromium authenticated callback renders first-login questionnaire, even in replacement tab fixture');
+ await a.goto(base+'/?metabolic_oauth='+nonce+'&error=oauth_failed');await a.locator('#auth-recovery').waitFor();assert.equal(await a.locator('.aurora-hero').count(),1);ok('Chromium rejected callback keeps dashboard visible and shows recovery');
+ }finally{await authCtx.close()}
+}
+
 const desktop=await browser.newContext({viewport:{width:1280,height:900},reducedMotion:'no-preference'});const dp=await desktop.newPage();await dp.goto(base);await dp.getByRole('button',{name:'Mobile view'}).click();const fr=dp.frameLocator('.dev-preview-stage iframe');await fr.getByRole('heading',{name:'Make today count.'}).waitFor();assert.equal(await fr.locator('html').evaluate(el=>el.ownerDocument.defaultView.innerWidth),390);assert.equal(await fr.locator('#dev-preview-toggle').count(),0);assert.equal(await fr.locator('html').evaluate(el=>getComputedStyle(el).scrollbarWidth==='none'||getComputedStyle(el,'::-webkit-scrollbar').display==='none'),true);await fr.getByRole('button',{name:'Quick log'}).click();await fr.getByRole('heading',{name:'What are you tracking?'}).waitFor();await fr.getByRole('button',{name:'Close quick log'}).click();await fr.locator('[data-water="250"]').click();await fr.locator('.water-strip b').filter({hasText:'250 mL'}).waitFor();await Promise.all([dp.waitForEvent('load'),dp.getByRole('button',{name:'Desktop view'}).click()]);await dp.getByRole('button',{name:'Mobile view'}).waitFor();await dp.locator('.water-strip b').filter({hasText:'250 mL'}).waitFor();ok(kind+' real mobile preview and return');await desktop.close();
 }finally{await browser.close()}}
 console.log('Total browser checks: '+pass);
