@@ -156,9 +156,7 @@ jobs:
             "${active[@]}" --output candidate/metabolic-update.json
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: android-production-candidate-not-published
-          path: |
-            candidate/MeTABolic-Android.apk
-            candidate/metabolic-update.json
+          name: android-production-verification-record
+          path: candidate/metabolic-update.json
           if-no-files-found: error
           retention-days: 1
