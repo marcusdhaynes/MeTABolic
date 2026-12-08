@@ -43,8 +43,8 @@ if(kind==='Chromium'){
  // browser context. This avoids network/CORS dependencies without bypassing
  // token exchange, account verification, journal synchronization or rendering.
  await a.addInitScript(({nonce,verifier})=>{
-  const nativeFetch=window.fetch.bind(window),project='https://tbrqqjrzknhdnwcpkqro.supabase.co';let cloud=null,rev=0;
-  window.__authFixture={exchanged:0,requests:[],failure:null};
+  const nativeFetch=window.fetch.bind(window),project='https://tbrqqjrzknhdnwcpkqro.supabase.co';let cloud=JSON.parse(sessionStorage.getItem('fixture.cloud')||'null'),rev=Number(sessionStorage.getItem('fixture.rev')||0);
+  window.__authFixture=JSON.parse(sessionStorage.getItem('fixture.trace')||'null')||{exchanged:0,requests:[],failure:null};
   if(location.search.includes('metabolic_oauth')&&!location.search.includes('error='))localStorage.setItem('metabolic.oauth.verifier.v2',JSON.stringify({nonce,verifier,started:Date.now()}));
   window.fetch=async(input,init={})=>{
    const u=new URL(typeof input==='string'?input:input.url,location.href);if(u.origin!==project)return nativeFetch(input,init);
@@ -52,16 +52,17 @@ if(kind==='Chromium'){
    if(u.pathname==='/auth/v1/token'&&u.searchParams.get('grant_type')==='pkce'){
     if(body?.auth_code!=='fixture-code'||body?.code_verifier!==verifier){window.__authFixture.failure='PKCE mismatch';return new Response('{}',{status:400})}
     window.__authFixture.exchanged++;data={access_token:'fixture-access',refresh_token:'fixture-refresh',expires_in:3600}
-   }else if(u.pathname==='/auth/v1/user')data={id:'fixture-user',email:'fixture@example.invalid',is_anonymous:false};
+   }else if(u.pathname==='/auth/v1/token'&&u.searchParams.get('grant_type')==='refresh_token'){if(body?.refresh_token!=='fixture-refresh')return new Response('{}',{status:401});data={access_token:'fixture-access',refresh_token:'fixture-refresh',expires_in:3600}}
+   else if(u.pathname==='/auth/v1/user')data={id:'fixture-user',email:'fixture@example.invalid',is_anonymous:false};
    else if(u.pathname==='/rest/v1/rpc/metabolic_read')data={revision:rev,journal:cloud};
-   else if(u.pathname==='/rest/v1/rpc/metabolic_write'){if(body.expected_revision!==rev)data={saved:false};else {cloud=body.payload;data={saved:true,revision:++rev}}}
+   else if(u.pathname==='/rest/v1/rpc/metabolic_write'){if(body.expected_revision!==rev)data={saved:false};else {cloud=body.payload;data={saved:true,revision:++rev};sessionStorage.setItem('fixture.cloud',JSON.stringify(cloud));sessionStorage.setItem('fixture.rev',String(rev))}}
    else{status=400;data={error_code:'unexpected_fixture_request'}}
-   return new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}})
+   sessionStorage.setItem('fixture.trace',JSON.stringify(window.__authFixture));return new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}})
   };
  },{nonce,verifier});
- await a.goto(base+'/?metabolic_oauth='+nonce+'&code=fixture-code');try{await a.getByRole('heading',{name:'Welcome from Somniel'}).waitFor({timeout:15000})}catch(e){console.error('Callback diagnostic',await a.evaluate(()=>({status:document.documentElement.dataset.syncStatus,fixture:window.__authFixture,heading:document.querySelector('main h1')?.textContent,mainVisible:!!document.querySelector('main')?.getClientRects().length})));throw e}
- assert.equal(await a.evaluate(()=>window.__authFixture.exchanged),1);assert.equal(await a.locator('#metabolic-setup').count(),1);assert.equal(await a.evaluate(()=>location.search),'');assert.equal(await a.evaluate(()=>localStorage.getItem('metabolic.oauth.verifier.v2')),null);assert.deepEqual(errors,[]);ok('Chromium authenticated callback renders first-login questionnaire, even in replacement tab fixture');
- await a.goto(base+'/?metabolic_oauth='+nonce+'&error=oauth_failed');await a.locator('#auth-recovery').waitFor();assert.equal(await a.locator('.aurora-hero').count(),1);ok('Chromium rejected callback keeps dashboard visible and shows recovery');
+ await a.goto(base+'/?metabolic_oauth='+nonce+'&code=fixture-code',{waitUntil:'domcontentloaded'});try{await a.getByRole('heading',{name:'Welcome from Somniel'}).waitFor({timeout:15000})}catch(e){console.error('Callback diagnostic',await a.evaluate(()=>({status:document.documentElement.dataset.syncStatus,fixture:window.__authFixture,heading:document.querySelector('main h1')?.textContent,mainVisible:!!document.querySelector('main')?.getClientRects().length,ready:document.readyState,path:location.pathname,hasTitle:!!document.getElementById('app-page-title'),hasTheme:!!document.querySelector('meta[name=theme-color]')})));throw e}
+ assert.equal(await a.evaluate(()=>window.__authFixture.exchanged),1);assert.ok(await a.evaluate(()=>window.__authFixture.requests.includes('/auth/v1/token?grant_type=refresh_token')));assert.equal(await a.locator('meta[name=theme-color]').count(),1);assert.equal(await a.locator('#metabolic-setup').count(),1);assert.equal(await a.evaluate(()=>location.search),'');assert.equal(await a.evaluate(()=>localStorage.getItem('metabolic.oauth.verifier.v2')),null);assert.deepEqual(errors,[]);ok('Chromium authenticated callback renders first-login questionnaire, even in replacement tab fixture');
+ await a.goto(base+'/?metabolic_oauth='+nonce+'&error=oauth_failed');await a.locator('#auth-recovery').waitFor();assert.equal(await a.locator('.aurora-hero').count(),1);assert.equal(await a.locator('meta[name=theme-color]').count(),1);ok('Chromium rejected callback keeps dashboard visible and shows recovery');
  }finally{await authCtx.close()}
 }
 
