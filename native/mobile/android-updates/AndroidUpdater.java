@@ -47,22 +47,23 @@ final class AndroidUpdater {
 
     static void check(Context c, BooleanSupplier alive, Runnable done) {
         if (Build.VERSION.SDK_INT < 31 || !configured() || !checking.compareAndSet(false, true)) {
+            Log.i(LOG, "Update check not started: unavailable or already active");
             done.run();
             return;
         }
         worker.execute(() -> {
-            try { if (Build.VERSION.SDK_INT >= 31 && alive.getAsBoolean()) perform(c, alive); }
+            try { if (Build.VERSION.SDK_INT >= 31 && alive.getAsBoolean()) { Log.i(LOG, "Update check started"); perform(c, alive); } }
             catch (Exception e) { Log.w(LOG, "Update check deferred (" + e.getClass().getSimpleName() + ")"); }
-            finally { checking.set(false); done.run(); }
+            finally { Log.i(LOG, "Update check finished"); checking.set(false); done.run(); }
         });
     }
 
     @RequiresApi(31)
     private static void perform(Context c, BooleanSupplier alive) throws Exception {
         PackageManager pm = c.getPackageManager();
-        if (!pm.canRequestPackageInstalls()) return;
+        if (!pm.canRequestPackageInstalls()) { Log.i(LOG, "Update deferred: install source not authorized"); return; }
         PackageInfo installed = pm.getPackageInfo(PACKAGE, PackageManager.GET_SIGNING_CERTIFICATES);
-        if (!hasPinnedSigner(installed)) return; // Debug or other distribution channels never self-update.
+        if (!hasPinnedSigner(installed)) { Log.w(LOG, "Update deferred: installed signer does not match channel"); return; } // Debug or other distribution channels never self-update.
         SharedPreferences saved = prefs(c);
         PackageInstaller installer = pm.getPackageInstaller();
         int previous = saved.getInt("session", -1);

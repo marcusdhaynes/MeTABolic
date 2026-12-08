@@ -22,11 +22,13 @@ public final class AndroidUpdateJob extends JobService {
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY);
         if (afterClose) builder.setMinimumLatency(10_000);
         else builder.setPersisted(true).setPeriodic(15 * 60_000);
-        scheduler.schedule(builder.build());
+        int result = scheduler.schedule(builder.build());
+        android.util.Log.i("MeTABolicUpdater", "Job " + id + " schedule result: " + result);
     }
 
     @Override public boolean onStartJob(JobParameters params) {
         int id = params.getJobId();
+        android.util.Log.i("MeTABolicUpdater", "Job started: " + id);
         java.util.concurrent.atomic.AtomicBoolean alive = new java.util.concurrent.atomic.AtomicBoolean(true);
         running.put(id, alive);
         AndroidUpdater.check(getApplicationContext(), alive::get, () -> {
@@ -38,6 +40,7 @@ public final class AndroidUpdateJob extends JobService {
     @Override public boolean onStopJob(JobParameters params) {
         java.util.concurrent.atomic.AtomicBoolean alive = running.remove(params.getJobId());
         if (alive != null) alive.set(false);
+        android.util.Log.i("MeTABolicUpdater", "Job stopped: " + params.getJobId());
         return true;
     }
 }

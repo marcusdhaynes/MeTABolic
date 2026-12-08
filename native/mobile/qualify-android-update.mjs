@@ -139,15 +139,38 @@ if (!first) fail('Original install timestamp not found');
 cmd('logcat', '-c');
 launch();
 await diary(true);
-// One-time source permission is test setup, not an installer interaction.
-shell('appops', 'set', '--uid', pkg, 'REQUEST_INSTALL_PACKAGES', 'allow');
-// For this guard probe only, force the updater check, not installation.
-shell('cmd', 'jobscheduler', 'run', '-f', pkg, '7334');
-await pause(12000);
-const warmLogs = cmd('logcat', '-d', '-s', 'MeTABolicUpdater:I', '*:S');
-if (!warmLogs.includes('Update deferred until browser sessions close') || installed() !== 100001) {
-  fail('Expected a completed verify/stage pass and no replacement while diary is open: ' + warmLogs);
+// One-time source permission is isolated fixture setup, not installer interaction.
+console.log('Source permission: '+shell('appops', 'set', '--uid', pkg, 'REQUEST_INSTALL_PACKAGES', 'allow'));
+console.log('Source app-op: '+shell('appops', 'get', '--uid', pkg, 'REQUEST_INSTALL_PACKAGES'));
+// Do not assume JobScheduler dispatch, package permission propagation, network
+// and signature verification complete in 12 seconds on every emulator image.
+// A successful guard log is still mandatory; no replacement may occur.
+let warmLogs = '';
+for (let attempt=0;attempt<4;attempt++) {
+  if (installed() !== 100001) fail('Diary was replaced before it closed');
+  const jobState = shell('cmd','jobscheduler','get-job-state',pkg,'7334');
+  console.log('Guard probe job state: '+jobState);
+  if (!/\bactive\b/.test(jobState)) {
+    const response = shell('cmd','jobscheduler','run','-f',pkg,'7334');
+    console.log('Guard probe dispatch: '+response);
+  }
+  for (let second=0;second<30;second++) {
+    if (installed() !== 100001) fail('Diary was replaced before it closed');
+    const foreground=focus();
+    if (/packageinstaller/i.test(foreground)) fail('Installer appeared while diary open: '+foreground);
+    warmLogs=cmd('logcat','-d','-s','MeTABolicUpdater:I','*:S');
+    if (warmLogs.includes('Update deferred until browser sessions close')) break;
+    await pause(1000);
+  }
+  if (warmLogs.includes('Update deferred until browser sessions close')) break;
 }
+if (!warmLogs.includes('Update deferred until browser sessions close') || installed() !== 100001 || !hasDiary()) {
+  console.log('Job diagnostic: '+shell('cmd','jobscheduler','get-job-state',pkg,'7334'));
+  console.log('App-op diagnostic: '+shell('appops','get','--uid',pkg,'REQUEST_INSTALL_PACKAGES'));
+  console.log(activities().split('\n').filter(line=>line.includes(pkg)).join('\n'));
+  fail('Expected a completed verify/stage pass and no replacement while diary is open: '+warmLogs);
+}
+console.log('Verified signed APK was staged and deferred with diary open.');
 
 await closeDiary();
 for (let i = 0; i < 150 && installed() === 100001; i++) {
