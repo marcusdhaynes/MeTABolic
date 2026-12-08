@@ -88,6 +88,10 @@ jobs:
                   assert '--accent:#c8f75a' in css and 'nav{position:fixed;z-index:20;' in css
                   assert 'class="grid dashboard"' in app and 'workoutGallery' in app
                   assert 'id="quick-log"' in html
+                  for name in ('strength','bodyweight','cardio','lower-body'):
+                      with urllib.request.urlopen(base + 'media/' + name + '.jpg?verify=' + sha, timeout=15) as photo:
+                          assert photo.status == 200 and photo.headers.get_content_type() == 'image/jpeg'
+                          assert photo.read(3) == bytes([255,216,255])
                   print('Verified live redesign at ' + base + ' (' + sha + ')')
                   break
               except Exception as exc:
