@@ -96,7 +96,22 @@ jobs:
       - working-directory: native/mobile
         run: npm install --no-audit --no-fund && npx cap add android && python3 permissions.py android && npx cap sync android
       - working-directory: native/mobile/android
-        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+        name: Assemble Android APK with bounded dependency retry
+        shell: bash
+        run: |
+          chmod +x gradlew
+          for attempt in 1 2 3; do
+            set +e
+            set -o pipefail
+            ./gradlew assembleDebug --no-daemon 2>&1 | tee "$RUNNER_TEMP/metabolic-gradle-$attempt.log"
+            result=$?
+            set -e
+            # Preserve actual Gradle failure status through tee.
+            if [ "$result" = 0 ]; then exit 0; fi
+            if [ "$attempt" = 3 ]; then exit "$result"; fi
+            if ! grep -Eqi '429|Too Many Requests|Read timed out|Connection reset|502|503|504' "$RUNNER_TEMP/metabolic-gradle-$attempt.log"; then exit "$result"; fi
+            sleep $((attempt * 35))
+          done
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: MeTABolic-Android-debug

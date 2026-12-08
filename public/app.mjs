@@ -50,8 +50,8 @@ window.metabolicConnect=async(identity,user)=>{
  const hasGuest=['foods','moves','water','weights','meals','wellness','plans'].some(k=>guest[k]?.length)||guest.metabolicProfile||guest.target;
  const bring=!accountId&&!cached&&!remote.journal&&!!hasGuest&&confirm('Copy this device’s existing guest journal into your Somniel account?');
  syncClient?.close();accountId=user.id;window.metabolicVerifiedId=user.id;
- const client=new JournalSync(identity,user.id,()=>data,value=>{data={...fresh(),...value};render()},syncStatus);syncClient=client;
- try{await client.start(remote,guest,fresh(),bring);if(syncClient!==client)return;if(!metabolicPlan(data.metabolicProfile)||!target()){accountDialog?.close();openSetup(true)}}catch(e){client.close();syncClient=null;accountId=null;window.metabolicVerifiedId=null;data=guest;render();throw e}
+ const client=new JournalSync(identity,user.id,()=>data,value=>{data={...fresh(),...value};if(setupStep<0)render()},syncStatus);syncClient=client;
+ try{const starting=client.start(remote,guest,fresh(),bring);if(!metabolicPlan(data.metabolicProfile)||!target()){accountDialog?.close();openSetup(true)}await starting;if(syncClient!==client)return;}catch(e){client.close();syncClient=null;accountId=null;window.metabolicVerifiedId=null;data=guest;render();throw e}
 };
 window.metabolicDisconnect=async()=>{const client=syncClient;if(client){await client.run();client.close()}syncClient=null;accountId=null;window.metabolicVerifiedId=null;setupStep=-1;data=fresh();try{data={...data,...JSON.parse(localStorage.getItem('metabolic-v1')||'{}')}}catch{}syncStatus('Guest — stored on this device');render()};
 function openAccount(tab='account'){
