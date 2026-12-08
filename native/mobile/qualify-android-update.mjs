@@ -153,6 +153,7 @@ function setManifest(contents) {
 const corrupted = JSON.parse(originalManifest);
 corrupted.sha256 = (corrupted.sha256[0] === '0' ? '1' : '0') + corrupted.sha256.slice(1);
 try {
+  setManifest(JSON.stringify(corrupted));
   cmd('logcat', '-c');
   shell('cmd','jobscheduler','run','-f',pkg,'7334');
   for (let attempt=0;attempt<45;attempt++) {
