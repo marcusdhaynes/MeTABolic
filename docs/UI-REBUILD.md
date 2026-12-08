@@ -1,0 +1,5 @@
+# MeTABolic interface rebuild
+
+The primary visual language is near-black / forest surfaces, lime actions, compact metric tiles, editorial feature cards, activity rings and calendar strips. The white/purple reference is reflected in a dedicated light palette and a corresponding dark plum palette. Ocean and system preferences are retained. Mobile uses a floating five-destination navigation dock; wide screens use a sidebar. All values come from the existing diary; no synthetic user statistics are inserted. Feature illustrations are original inline vectors rather than unlicensed reference screenshots or stock photography.
+
+The presentation rewrite retains the local-storage key, core TAB engine, catalog requests, scanner, native wrappers and existing forms and events. No backend or account migration is included. Exercise category shortcuts run the actual catalog search. Missing wellness records are shown as missing. Reduced-motion, keyboard focus, semantic buttons and offline shell are retained.
