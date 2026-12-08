@@ -1,5 +1,6 @@
 const lists=new Set(['foods','moves','water','weights','meals','wellness','plans']);
-const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const canonical=x=>Array.isArray(x)?x.map(canonical):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
+const same=(a,b)=>JSON.stringify(canonical(a))===JSON.stringify(canonical(b));
 const copy=x=>JSON.parse(JSON.stringify(x));
 export function mergeJournal(base,local,remote){
  const result={...remote};base=base||{};
