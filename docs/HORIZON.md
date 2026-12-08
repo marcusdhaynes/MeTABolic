@@ -1,0 +1,2 @@
+# Horizon r6
+Replaces the original dashboard markup, desktop sidebar and mobile dock with a centered reference-driven profile header, top pill tabs, reflection panel, radial medallion, three-column stats, calendar, photo library and separate wellbeing/history panels. One-time UI revision migrates existing journal themes to Calm without deleting journal records. Subsequent theme preferences are preserved. Existing food, exercise, progress and settings form functionality is retained. Browser tests verify the new layout and theme migration. Mobile preview remains available.

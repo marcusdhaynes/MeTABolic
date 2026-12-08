@@ -102,11 +102,11 @@ jobs:
                   css = get('style.css')
                   app = get('app.mjs')
                   assert 'name="metabolic-build" content="' + sha + '"' in html
-                  assert 'name="metabolic-ui" content="calm-r5"' in html
+                  assert 'name="metabolic-ui" content="horizon-r6"' in html
                   assert 'data-theme=calm' in css and '#39758f' in css
                   assert 'motionAfter' in get('motion.mjs') and 'mobile-preview' in get('dev-preview.mjs')
-                  assert 'class="grid dashboard"' in app and 'workoutGallery' in app
-                  assert 'id="quick-log"' in html
+                  assert 'class="horizon-home"' in app and 'horizon-medallion' in app and 'workoutGallery' in app
+                  assert 'id="header-quick"' in html and 'horizon-header' in html
                   for name in ('strength','bodyweight','cardio','lower-body'):
                       with urllib.request.urlopen(base + 'media/' + name + '.jpg?verify=' + sha, timeout=15) as photo:
                           assert photo.status == 200 and photo.headers.get_content_type() == 'image/jpeg'

@@ -121,3 +121,101 @@ html[data-dev-preview=open] body{overflow:hidden}
 html[data-dev-preview=open] body>header,html[data-dev-preview=open] body>main,html[data-dev-preview=open] body>#toast{visibility:hidden}
 @media(min-width:861px){html[data-preview-control=visible] main{padding-top:60px}}
 @media(max-width:860px){.dev-preview-toggle{display:none}}
+
+/* HORIZON r6 — reference-led centered profile shell, no legacy sidebar or floating bottom dock. */
+:root[data-theme=calm]{--bg:#3b5586;--surface:#294968;--panel:#2f5675;--raised:#416d8c;--line:#d9f2ff21;--text:#f4f8ff;--muted:#c4d6e9;--accent:#fff;--accent2:#8de5d4;--ink:#253e55;--shadow:none}
+:root[data-theme=calm] body{background:linear-gradient(170deg,#39738f 0%,#3c618b 40%,#41477f 100%);background-attachment:fixed}
+header.horizon-header{position:sticky;inset:auto;top:0;width:min(100%,1120px);margin:0 auto;display:flex;flex-direction:column;gap:16px;padding:25px 24px 14px;background:transparent;border:0;z-index:20}
+:root[data-theme=calm] header.horizon-header{background:linear-gradient(#39738fef,#3b6b8beb);backdrop-filter:blur(22px)}
+.horizon-header .brand{display:none}
+.horizon-top{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;text-align:center;gap:12px}
+.horizon-top #app-page-title{font-size:25px;font-weight:450;letter-spacing:-.035em}
+.horizon-top button{width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;color:var(--text);background:color-mix(in srgb,var(--surface) 70%,transparent)}
+.horizon-header nav{position:static;transform:none;width:100%;display:flex;flex-direction:row;gap:7px;padding:0;justify-content:center;background:none;box-shadow:none;border:0;backdrop-filter:none}
+.horizon-header nav button{flex:0 1 auto;min-width:0;min-height:36px;display:block;padding:8px 19px;font-size:14px;line-height:1.25;border:0;border-radius:100px;font-weight:500;white-space:nowrap;background:color-mix(in srgb,var(--surface) 70%,transparent);color:var(--text)}
+.horizon-header nav button svg,.horizon-header nav #quick-log{display:none!important}
+.horizon-header nav button[aria-current=page]{background:var(--accent);color:var(--ink)}
+main{margin:0 auto;max-width:1120px;width:100%;padding:20px 24px 50px}
+html[data-preview-control=visible] main{padding-top:20px}
+.horizon-intro{text-align:center;margin:5px 0 23px}
+.horizon-intro>span{font-size:12px;color:var(--muted)}
+.horizon-intro h1{font-size:clamp(24px,3.1vw,35px);font-weight:450;letter-spacing:-.045em;line-height:1.2;margin:5px 0}
+.horizon-intro p{font-size:13px;color:var(--muted);margin:0}
+.horizon-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:36px}
+.horizon-primary,.horizon-secondary{display:flex;flex-direction:column;gap:17px;min-width:0}
+.horizon-message,.horizon-balance,.horizon-calendar,.horizon-nutrition{background:color-mix(in srgb,var(--surface) 84%,transparent);border-radius:17px;padding:20px}
+.horizon-message{text-align:center;min-height:125px;display:grid;justify-items:center;align-content:center;gap:8px}
+.horizon-spark{color:#f6c57e}
+.horizon-spark .glyph{width:24px;height:24px}
+.horizon-message p{max-width:300px;margin:0;font-size:15px;line-height:1.45}
+.horizon-message small{font-size:11px}
+.horizon-title,.horizon-section h2{font-size:20px;line-height:1.3;font-weight:450;letter-spacing:-.025em;margin:4px 0 0}
+.horizon-section>h2{margin:0 0 12px}
+.horizon-balance{display:grid;justify-items:center;text-align:center;padding:24px 16px 18px;gap:7px;overflow:hidden}
+.horizon-medallion{position:relative;width:156px;height:156px;display:grid;place-items:center;margin:4px 0 4px}
+.horizon-petals{position:absolute;inset:0;pointer-events:none;animation:medallion-in .9s var(--motion-flow) both}
+.horizon-petals i{position:absolute;left:calc(50% - 2px);top:3px;width:4px;height:13px;border-radius:5px;background:var(--accent2);opacity:calc(.24 + .76 * var(--lit));transform-origin:2px 75px;transform:rotate(calc(var(--petal)*18deg))}
+@keyframes medallion-in{from{transform:rotate(-40deg) scale(.87);opacity:0}to{transform:none;opacity:1}}
+.horizon-medallion .ring{width:127px;padding:3px;background:conic-gradient(var(--accent2) calc(var(--ring)*1%),#ffffff24 0);box-shadow:none}
+.horizon-medallion .ring>div{background:var(--surface);box-shadow:none}
+.horizon-medallion .ring strong{font-size:48px;font-weight:350;letter-spacing:-.035em}
+.horizon-medallion .ring small{font-size:11px}
+.horizon-balance h2{font-size:19px;font-weight:500;margin:0}
+.horizon-balance p{font-size:12px;color:var(--muted);margin:0 0 4px}
+.horizon-action{min-height:36px;padding:7px 23px;font-size:13px}
+.horizon-stat-row{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding-top:17px;margin-top:9px;border-top:1px solid var(--line)}
+.horizon-stat-row>div{display:grid;justify-items:center;gap:4px}
+.horizon-stat-row .glyph{width:25px;height:25px;color:var(--accent2);margin-bottom:3px}
+.horizon-stat-row small{font-size:10px;line-height:1.3}
+.horizon-stat-row b{font-size:17px;font-weight:500}
+.horizon-calendar{padding:16px 12px}
+.horizon-calendar .calendar{margin:0}
+.horizon-calendar .week button{background:none;border:0;border-radius:100px;min-height:47px}
+.horizon-calendar .week button[aria-pressed=true]{background:var(--accent2);color:var(--ink)}
+.horizon-calendar .week button[aria-pressed=true] small{color:var(--ink)}
+.horizon-calendar .week button i.logged{background:var(--accent2)}
+.horizon-nutrition{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:17px}
+.horizon-macro{display:grid;justify-items:center;gap:5px}
+.horizon-macro b{font-size:24px;font-weight:450}
+.horizon-macro span{font-size:11px;color:var(--muted)}
+.horizon-macro .macro-dot{width:7px;height:7px}
+.macro-color-1{background:#f2c287}.macro-color-2{background:#bba4ed}
+.horizon-nutrition>.macro-line,.horizon-nutrition>small{grid-column:1/-1;margin:0}
+.horizon-secondary .workout-gallery{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.horizon-secondary .workout-photo{aspect-ratio: .79;border-radius:15px}
+.horizon-secondary .workout-tile>b{font-size:13px;font-weight:550;margin-top:6px}
+.horizon-secondary .workout-tile>small{font-size:11px}
+.horizon-wellness{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.horizon-wellness .metric{background:color-mix(in srgb,var(--surface) 85%,transparent);border-radius:16px;min-height:90px}
+.horizon-diary,.horizon-coverage{background:color-mix(in srgb,var(--surface) 84%,transparent);padding:17px;border-radius:17px}
+.horizon-section .section-title h2{font-size:20px;font-weight:450}
+.horizon-section .feed-row{border-radius:12px}
+.section-intro{margin-bottom:24px}
+.food-grid,.move-grid,.progress-grid,.settings-grid{gap:18px}
+.card{border-radius:17px}
+#toast{bottom:18px}
+@media(max-width:860px){
+ header.horizon-header{padding:15px 15px 10px;gap:12px}
+ .horizon-top #app-page-title{font-size:23px}
+ .horizon-header nav{gap:5px;justify-content:space-between}
+ .horizon-header nav button{font-size:11px;padding:7px 8px;min-height:32px;flex:1 1 auto}
+ main,html[data-preview-control=visible] main{padding:15px 15px 32px;max-width:590px}
+ .horizon-columns{display:flex;flex-direction:column;gap:22px}
+ .horizon-primary,.horizon-secondary{gap:14px}
+ .horizon-intro{margin:2px 0 18px}
+ .horizon-intro h1{font-size:25px}
+ .horizon-message{min-height:116px;padding:15px}
+ .horizon-balance{padding:19px 14px 15px}
+ .horizon-medallion{margin:0}
+ .horizon-stat-row{gap:5px}
+ .horizon-title,.horizon-section h2,.horizon-section .section-title h2{font-size:18px}
+ .horizon-secondary .workout-gallery{gap:8px}
+ .horizon-secondary .workout-tile>small{font-size:10px}
+ .horizon-header nav button[data-page=settings]{display:block}
+ .horizon-header nav button{scroll-margin-bottom:0}
+ html{scroll-padding-top:128px;scroll-padding-bottom:15px}
+ input,select,button,summary{scroll-margin-top:128px;scroll-margin-bottom:15px}
+ .horizon-header button{scroll-margin-top:0}
+ .quick-sheet{margin:auto auto 12px}
+}
+@media(max-width:360px){.horizon-header nav button{font-size:10px;padding:7px 6px}.horizon-header{padding-inline:11px}main{padding-inline:12px}}
