@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';import {chromium} from 'playwright';import {spawn} from 'node:child_process';import {mkdir} from 'node:fs/promises';
+const base='http://127.0.0.1:18890';const server=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:'18890'},stdio:'inherit'});let passed=0;
+const check=async(name,fn)=>{await fn();console.log('PASS '+(++passed)+'/20 '+name)};
+try{for(let i=0;i<80;i++){try{if((await fetch(base)).ok)break}catch{}if(i===79)throw Error('server unavailable');await new Promise(r=>setTimeout(r,150))}
+await mkdir('artifacts/aurora',{recursive:true});const b=await chromium.launch();try{const ctx=await b.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});const p=await ctx.newPage();const errors=[];p.on('pageerror',e=>errors.push(e.message));await p.goto(base);await p.locator('.aurora-hero').waitFor();
+await check('version',async()=>assert.equal(await p.locator('meta[name=metabolic-ui]').getAttribute('content'),'aurora-r7'));
+await check('blue theme',async()=>assert.equal(await p.locator('html').getAttribute('data-theme'),'calm'));
+await check('circle default',async()=>assert.equal(await p.locator('.aurora-hero').getAttribute('data-shape'),'circle'));
+await check('hero and four rings order',async()=>assert.deepEqual(await p.locator('.aurora-dial>strong').allTextContents(),['TDEE','Exercise','Sleep','Water']));
+await check('five formula cells',async()=>assert.deepEqual(await p.locator('.equation-cell small').allTextContents(),['BMR','NEAT','EAT','TEF','TDEE']));
+await check('no invented energy expenditure',async()=>assert.equal(await p.locator('.equation-total b').textContent(),'—'));
+await check('dashboard screenshot',async()=>p.screenshot({path:'artifacts/aurora/01-dashboard.png',fullPage:true}));
+await p.locator('.aurora-hero').click();
+await check('all ten fruits plus circle',async()=>assert.equal(await p.locator('.fruit-grid button').count(),11));
+await p.locator('.fruit-grid [data-shape=apple]').click();
+await check('apple selection',async()=>assert.equal(await p.locator('.aurora-hero').getAttribute('data-shape'),'apple'));
+await check('apple screenshot',async()=>p.screenshot({path:'artifacts/aurora/02-apple.png',fullPage:true}));
+await check('all shape variants render',async()=>{for(const k of ['orange','pear','peach','strawberry','pineapple','kiwi','lemon','watermelon','mango','circle']){await p.locator('.fruit-grid [data-shape='+k+']').click();assert.equal(await p.locator('.aurora-hero').getAttribute('data-shape'),k);await p.screenshot({path:'artifacts/aurora/shape-'+k+'.png',fullPage:true})}});
+await p.locator('[data-shape-done]').click();await p.locator('[data-plan-open]').first().click();
+await check('tutorial formula',async()=>assert.equal(await p.locator('.education-grid>div').count(),4));
+await check('profile screenshot',async()=>p.screenshot({path:'artifacts/aurora/03-setup-profile.png',fullPage:true}));
+await p.locator('[name=sex]').selectOption('female');await p.locator('[name=age]').fill('28');await p.locator('[name=height]').fill('165');await p.locator('[name=weight]').fill('62');await p.locator('#metabolic-setup button[type=submit]').click();
+await check('activity step',async()=>{await p.locator('[name=routine]').selectOption('moderate');await p.locator('[name=exerciseMinutes]').fill('30');await p.screenshot({path:'artifacts/aurora/04-setup-activity.png',fullPage:true})});
+await p.locator('#metabolic-setup button[type=submit]').click();
+await check('TAB plan step',async()=>{assert.ok(Number(await p.locator('[name=target]').inputValue())>0);await p.screenshot({path:'artifacts/aurora/05-setup-plan.png',fullPage:true})});
+await p.locator('[name=waterGoal]').fill('2000');await p.locator('[name=sleepGoal]').fill('8');await p.locator('#metabolic-setup button[type=submit]').click();
+await check('saved plan and additive result',async()=>{const cells=(await p.locator('.equation-cell b').allTextContents()).map(x=>Number(x.replace(/,/g,'')));assert.equal(cells[4],cells.slice(0,4).reduce((a,b)=>a+b,0))});
+await check('journal retained after reload',async()=>{await p.locator('[data-water="250"]').click();await p.reload();await p.locator('.water-strip b').filter({hasText:'250 mL'}).waitFor()});
+await check('no horizontal overflow at four mobile widths',async()=>{for(const width of [320,360,390,430]){await p.setViewportSize({width,height:844});assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)}});
+await check('all main pages render and capture',async()=>{for(const k of ['food','move','progress','settings','today']){await p.locator('nav [data-page='+k+']').click();await p.waitForFunction(k=>document.documentElement.dataset.page===k,k);await p.screenshot({path:'artifacts/aurora/page-'+k+'.png',fullPage:true})}});
+await check('runtime errors and exact check count',async()=>assert.deepEqual(errors,[]));assert.equal(passed,20);await ctx.close()}finally{await b.close()}}finally{server.kill()}

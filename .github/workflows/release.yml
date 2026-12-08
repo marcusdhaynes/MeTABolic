@@ -42,6 +42,12 @@ jobs:
             sleep $((attempt * 5))
           done
       - run: node scripts/browser.mjs
+      - run: node scripts/aurora-qualification.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aurora-design-screenshots
+          path: artifacts/aurora
       - name: Verify live catalog providers
         run: node scripts/live.mjs
   package:
@@ -102,10 +108,11 @@ jobs:
                   css = get('style.css')
                   app = get('app.mjs')
                   assert 'name="metabolic-build" content="' + sha + '"' in html
-                  assert 'name="metabolic-ui" content="horizon-r6"' in html
-                  assert 'data-theme=calm' in css and '#39758f' in css
+                  assert 'name="metabolic-ui" content="aurora-r7"' in html
+                  assert 'data-theme=calm' in css and 'AURORA r7' in css
                   assert 'motionAfter' in get('motion.mjs') and 'mobile-preview' in get('dev-preview.mjs')
-                  assert 'class="horizon-home"' in app and 'horizon-medallion' in app and 'workoutGallery' in app
+                  assert 'class="aurora-home"' in app and 'four-dials' in app and 'workoutGallery' in app
+                  assert 'FRUITS' in get('metabolism.mjs') and 'shapePanel' in get('aurora.mjs')
                   assert 'id="header-quick"' in html and 'horizon-header' in html
                   for name in ('strength','bodyweight','cardio','lower-body'):
                       with urllib.request.urlopen(base + 'media/' + name + '.jpg?verify=' + sha, timeout=15) as photo:
