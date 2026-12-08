@@ -84,9 +84,10 @@ jobs:
                   css = get('style.css')
                   app = get('app.mjs')
                   assert 'name="metabolic-build" content="' + sha + '"' in html
-                  assert 'name="metabolic-ui" content="forest-r3"' in html
+                  assert 'name="metabolic-ui" content="studio-r4"' in html
                   assert '--accent:#c8f75a' in css and 'nav{position:fixed;z-index:20;' in css
-                  assert 'class="grid dashboard"' in app
+                  assert 'class="grid dashboard"' in app and 'workoutGallery' in app
+                  assert 'id="quick-log"' in html
                   print('Verified live redesign at ' + base + ' (' + sha + ')')
                   break
               except Exception as exc:
