@@ -12,7 +12,7 @@ async function beginOAuth(provider){
  if(!hosted)throw Error('Social sign-in requires the hosted MeTABolic website. Email sign-in works here.');
  const verifier=encode(crypto.getRandomValues(new Uint8Array(32))),nonce=encode(crypto.getRandomValues(new Uint8Array(24))),started=Date.now();
  const challenge=encode(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
- const store=window.top.sessionStorage;store.setItem(PENDING,JSON.stringify({nonce,started}));store.setItem(VERIFIER,JSON.stringify({nonce,started,verifier}));
+ const store=window.top.sessionStorage;const marker=JSON.stringify({nonce,started}),proof=JSON.stringify({nonce,started,verifier});store.setItem(PENDING,marker);store.setItem(VERIFIER,proof);try{localStorage.setItem(PENDING,marker);localStorage.setItem(VERIFIER,proof)}catch{}
  window.top.location.assign(api.oauthURL(provider,CALLBACK,challenge));
 }
 
@@ -24,11 +24,11 @@ const url=new URL(location.href);
 (async()=>{try{await modules();
  if(url.searchParams.has('metabolic_oauth')||url.searchParams.has('code')||url.searchParams.has('error')){
   const nonce=url.searchParams.get('metabolic_oauth'),code=url.searchParams.get('code'),error=url.searchParams.has('error');
-  let pending;try{pending=JSON.parse(sessionStorage.getItem(VERIFIER)||'null')}catch{}
+  let pending;try{pending=JSON.parse(sessionStorage.getItem(VERIFIER)||localStorage.getItem(VERIFIER)||'null')}catch{}
   for(const k of ['metabolic_oauth','code','error','error_description'])url.searchParams.delete(k);
   history.replaceState(null,'',url.pathname+url.search+url.hash);
-  sessionStorage.removeItem(PENDING);sessionStorage.removeItem(VERIFIER);
+  sessionStorage.removeItem(PENDING);sessionStorage.removeItem(VERIFIER);try{const saved=JSON.parse(localStorage.getItem(VERIFIER)||'null');if(saved?.nonce===nonce){localStorage.removeItem(PENDING);localStorage.removeItem(VERIFIER)}}catch{}
   if(error||!pending||!nonce||nonce!==pending.nonce||!/^[-A-Za-z0-9_]{43}$/.test(pending.verifier||'')||!Number.isFinite(pending.started)||Date.now()-pending.started<0||Date.now()-pending.started>600000||!code||code.length>2048)throw Error('Sign-in could not be completed. Open your account and try again.');
   await identity.exchangeCode(code,pending.verifier);await verified()
  }else if(await identity.restore())await verified()
-}catch(e){authError=e.message||'Account connection unavailable — sign in to retry';document.documentElement.dataset.syncStatus=authError;for(const el of document.querySelectorAll('[data-sync-status]'))el.textContent=authError;if(root?.isConnected)show(root)}})();
+}catch(e){authError=e.message||'Account connection unavailable — sign in to retry';document.documentElement.dataset.syncStatus=authError;for(const el of document.querySelectorAll('[data-sync-status]'))el.textContent=authError;if(root?.isConnected)show(root);const banner=document.getElementById('auth-recovery');if(banner){banner.hidden=false;banner.querySelector('p').textContent=authError}}finally{window.dispatchEvent(new Event('metabolic:auth-settled'))}})();
