@@ -84,8 +84,9 @@ jobs:
                   css = get('style.css')
                   app = get('app.mjs')
                   assert 'name="metabolic-build" content="' + sha + '"' in html
-                  assert 'name="metabolic-ui" content="studio-r4"' in html
-                  assert '--accent:#c8f75a' in css and 'nav{position:fixed;z-index:20;' in css
+                  assert 'name="metabolic-ui" content="calm-r5"' in html
+                  assert 'data-theme=calm' in css and '#39758f' in css
+                  assert 'motionAfter' in get('motion.mjs') and 'mobile-preview' in get('dev-preview.mjs')
                   assert 'class="grid dashboard"' in app and 'workoutGallery' in app
                   assert 'id="quick-log"' in html
                   for name in ('strength','bodyweight','cardio','lower-body'):

@@ -52,3 +52,72 @@ main{max-width:1360px;padding-top:29px}.home-heading,.page-heading{display:flex;
 @media(max-width:610px){.dashboard{display:flex;flex-direction:column;gap:13px}.dashboard>*{width:100%;min-width:0}.dashboard .hero{min-height:135px;padding:13px 16px;grid-template-columns:minmax(0,1fr) 110px;gap:7px;border-radius:18px}.dashboard .ring{width:110px;padding:6px}.dashboard .ring strong{font-size:36px}.hero-copy h2{font-size:21px}.hero-copy p{font-size:11px;margin-bottom:9px}.hero-chip{font-size:9px}.hero-action{min-height:32px;padding:6px 12px}.calendar-top{margin-bottom:5px}.calendar-top>div:first-child b{font-size:12px}.week button{min-height:48px;border-radius:14px}.week button b{font-size:15px}.week button small{font-size:10px}.date-picker input{width:93px}.datebar button{padding:4px 7px}.dashboard .nutrition-card{height:auto;padding:14px}.macro-mini b{font-size:23px}.macro-mini{padding:5px 7px}.macro-line{margin-top:7px}.nutrition-summary{margin-top:7px;padding-top:7px}.section-title{margin-bottom:7px}.section-title h2{font-size:17px}.workout-gallery{gap:8px}.workout-photo{aspect-ratio:1.16;border-radius:12px}.workout-tile>b{font-size:12px}.workout-tile>small{font-size:9px}.workout-play{width:22px;height:22px;right:5px;bottom:5px}.card{padding:14px;border-radius:17px}.metric{min-height:92px;padding:11px}.metric-value{font-size:24px}.dashboard .diary-card{order:6}.dashboard .coverage-card{order:7}.food-grid .search-card,.food-grid .meal-card{grid-column:auto}.training-hero{min-height:170px;border-radius:18px}.training-hero>div{padding:16px;max-width:75%}.training-hero h2{font-size:25px}.move-grid .workout-gallery{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}.move-grid .workout-photo{aspect-ratio:1.45}.water-strip .actions button{font-size:10px;padding:6px}.meal-overview button{padding:7px}.row>div:last-child{max-width:57%}}
 @media(max-width:360px){main{padding-inline:12px}.dashboard .hero{grid-template-columns:minmax(0,1fr) 96px}.dashboard .ring{width:96px}.date-picker input{width:87px}.week{gap:3px}.hero-copy h2{font-size:19px}}
 @media(prefers-reduced-motion:reduce){.workout-photo img{transition:none}}
+
+/* Calm r5: reference-inspired blue-to-indigo atmospheric theme. */
+:root[data-theme=calm]{--bg:#3b588d;--surface:#284667;--panel:#285675;--raised:#386887;--line:#ffffff17;--text:#f8fbff;--muted:#c5d9ed;--accent:#fff;--accent2:#87e5d3;--ink:#24405c;--danger:#ffd2d8;--hero-green:#3e7796;--hero-dark:#304c78;--shadow:none;--spring:cubic-bezier(.22,1,.36,1);color-scheme:dark;background:#3d4e8d}
+:root[data-theme=calm] body{background:linear-gradient(160deg,#39758f 0%,#3b608d 45%,#414781 100%);background-attachment:fixed;font-weight:400}
+:root[data-theme=calm] header{background:linear-gradient(170deg,#30637d,#354c80);border-color:#ffffff10}
+:root[data-theme=calm] .brand-dark{display:block}
+:root[data-theme=calm] .home-heading h1,:root[data-theme=calm] .page-heading h1{font-weight:520;letter-spacing:-.035em}
+:root[data-theme=calm] .eyebrow,:root[data-theme=calm] .hero-chip{font-weight:550;letter-spacing:.08em;color:#d5ebf8}
+:root[data-theme=calm] .card,:root[data-theme=calm] .metric,:root[data-theme=calm] .water-strip,:root[data-theme=calm] .feed-row,:root[data-theme=calm] .profile-panel{background:#162b502f;border:0;box-shadow:none;border-radius:19px}
+:root[data-theme=calm] .card h2,:root[data-theme=calm] .section-title h2{font-weight:550;letter-spacing:-.02em;font-size:19px}
+:root[data-theme=calm] .dashboard .hero{background:linear-gradient(140deg,#254b6c,#2c3f70);border-radius:21px}
+:root[data-theme=calm] .dashboard .ring{background:conic-gradient(#8cebdc calc(var(--ring)*1%),#ffffff26 0);box-shadow:0 0 28px #8cebdc12}
+:root[data-theme=calm] .dashboard .ring>div{background:#304d76}
+:root[data-theme=calm] .dashboard .ring strong{font-weight:450}
+:root[data-theme=calm] button{font-weight:500;background-color:#163e5b55;border-color:transparent}
+:root[data-theme=calm] .primary,:root[data-theme=calm] .hero-action,:root[data-theme=calm] #quick-log{background:#fff;color:#254764;border:0;box-shadow:0 5px 15px #112d4e19}
+:root[data-theme=calm] nav button[aria-current=page],:root[data-theme=calm] .week button[aria-pressed=true]{background:#f6fbff;color:#244660;border-color:transparent}
+:root[data-theme=calm] nav button[aria-current=page] svg,:root[data-theme=calm] .week button[aria-pressed=true] small{color:#244660}
+:root[data-theme=calm] .week button{border-radius:100px;background:#163e5b55}
+:root[data-theme=calm] .workout-tile,:root[data-theme=calm] .link-button{background:transparent}
+:root[data-theme=calm] .workout-play{background:#f8fbff;color:#254764}
+:root[data-theme=calm] .workout-photo{border-radius:17px}
+:root[data-theme=calm] .workout-photo img{filter:saturate(.92) brightness(.87)}
+:root[data-theme=calm] input,:root[data-theme=calm] select,:root[data-theme=calm] .search-field{background:#1d41637d;border-color:#ffffff16}
+:root[data-theme=calm] dialog{background:#345579;border-color:#ffffff20}
+:root[data-theme=calm] .chart i{background:linear-gradient(#8de6d3,#5ea9d0)}
+:root[data-theme=calm] .profile-shortcut{background:#19425e88;color:white}
+.theme-grid .swatch-calm{background:linear-gradient(145deg,#39758f,#414781)}
+/* Shared compositor-friendly motion primitives. */
+:root{--motion-snap:cubic-bezier(.18,.86,.23,1.16);--motion-flow:cubic-bezier(.22,1,.36,1);--motion-fast:180ms;--motion-normal:360ms}
+button,a,input,select,summary{-webkit-tap-highlight-color:transparent}
+button{transition:transform var(--motion-fast) var(--motion-snap),background-color .22s,border-color .22s,color .22s,box-shadow .22s}
+button:active{transform:scale(.94)}
+button.motion-pressed{transform:scale(.955)}
+button:disabled{transform:none}
+.motion-ripple{position:absolute;pointer-events:none;border-radius:50%;background:currentColor;opacity:.16;transform:scale(0);animation:motion-ripple .54s var(--motion-flow) forwards}
+@keyframes motion-ripple{to{transform:scale(1);opacity:0}}
+.motion-wave{position:absolute;inset:0;pointer-events:none;border-radius:inherit;overflow:hidden;isolation:isolate}
+.motion-wave:before,.motion-wave:after{content:"";position:absolute;left:-25%;width:150%;height:155%;top:var(--water-top,85%);border-radius:42%;background:#7de4ea18;animation:water-turn 12s linear infinite;transform-origin:50% 44%}
+.motion-wave:after{background:#a6f5de16;animation-duration:17s;animation-direction:reverse;border-radius:45%;top:calc(var(--water-top,85%) + 8%)}
+@keyframes water-turn{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+.water-strip{position:relative;isolation:isolate;overflow:hidden}
+.water-strip>*:not(.motion-wave){position:relative;z-index:1}
+.water-strip .motion-wave{z-index:0}
+.motion-bubble{position:absolute;pointer-events:none;border:1px solid #c1f4f7a0;border-radius:50%;background:#a9ebfb45;animation:water-bubble .8s var(--motion-flow) both;z-index:1}
+@keyframes water-bubble{from{opacity:0;transform:translateY(12px) scale(.25)}30%{opacity:1}to{opacity:0;transform:translateY(-65px) scale(1.3)}}
+.card{animation:none}
+nav button[aria-current=page]{transition:background-color .25s,color .25s,transform .3s var(--motion-snap)}
+dialog[open]{animation:sheet-rise .36s var(--motion-flow) both}
+dialog::backdrop{animation:backdrop-in .25s ease both}
+@keyframes sheet-rise{from{opacity:0;transform:translateY(28px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes backdrop-in{from{opacity:0}to{opacity:1}}
+#toast.show{animation:toast-pop .38s var(--motion-snap) both}
+@keyframes toast-pop{from{opacity:0;transform:translateY(18px) scale(.9)}to{opacity:1;transform:none}}
+input:focus,select:focus{transition:border-color .18s,box-shadow .18s;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent2) 25%,transparent)}
+.motion-reveal{animation:motion-reveal .42s var(--motion-flow) both;animation-delay:var(--motion-delay,0ms)}
+@keyframes motion-reveal{from{opacity:0;transform:translateY(13px) scale(.99)}to{opacity:1;transform:none}}
+@media(max-width:860px){:root[data-theme=calm] header{background:transparent}:root[data-theme=calm] nav{background:#254467ed;border:0;box-shadow:0 7px 26px #15274438}:root[data-theme=calm] nav button[aria-current=page]{border-radius:18px}:root[data-theme=calm] .home-heading h1,:root[data-theme=calm] .page-heading h1{font-size:27px}:root[data-theme=calm] .card h2,:root[data-theme=calm] .section-title h2{font-size:18px}:root[data-theme=calm] .quick-sheet{background:#345579}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-delay:0ms!important;transition-duration:.001ms!important;scroll-behavior:auto!important}.motion-wave:before,.motion-wave:after{animation:none!important}.motion-ripple,.motion-bubble{display:none}}
+/* Development preview is a real iframe viewport, not a different app layout. */
+.dev-preview-toggle{position:fixed;top:12px;right:14px;z-index:1000;display:flex;align-items:center;gap:8px;background:#122c46e8;color:#fff;border:1px solid #ffffff30;border-radius:100px;padding:8px 13px;font-size:12px;min-height:38px;box-shadow:0 4px 18px #0002}
+.dev-preview-toggle svg{width:17px;height:17px}
+.dev-preview-stage{position:fixed;inset:0;z-index:999;background:#101a2b;display:grid;place-items:center;padding:48px 12px 12px}
+.dev-preview-stage iframe{width:390px;height:min(844px,calc(100dvh - 60px));max-width:100%;border:0;border-radius:0;background:#39758f;box-shadow:0 20px 80px #0006}
+.dev-preview-stage[hidden]{display:none}
+html[data-dev-preview=open] body{overflow:hidden}
+html[data-dev-preview=open] body>header,html[data-dev-preview=open] body>main,html[data-dev-preview=open] body>#toast{visibility:hidden}
+@media(min-width:861px){html[data-preview-control=visible] main{padding-top:60px}}
+@media(max-width:860px){.dev-preview-toggle{display:none}}

@@ -2,7 +2,7 @@ const SCOPE = new URL(self.registration.scope);
 const PREFIX = 'metabolic-shell-v9:' + encodeURIComponent(SCOPE.href) + ':';
 const CACHE = PREFIX + 'METABOLIC_BUILD_ID';
 const resolve = path => new URL(path, SCOPE).href;
-const SHELL = ['./', './index.html', './style.css', './app.mjs', './core.mjs',
+const SHELL = ['./', './index.html', './style.css', './motion.mjs', './dev-preview.mjs', './app.mjs', './core.mjs',
   './catalog.mjs', './catalog-config.mjs', './scanner.mjs',
   './icon.svg', './brand.svg', './brand-dark.svg', './media/strength.jpg', './media/bodyweight.jpg', './media/cardio.jpg', './media/lower-body.jpg', './manifest.webmanifest'].map(resolve);
 const URLS = new Set([...SHELL, ...['./catalog.json', './exercises.json',
