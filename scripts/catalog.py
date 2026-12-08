@@ -19,6 +19,27 @@ def foods(raw):
  for k,v in raw.items():
   if isinstance(v,list) and v and isinstance(v[0],dict) and 'fdcId' in v[0]: return v
  raise ValueError('No food records in archive')
+
+def portion_records(p):
+ out=[]
+ for q in p.get('foodPortions',[]) or []:
+  weight=q.get('gramWeight')
+  if not isinstance(weight,(int,float)) or not math.isfinite(weight) or weight<=0:continue
+  desc=str(q.get('portionDescription') or '').strip()
+  mod=str(q.get('modifier') or '').strip()
+  measure=q.get('measureUnit') or {}
+  unit=str(measure.get('name') or measure.get('abbreviation') or '').strip()
+  if unit.lower() in ('undetermined','none','not available'):unit=''
+  if not desc:
+   name=unit or (mod if not mod.isdigit() else '')
+   if not name:continue
+   amount=q.get('amount') or 1
+   desc=f'{amount:g} {name}' if isinstance(amount,(int,float)) else str(amount)+' '+name
+   if unit and mod and mod!=unit and not mod.isdigit():desc+=' ('+mod+')'
+  if 'quantity not specified' in desc.lower() or 'not specified' in desc.lower():continue
+  out.append({'label':desc,'amount':weight,'unit':'g','kind':'source'})
+ return out
+
 out=[];counts={}
 for name,url in SOURCES:
  try:
@@ -33,7 +54,7 @@ for name,url in SOURCES:
     if item and u==item[1] and isinstance(a,(float,int)) and math.isfinite(a) and a>=0:n[item[0]]=round(a,5)
     if d.get('id') in (2047,2048) and u=='KCAL' and isinstance(a,(float,int)) and a>=0 and math.isfinite(a):n.setdefault('kcal',round(a,5))
    if 'kcal' not in n or not p.get('description'):continue
-   out.append({'id':str(p['fdcId']),'name':p['description'],'source':'USDA '+name,'reference':'https://fdc.nal.usda.gov/food-details/'+str(p['fdcId'])+'/nutrients','nutrients':n})
+   out.append({'id':str(p['fdcId']),'name':p['description'],'source':'USDA '+name,'reference':'https://fdc.nal.usda.gov/food-details/'+str(p['fdcId'])+'/nutrients','nutrients':n,'basisUnit':'g','portions':portion_records(p)})
   counts[name]=len(out)-before
  except Exception as e:
   print(name,'unavailable:',str(e))
