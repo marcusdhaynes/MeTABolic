@@ -105,7 +105,7 @@ const launch = () => {
 const firstInstall = () => shell('dumpsys', 'package', pkg).match(/firstInstallTime=[^\r\n]+/)?.[0];
 const activities = () => shell('dumpsys', 'activity', 'activities');
 const activity = pkg + '/com.somniel.metabolic.MainActivity';
-const hasDiary = () => activities().split('\n').some(line => /Hist #\d+: ActivityRecord/.test(line) && line.includes(activity));
+const hasDiary = () => activities().split('\n').some(line => /\bHist\s+#\d+:\s+ActivityRecord\b/.test(line) && line.includes(activity));
 const focus = () => activities().split('\n').find(line => /topResumedActivity|mResumedActivity/.test(line)) || '';
 async function closeDiary() {
   shell('input', 'keyevent', 'KEYCODE_BACK');
