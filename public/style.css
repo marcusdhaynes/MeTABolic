@@ -328,3 +328,6 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar,
   background:transparent !important;
   border:0 !important;
 }
+
+/* Reinforce the viewport rule on the root scroll container and dynamically mounted login panel. */
+:root,body,[data-somniel-login],dialog,.dev-preview-stage,.dev-preview-stage iframe{scrollbar-width:none!important;scrollbar-gutter:auto!important}

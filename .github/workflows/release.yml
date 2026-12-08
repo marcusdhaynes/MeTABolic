@@ -111,6 +111,7 @@ jobs:
                   assert 'name="metabolic-ui" content="aurora-r7"' in html
                   assert 'data-theme=calm' in css and 'AURORA r7' in css
                   assert 'scrollbar-width:none !important' in css and '::-webkit-scrollbar' in css
+                  assert 'id="metabolic-scrollbar-policy"' in html
                   assert 'motionAfter' in get('motion.mjs') and 'mobile-preview' in get('dev-preview.mjs')
                   assert 'class="aurora-home"' in app and 'four-dials' in app and 'workoutGallery' in app
                   assert 'FRUITS' in get('metabolism.mjs') and 'shapePanel' in get('aurora.mjs')
