@@ -9,12 +9,12 @@ await check('circle default',async()=>assert.equal(await p.locator('.aurora-hero
 await check('hero and four rings order',async()=>assert.deepEqual(await p.locator('.aurora-dial>strong').allTextContents(),['TDEE','Exercise','Sleep','Water']));
 await check('five formula cells',async()=>assert.deepEqual(await p.locator('.equation-cell small').allTextContents(),['BMR','NEAT','EAT','TEF','TDEE']));
 await check('no invented energy expenditure',async()=>assert.equal(await p.locator('.equation-total b').textContent(),'—'));
-await check('dashboard screenshot',async()=>p.screenshot({path:'artifacts/aurora/01-dashboard.png',fullPage:true}));
+await check('dashboard screenshot',async()=>{await p.screenshot({path:'artifacts/aurora/01-dashboard.png'});await p.screenshot({path:'artifacts/aurora/01-dashboard-full.png',fullPage:true})});
 await p.locator('.aurora-hero').click();
 await check('all ten fruits plus circle',async()=>assert.equal(await p.locator('.fruit-grid button').count(),11));
 await p.locator('.fruit-grid [data-shape=apple]').click();
 await check('apple selection',async()=>assert.equal(await p.locator('.aurora-hero').getAttribute('data-shape'),'apple'));
-await check('apple screenshot',async()=>p.screenshot({path:'artifacts/aurora/02-apple.png',fullPage:true}));
+await check('apple screenshot',async()=>{await p.screenshot({path:'artifacts/aurora/02-apple.png'});await p.screenshot({path:'artifacts/aurora/02-apple-full.png',fullPage:true})});
 await check('all shape variants render',async()=>{for(const k of ['orange','pear','peach','strawberry','pineapple','kiwi','lemon','watermelon','mango','circle']){await p.locator('.fruit-grid [data-shape='+k+']').click();assert.equal(await p.locator('.aurora-hero').getAttribute('data-shape'),k);await p.screenshot({path:'artifacts/aurora/shape-'+k+'.png',fullPage:true})}});
 await p.locator('[data-shape-done]').click();await p.locator('[data-plan-open]').first().click();
 await check('tutorial formula',async()=>assert.equal(await p.locator('.education-grid>div').count(),4));

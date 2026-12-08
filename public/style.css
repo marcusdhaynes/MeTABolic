@@ -301,3 +301,12 @@ main,html[data-preview-control=visible] main{width:100%;max-width:980px;margin:0
 @media(max-width:860px){header.horizon-header{padding:12px 12px 0}.horizon-top button{width:38px;height:38px;min-height:38px}main,html[data-preview-control=visible] main{padding:9px 12px 100px;max-width:590px}.aurora-home{gap:10px}.four-dials{gap:7px}.aurora-glass{padding:12px;border-radius:20px}.horizon-header nav{padding:6px;gap:3px}.horizon-header nav button{font-size:10px;padding:6px 2px;min-height:49px}.horizon-header nav button svg{width:21px;height:21px}html{scroll-padding-top:12px;scroll-padding-bottom:90px}input,select,button,summary{scroll-margin-top:12px;scroll-margin-bottom:82px}.horizon-header nav button{scroll-margin-bottom:0}.aurora-hero.ring{width:min(65vw,270px)}}
 @media(max-width:360px){.aurora-glass{padding:10px}.four-dials{gap:5px}.equation{gap:1px;grid-template-columns:minmax(0,1fr) 8px minmax(0,1fr) 8px minmax(0,1fr) 8px minmax(0,1fr) 8px minmax(0,1fr)}.fruit-grid{gap:4px}.fruit-grid span{font-size:9px}}
 @media(prefers-reduced-motion:reduce){.meter-progress,.education-grid>div{animation:none!important}}
+
+/* Keep the real tracker silhouette above the interactive SVG, not a rectangular press state. */
+.aurora-hero.ring.motion-pressed{transform:scale(.98)}
+.aurora-hero.ring:focus-visible{outline:2px solid #b7fff6;outline-offset:3px}
+.aurora-dial:focus-visible{outline-offset:3px}
+.somniel-modal{width:min(94vw,540px);max-height:90dvh;overflow:auto;padding:16px}
+.somniel-modal .auth-close{display:block;margin-left:auto;min-height:32px;width:32px;padding:0;border-radius:50%}
+.somniel-mount{--somniel-text:#f4faff;--somniel-muted:#c2d7f4;--somniel-accent:#9ef6ee;--somniel-deep:#183767}
+@media(max-width:360px){.hero-center>span{font-size:13px}.hero-center small{font-size:10px}.aurora-dial>strong{letter-spacing:.07em}}

@@ -2,7 +2,7 @@
 export const ROUTINE={sedentary:.15,light:.25,moderate:.40,high:.60};
 export const INTENSITY={light:3,moderate:5,vigorous:8};
 export function metabolicPlan(p,exercise=null,intake=null){
- if(!p||!['male','female'].includes(p.sex)||!Number.isFinite(+p.age)||+p.age<18||+p.age>100||+p.height<100||+p.height>250||+p.weight<30||+p.weight>350||!Object.hasOwn(ROUTINE,p.routine)||!['lose','maintain','gain'].includes(p.goal))return null;
+ if(!p||!['male','female'].includes(p.sex)||![p.age,p.height,p.weight].every(x=>x!==null&&x!==''&&Number.isFinite(+x))||+p.age<18||+p.age>100||+p.height<100||+p.height>250||+p.weight<30||+p.weight>350||!Object.hasOwn(ROUTINE,p.routine)||!['lose','maintain','gain'].includes(p.goal))return null;
  const bmr=10*+p.weight+6.25*+p.height-5*+p.age+(p.sex==='male'?5:-161);
  const neat=bmr*ROUTINE[p.routine]; // heuristic excludes deliberate exercise
  const net=(minutes,met)=>Math.max(0,met-1)*3.5*+p.weight*minutes/200;
