@@ -310,3 +310,21 @@ main,html[data-preview-control=visible] main{width:100%;max-width:980px;margin:0
 .somniel-modal .auth-close{display:block;margin-left:auto;min-height:32px;width:32px;padding:0;border-radius:50%}
 .somniel-mount{--somniel-text:#f4faff;--somniel-muted:#c2d7f4;--somniel-accent:#9ef6ee;--somniel-deep:#183767}
 @media(max-width:360px){.hero-center>span{font-size:13px}.hero-center small{font-size:10px}.aurora-dial>strong{letter-spacing:.07em}}
+
+/* App-wide invisible scrolling: never disable scrolling to hide its chrome.
+   Applies to dynamic content, dialogs, login, editors, and same-origin preview. */
+html,body,*,*::before,*::after{
+  scrollbar-width:none !important;
+  scrollbar-color:transparent transparent !important;
+  scrollbar-gutter:auto !important;
+  -ms-overflow-style:none !important;
+}
+html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar,
+*::-webkit-scrollbar-button,*::-webkit-scrollbar-thumb,*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-track-piece,*::-webkit-scrollbar-corner,*::-webkit-resizer{
+  display:none !important;
+  width:0 !important;
+  height:0 !important;
+  background:transparent !important;
+  border:0 !important;
+}
