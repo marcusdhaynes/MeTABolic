@@ -428,3 +428,17 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar,
 .aurora-home .aurora-hero[data-shape=circle] .meter-progress{transform:rotate(90deg);transform-origin:120px 120px}
 :root[data-theme=calm][data-page=today] body:before{mask-image:linear-gradient(#000 0 45%,transparent 59%,transparent 79%,#000 91%)}
 @media(max-width:860px){.aurora-home .aurora-more{margin-top:40px}}
+
+
+/* Round 2, pass 1: Viewport geometry and below-dock content */
+@media(max-width:860px){.aurora-home .aurora-more{margin-top:max(104px,calc(100dvh - 590px))}}
+/* Round 2, pass 3: Wave translucency and edge highlight */
+:root[data-theme=calm][data-page=today]:not([data-plan-screen]) body:before{mask-image:linear-gradient(#000 0 39%,transparent 52%,transparent 85%,#000 98%);opacity:.8}
+/* Round 2, pass 4: Hero bevel and gradient */
+.aurora-home .aurora-hero .aurora-shape>path:first-of-type{stroke-width:13;stroke:#a7a5f3;stroke-opacity:.7}.aurora-home .aurora-hero .meter-progress{stroke-width:13;filter:drop-shadow(0 0 5px #a1ffffa0)}.aurora-home .aurora-hero .aurora-shape>path[stroke="#f0ffff"]{opacity:0}
+.aurora-home .aurora-hero .aurora-shape>.fruit-leaf{opacity:1}
+/* Round 2, pass 6: Four metric rings */
+.aurora-home .dial-face{max-width:79px}.aurora-home .dial-face svg>circle:first-child{fill:#1b2c675d;stroke:#aec3ff75;stroke-width:8}.aurora-home .dial-face:after{inset:5%;border-color:#d9e9ff35;box-shadow:inset 0 0 14px #172d7750}.aurora-home .dial-face .glyph{width:18px;height:18px}.aurora-home .aurora-dial>strong{font-size:8.6px;letter-spacing:.16em}
+
+/* Round 2, pass 7: Glass panel highlights */
+.aurora-home .tdee-panel,.aurora-home .daily-summary{background:linear-gradient(145deg,#adbbff53,#3a589059 42%,#34578a59 72%,#8dd6f04a);border-color:#c9dbff8c;box-shadow:inset 0 1px 10px #dceaff48,inset 0 -3px 13px #a2d3ff30,0 4px 22px #18366a30}.aurora-home .glass-heading h2{font-size:14px;font-weight:700}.aurora-home .equation-cell{background:linear-gradient(145deg,#a7b8ff42,#384f8a76 50%,#b1a3fd42);border-color:#c6dbff65}.aurora-home .equation-cell:nth-child(4n+3){background:linear-gradient(145deg,#9fc3e546,#355d926d 60%,#65d5ea45)}.aurora-home .equation-total{background:radial-gradient(ellipse at 40% 105%,#4bdccd79,#20587583 65%);box-shadow:inset 0 0 12px #86fff180,0 0 10px #63f9e75e}
