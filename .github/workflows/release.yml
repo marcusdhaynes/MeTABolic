@@ -46,6 +46,7 @@ jobs:
         run: |
           build_id=$(find public -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d " " -f 1)
           sed -i "s/METABOLIC_BUILD_ID/$build_id/" public/sw.js
+          sed -i "s/METABOLIC_RELEASE_SHA/$GITHUB_SHA/" public/index.html
           node --check public/sw.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
@@ -64,3 +65,33 @@ jobs:
       - name: Publish
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Verify published redesign and commit
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          python3 - <<'PY'
+          import os, time, urllib.request
+          base = os.environ['PAGE_URL'].rstrip('/') + '/'
+          sha = os.environ['GITHUB_SHA']
+          for attempt in range(24):
+              try:
+                  def get(path):
+                      req = urllib.request.Request(base + path + '?verify=' + sha + '-' + str(attempt), headers={'Cache-Control':'no-cache'})
+                      with urllib.request.urlopen(req, timeout=15) as response:
+                          return response.read().decode()
+                  html = get('')
+                  css = get('style.css')
+                  app = get('app.mjs')
+                  assert 'name="metabolic-build" content="' + sha + '"' in html
+                  assert 'name="metabolic-ui" content="forest-r3"' in html
+                  assert '--accent:#c8f75a' in css and 'nav{position:fixed;z-index:20;' in css
+                  assert 'class="grid dashboard"' in app
+                  print('Verified live redesign at ' + base + ' (' + sha + ')')
+                  break
+              except Exception as exc:
+                  print('Publication verification:', repr(exc))
+                  if attempt == 23:
+                      raise
+                  time.sleep(5)
+          PY
