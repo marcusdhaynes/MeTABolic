@@ -3,7 +3,7 @@ const OLD_PREFIX='metabolic-shell-v9:'+encodeURIComponent(SCOPE.href)+':';
 const PREFIX='metabolic-aurora-shell-v10:'+encodeURIComponent(SCOPE.href)+':';
 const BUILD='METABOLIC_BUILD_ID',CACHE=PREFIX+BUILD;
 const resolve=path=>new URL(path,SCOPE).href;
-const SHELL=['./index.html','./style.css','./metabolism.mjs','./aurora.mjs','./planner.mjs','./somniel.mjs','./journal-sync.mjs','./somniel-identity.mjs','./somniel-panel.mjs','./somniel-account-manager.mjs','./media/aurora.svg','./motion.mjs','./dev-preview.mjs','./app.mjs','./core.mjs','./catalog.mjs','./catalog-config.mjs','./scanner.mjs','./icon.svg','./brand.svg','./brand-dark.svg','./media/strength.jpg','./media/bodyweight.jpg','./media/cardio.jpg','./media/lower-body.jpg','./manifest.webmanifest'].map(resolve);
+const SHELL=['./index.html','./style.css','./metabolism.mjs','./aurora.mjs','./planner.mjs','./fitness-search.mjs','./fitness-anatomy.mjs','./fitness-ui.mjs','./somniel.mjs','./journal-sync.mjs','./somniel-identity.mjs','./somniel-panel.mjs','./somniel-account-manager.mjs','./media/aurora.svg','./motion.mjs','./dev-preview.mjs','./app.mjs','./core.mjs','./catalog.mjs','./catalog-config.mjs','./scanner.mjs','./icon.svg','./brand.svg','./brand-dark.svg','./media/strength.jpg','./media/bodyweight.jpg','./media/cardio.jpg','./media/lower-body.jpg','./manifest.webmanifest'].map(resolve);
 const shellAssets=new Set(SHELL),catalogAssets=new Set(['./catalog.json','./exercises.json','./zxing-browser.min.js'].map(resolve));
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(CACHE);

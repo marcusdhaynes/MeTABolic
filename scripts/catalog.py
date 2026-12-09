@@ -64,7 +64,7 @@ pathlib.Path('public/catalog.json').write_text(json.dumps({'sources':counts,'ite
 print('Catalog counts:',counts,'total',len(out))
 
 exercise_url='https://raw.githubusercontent.com/yuhonas/free-exercise-db/1932bd844ae839ec2d9bcdc95be43f49636ee0d4/dist/exercises.json'
-exercise=json.loads(fetch(exercise_url));exercise=[{k:e.get(k) for k in ('id','name','force','level','mechanic','equipment','primaryMuscles','secondaryMuscles','instructions','category')} for e in exercise if isinstance(e.get('name'),str) and e.get('id')]
+exercise=json.loads(fetch(exercise_url));exercise=[{k:e.get(k) for k in ('id','name','force','level','mechanic','equipment','primaryMuscles','secondaryMuscles','instructions','category','images')} for e in exercise if isinstance(e.get('name'),str) and e.get('id')]
 if len(exercise)<800:raise SystemExit('Exercise catalog below 800 records')
 pathlib.Path('public/exercises.json').write_text(json.dumps({'source':'Free Exercise DB','license':'Unlicense / public domain','revision':'1932bd844ae839ec2d9bcdc95be43f49636ee0d4','items':exercise},ensure_ascii=False,separators=(',',':')),encoding='utf-8')
 print('Exercise catalog:',len(exercise),'records')
