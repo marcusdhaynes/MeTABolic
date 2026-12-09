@@ -498,19 +498,6 @@ html[data-dev-preview=open] body>header,html[data-dev-preview=open] body>main,ht
 /* Preview never shows a dark legacy backing while its child document loads. */
 .dev-preview-stage iframe{background:#294b83}
 
-/* Dashboard: one compact column, matching the narrower calendar/water cards.
-   The same width applies to every outer panel on desktop and mobile. */
-.aurora-home{--dashboard-panel-width:360px;width:100%;max-width:var(--dashboard-panel-width);grid-template-columns:minmax(0,1fr);justify-items:stretch;margin-inline:auto}
-.aurora-home>.aurora-glass,.aurora-home>.aurora-more,.aurora-home .aurora-more>section{box-sizing:border-box;width:100%;max-width:100%;min-width:0;margin-inline:0;justify-self:stretch}
-.aurora-home .aurora-more{grid-template-columns:minmax(0,1fr)}
-.aurora-home .aurora-more>section{grid-column:1}
-.aurora-home .aurora-more .calendar-top{flex-wrap:wrap;gap:5px}
-.aurora-home .aurora-more .calendar-top>div:first-child{flex:1 1 68px;min-width:0}
-.aurora-home .aurora-more .datebar{flex:0 1 auto;max-width:100%;min-width:0;flex-wrap:wrap}
-.aurora-home .aurora-more .datebar .date-picker{min-width:0;max-width:100%}
-.aurora-home .aurora-more .datebar input{min-width:0;max-width:100%}
-.aurora-home .aurora-more .water-strip{display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:center;gap:7px}
-.aurora-home .aurora-more .water-strip .actions{margin:0;justify-content:end;flex-wrap:wrap}
-.aurora-home .aurora-more .water-strip button{white-space:nowrap}
-.aurora-home .aurora-more .water-strip>div:nth-child(2){min-width:0;overflow-wrap:anywhere}
-@media(max-width:360px){.aurora-home .aurora-more .water-strip{grid-template-columns:36px minmax(0,1fr)}.aurora-home .aurora-more .water-strip .actions{grid-column:1/-1;justify-content:stretch}.aurora-home .aurora-more .water-strip .actions button{flex:1 1 0}}
+/* Uniform compact spacing between dashboard cards; retain original card widths and grid. */
+.aurora-home{--dashboard-card-gap:8px;gap:var(--dashboard-card-gap)}
+.aurora-home .aurora-more{gap:var(--dashboard-card-gap);margin-top:0}
