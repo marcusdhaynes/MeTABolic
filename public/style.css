@@ -661,3 +661,23 @@ html main,html[data-preview-control=visible] main{padding-bottom:78px}
 :root .horizon-header nav,:root[data-theme=calm] .horizon-header nav,:root[data-theme=calm][data-page=today]:not([data-plan-screen]) .horizon-header nav{width:min(calc(100% - 12px),430px);padding:3px 4px;gap:2px;border-radius:20px;bottom:max(5px,env(safe-area-inset-bottom))}
 :root .horizon-header nav button,:root .horizon-header nav button[data-page=settings],:root[data-theme=calm] .horizon-header nav button{min-height:39px;padding:3px 2px;gap:1px;font-size:9px;line-height:1.1;border-radius:14px}
 :root .horizon-header nav button svg{width:18px;height:18px}
+
+/* Native, bounded two-axis scroll surface. No JS scrolling, wheel interception,
+   snap points, per-cell blur, or animation on scrolling table content. */
+.fitness-discovery .fit-table-scroll{max-height:min(64vh,640px);max-height:min(64dvh,640px);overflow:auto;overscroll-behavior-x:contain;overscroll-behavior-y:auto;scroll-behavior:auto;scroll-snap-type:none;-webkit-overflow-scrolling:touch;contain:layout paint;isolation:isolate}
+.fitness-discovery .fit-matrix{table-layout:fixed}
+.fitness-discovery .fit-matrix thead th{position:sticky;top:0;z-index:4;background:#5277a9}
+.fitness-discovery .fit-matrix thead .fit-matrix-name{z-index:5;left:0;background:#5277a9}
+.fitness-discovery .fit-matrix tbody .fit-matrix-name{background:#436695;box-shadow:none;border-right:1px solid #b4d8ff55}
+.fitness-discovery .fit-matrix-deviation .fit-matrix-name{background:#3e608d}
+.fitness-discovery .fit-matrix-leaf .fit-matrix-name{background:#365683}
+.fitness-discovery .fit-matrix button{transition:none;animation:none;box-shadow:none}
+.fitness-discovery .fit-matrix button.motion-pressed{transform:none}
+.fitness-discovery .fit-matrix-equipment button[aria-pressed=true]{box-shadow:inset 0 0 6px #9bf9ef44}
+.fitness-discovery .fit-matrix-signature,.fitness-discovery .fit-matrix-match{background:#81cce821}
+.fitness-discovery .fit-matrix .motion-ripple{display:none}
+.fitness-discovery .fit-map-offscreen .anatomy-aura,.fitness-discovery .fit-map-offscreen .muscle-region,.fitness-discovery .fit-map-offscreen .anatomy-neutral,.fitness-discovery .fit-map-offscreen:before,.fitness-discovery .fit-map-offscreen:after{animation-play-state:paused}
+@keyframes anatomy-lumen{0%{stroke-opacity:.66}48%{stroke-opacity:1}100%{stroke-opacity:.85}}
+/* Avoid re-blurring the moving table behind the fixed dock on every scroll frame. */
+:root[data-page=move] .horizon-header nav{backdrop-filter:none;-webkit-backdrop-filter:none;background:linear-gradient(140deg,#6087b9f5,#244b84f5)}
+@media(max-width:660px){.fitness-discovery .fit-table-scroll{max-height:62vh;max-height:62dvh}}

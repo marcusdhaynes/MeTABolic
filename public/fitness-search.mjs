@@ -91,7 +91,7 @@ export function filterExercises(items,opts={}){
   if(opts.tag&&!movementTags(e).includes(opts.tag))return [];
   for(const key of ['primary','secondary','support'])if(opts[key]&&!r[key]?.includes(opts[key]))return [];
   if(opts.saved&&!opts.saved.includes(family))return [];
-  const hay=clean([e.name,family,deviationName(e),equipmentName(e),e.equipment,e.category,e.level,e.force,e.mechanic,...all].join(' '));if(!words.every(w=>hay.includes(w)))return [];
+  if(words.length){const hay=clean([e.name,family,deviationName(e),equipmentName(e),e.equipment,e.category,e.level,e.force,e.mechanic,...all].join(' '));if(!words.every(w=>hay.includes(w)))return []}
   return [{...e,family,roles:r,relevance:targets.filter(x=>r.primary.includes(x)).length*10+targets.filter(x=>r.secondary.includes(x)).length+light.filter(x=>all.includes(x)).length}]
  })
 }
@@ -109,11 +109,11 @@ export function groupExercises(items,opts={}){
 
 /** Every visible source record occurs exactly once in a leaf row. No made-up equipment substitutions. */
 export function exerciseMatrix(items,opts={}){
+ const bins=variants=>{const cells=Object.fromEntries(EQUIPMENT_TOGGLES.map(([key])=>[key,[]]));for(const e of variants)cells[equipmentToggleKey(e)]?.push(e);return cells};
  return groupExercises(items,opts).map(g=>({...g,deviations:g.deviations.map(d=>{
   const variants=d.equipment.flatMap(eq=>eq.variants);
-  const cells=Object.fromEntries(EQUIPMENT_TOGGLES.map(([key])=>[key,variants.filter(e=>equipmentToggleKey(e)===key)]));
-  return {...d,variants,cells}
- }),cells:Object.fromEntries(EQUIPMENT_TOGGLES.map(([key])=>[key,g.variants.filter(e=>equipmentToggleKey(e)===key)]))}))
+  return {...d,variants,cells:bins(variants)}
+ }),cells:bins(g.variants)}))
 }
 export function documentedDifferences(a,b){
  const x=muscleRoles(a),y=muscleRoles(b),roles=['primary','secondary','support'];
