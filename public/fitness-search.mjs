@@ -5,7 +5,7 @@ const unique=x=>[...new Set((Array.isArray(x)?x:[]).map(clean).filter(Boolean))]
 export function muscleRoles(e){return {primary:unique(e.primaryMuscles),secondary:unique(e.secondaryMuscles),support:Array.isArray(e.supportMuscles)?unique(e.supportMuscles):null}}
 export function lowDemand(e){return ['stretching','mobility'].includes(clean(e.category))&&clean(e.level)!=='expert'}
 const patterns=[
- ['Upright Rows',/\bupright row/],['Rows',/\brow(s|ing)?\b/],['Bench Presses',/\bbench press/],['Shoulder Presses',/\b(shoulder|military|overhead|arnold|push|seated dumbbell) press/],['Leg Presses',/\bleg press/],['Chest Presses',/\bchest press/],['Presses',/\bpress(es|ing)?\b/],['Deadlifts',/\bdeadlift/],['Squats',/\bsquat/],['Lunges',/\blunge/],['Pull-Ups',/\bpull[- ]?up|\bchin[- ]?up/],['Pulldowns',/\bpull[- ]?down/],['Push-Ups',/\bpush[- ]?up/],['Biceps Curls',/\b(bicep|biceps|hammer|preacher|concentration|reverse|incline|spider|drag|barbell|dumbbell|cable|ez.bar) curl/],['Leg Curls',/\b(leg|hamstring) curl/],['Curls',/\bcurl/],['Triceps Extensions',/\btricep(s)? extension|\bskullcrusher/],['Leg Extensions',/\bleg extension/],['Back Extensions',/\bback extension|\bhyperextension/],['Calf Raises',/\bcalf raise/],['Lateral Raises',/\blateral raise/],['Front Raises',/\bfront raise/],['Leg Raises',/\bleg raise/],['Flyes',/\b(fl(y|ies|yes)|pec deck)\b/],['Crunches',/\bcrunch/],['Planks',/\bplank/],['Dips',/\bdip(s)?\b/],['Step-Ups',/\bstep[- ]?up/],['Hip Thrusts',/\bhip thrust/],['Glute Bridges',/\b(glute|hip) bridge/],['Shrugs',/\bshrug/],['Kettlebell Swings',/\bswing/],['Cleans',/\bclean(s)?\b/],['Snatches',/\bsnatch/],['Jumps',/\bjump/]
+ ['Rows',/\brow(s|ing)?\b/],['Leg Presses',/\bleg press/],['Presses',/\bpress(es|ing)?\b/],['Deadlifts',/\bdeadlift/],['Squats',/\bsquat/],['Lunges',/\blunge/],['Pull-Ups',/\bpull[- ]?up|\bchin[- ]?up/],['Pulldowns',/\bpull[- ]?down/],['Push-Ups',/\bpush[- ]?up/],['Leg Curls',/\b(leg|hamstring) curl/],['Biceps Curls',/\b(bicep|biceps|hammer|preacher|concentration|reverse|incline|spider|drag|barbell|dumbbell|cable|ez.bar) curl/],['Curls',/\bcurl/],['Triceps Extensions',/\btricep(s)? extension|\bskullcrusher/],['Leg Extensions',/\bleg extension/],['Back Extensions',/\bback extension|\bhyperextension/],['Calf Raises',/\bcalf raise/],['Lateral Raises',/\blateral raise/],['Front Raises',/\bfront raise/],['Leg Raises',/\bleg raise/],['Flyes',/\b(fl(y|ies|yes)|pec deck)\b/],['Crunches',/\bcrunch/],['Planks',/\bplank/],['Dips',/\bdip(s)?\b/],['Step-Ups',/\bstep[- ]?up/],['Hip Thrusts',/\bhip thrust/],['Glute Bridges',/\b(glute|hip) bridge/],['Shrugs',/\bshrug/],['Kettlebell Swings',/\bswing/],['Cleans',/\bclean(s)?\b/],['Snatches',/\bsnatch/],['Jumps',/\bjump/]
 ];
 export function familyName(e){
  const n=clean(e.name);
@@ -15,6 +15,35 @@ export function familyName(e){
  const base=String(e.name||'Unnamed exercise').replace(/\b(?:barbell|dumbbells?|kettlebells?|cables?|machine|resistance bands?|bands?|e-z curl bar|ez bar|smith machine|medicine ball|exercise ball|bodyweight|body only|foam roll)\b/gi,'').replace(/\s+/g,' ').replace(/^[\s-]+|[\s-]+$/g,'');
  return (base||e.name||'Unnamed exercise').replace(/\b\w/g,c=>c.toUpperCase())
 }
+
+const deviationTerms=[
+ ['Romanian',/\bromanian\b|\brdl\b/],['Stiff-Legged',/\bstiff[- ]leg(?:ged)?\b|\bstraight[- ]leg(?:ged)?\b/],['Sumo',/\bsumo\b/],['Deficit',/\bdeficit\b/],['Rack Pull',/\brack pull\b/],['Conventional',/\bconventional\b/],['Upright',/\bupright\b/],['Bent-Over',/\bbent[- ]over\b/],['Pendlay',/\bpendlay\b/],['Renegade',/\brenegade\b/],['T-Bar',/\bt[- ]bar\b/],['Chest-Supported',/\bchest[- ]supported\b|\blying\b/],['Seated',/\bseated\b/],['Standing',/\bstanding\b/],['Incline',/\bincline\b/],['Decline',/\bdecline\b/],['Overhead',/\boverhead\b|\bmilitary\b|\bshoulder press\b/],['Arnold',/\barnold\b/],['Bench',/\bbench press\b/],['Front',/\bfront\b/],['Back',/\bback squat\b/],['Goblet',/\bgoblet\b/],['Bulgarian',/\bbulgarian\b/],['Split',/\bsplit\b/],['Hack',/\bhack\b/],['Box',/\bbox\b/],['Zercher',/\bzercher\b/],['Pistol',/\bpistol\b/],['Hammer',/\bhammer\b/],['Preacher',/\bpreacher\b/],['Concentration',/\bconcentration\b/],['Spider',/\bspider\b/],['Reverse',/\breverse\b/],['Wide Grip',/\bwide[- ]grip\b/],['Close Grip',/\bclose[- ]grip\b|\bnarrow[- ]grip\b/],['Underhand',/\bunderhand\b|\bsupinated\b/],['Overhand',/\boverhand\b|\bpronated\b/],['Single-Leg',/\b(single|one)[- ]leg(?:ged)?\b/],['Single-Arm',/\b(single|one)[- ]arm(?:ed)?\b|\bunilateral\b/],['Alternating',/\balternat(?:e|ing)\b/],['Assisted',/\bassisted\b/],['Weighted',/\bweighted\b/],['Isometric',/\bisometric\b/],['Explosive',/\bexplosive\b|\bplyometric\b/]
+];
+export function deviationName(e){
+ const n=clean(e.name),family=familyName(e),labels=deviationTerms.filter(([,re])=>re.test(n)).map(([label])=>label);
+ // Never infer an unrecorded movement variation from equipment alone.
+ if(labels.length)return labels.join(' · ');
+ return family==='Deadlifts'?'Conventional / Unspecified':'Standard / Unspecified'
+}
+export function equipmentName(e){const k=clean(e.equipment);return ({dumbbell:'Dumbbells',barbell:'Barbell',kettlebells:'Kettlebells',cable:'Cable',machine:'Machine',bands:'Resistance Bands','body only':'Bodyweight','e-z curl bar':'EZ Curl Bar','exercise ball':'Exercise Ball','medicine ball':'Medicine Ball','foam roll':'Foam Roller'})[k]||String(e.equipment||'Not recorded').replace(/\b\w/g,c=>c.toUpperCase())}
+export function hierarchyFor(variants){
+ const deviations=new Map();
+ for(const e of variants){const name=deviationName(e),equipment=equipmentName(e);if(!deviations.has(name))deviations.set(name,new Map());const d=deviations.get(name);if(!d.has(equipment))d.set(equipment,[]);d.get(equipment).push(e)}
+ return [...deviations].map(([name,groups])=>({name,equipment:[...groups].map(([name,variants])=>({name,variants:variants.sort((a,b)=>a.name.localeCompare(b.name))})).sort((a,b)=>a.name.localeCompare(b.name))})).sort((a,b)=>a.name.localeCompare(b.name))
+}
+export function movementTags(e){
+ const r=muscleRoles(e),p=r.primary,category=clean(e.category),tags=[];
+ if(clean(e.force)==='push')tags.push('Push');if(clean(e.force)==='pull')tags.push('Pull');
+ if(p.some(x=>['quadriceps','hamstrings','glutes','calves','abductors','adductors'].includes(x)))tags.push('Legs');
+ if(p.some(x=>['abdominals','lower back'].includes(x)))tags.push('Core');
+ if(category==='cardio')tags.push('Cardio');
+ if(['stretching','mobility'].includes(category))tags.push('Mobility','Flexibility');
+ if(['plyometrics','powerlifting','olympic weightlifting','strongman'].includes(category))tags.push('Power');
+ if(/\b(balance|stability|isometric|plank)\b/i.test(e.name))tags.push('Stability');
+ if(p.length>=3)tags.push('Full Body');
+ return tags
+}
+
 export function equipmentNotes(e){
  const map={
  'barbell':['Allows progressive external loading with both hands.','Fixed grip path; setup, technique and suitable load matter.'],
@@ -44,7 +73,10 @@ export function filterExercises(items,opts={}){
   if(targets.length&&(opts.match==='all'?!targets.every(x=>r.primary.includes(x)):!targets.some(x=>r.primary.includes(x))))return [];
   for(const key of ['equipment','category','level','force','mechanic'])if(opts[key]&&clean(e[key])!==clean(opts[key]))return [];
   if(opts.demand==='low'&&!lowDemand(e))return [];
-  const hay=clean([e.name,family,e.equipment,e.category,e.level,e.force,e.mechanic,...all].join(' '));if(!words.every(w=>hay.includes(w)))return [];
+  if(opts.tag&&!movementTags(e).includes(opts.tag))return [];
+  for(const key of ['primary','secondary','support'])if(opts[key]&&!r[key]?.includes(opts[key]))return [];
+  if(opts.saved&&!opts.saved.includes(family))return [];
+  const hay=clean([e.name,family,deviationName(e),equipmentName(e),e.equipment,e.category,e.level,e.force,e.mechanic,...all].join(' '));if(!words.every(w=>hay.includes(w)))return [];
   return [{...e,family,roles:r,relevance:targets.filter(x=>r.primary.includes(x)).length*10+targets.filter(x=>r.secondary.includes(x)).length+light.filter(x=>all.includes(x)).length}]
  })
 }
@@ -54,7 +86,7 @@ export function groupExercises(items,opts={}){
   if(!map.has(x.family))map.set(x.family,{name:x.family,variants:[],primary:new Set(),secondary:new Set(),support:new Set(),supportKnown:true,relevance:0});
   const g=map.get(x.family);g.variants.push(x);x.roles.primary.forEach(m=>g.primary.add(m));x.roles.secondary.forEach(m=>g.secondary.add(m));if(x.roles.support===null)g.supportKnown=false;else x.roles.support.forEach(m=>g.support.add(m));g.relevance=Math.max(g.relevance,x.relevance)
  }
- const rows=[...map.values()].map(g=>({...g,primary:[...g.primary],secondary:[...g.secondary],support:g.supportKnown?[...g.support]:null,equipment:[...new Set(g.variants.map(e=>e.equipment||'Not recorded'))].sort(),level:[...new Set(g.variants.map(e=>e.level||'Not recorded'))].sort(),category:[...new Set(g.variants.map(e=>e.category||'Not recorded'))].sort()}));
+ const rows=[...map.values()].map(g=>({...g,deviations:hierarchyFor(g.variants),primary:[...g.primary],secondary:[...g.secondary],support:g.supportKnown?[...g.support]:null,equipment:[...new Set(g.variants.map(e=>e.equipment||'Not recorded'))].sort(),level:[...new Set(g.variants.map(e=>e.level||'Not recorded'))].sort(),category:[...new Set(g.variants.map(e=>e.category||'Not recorded'))].sort()}));
  const key=opts.sort||'relevance',dir=opts.dir==='asc'?1:-1;
  const value=g=>key==='variants'?g.variants.length:['primary','secondary','support'].includes(key)?g[key]?.length??null:key==='relevance'?g.relevance:Array.isArray(g[key])?g[key].join(', '):g[key];
  return rows.sort((a,b)=>{const x=value(a),y=value(b);if(x===null||y===null)return x===y?a.name.localeCompare(b.name):x===null?1:-1;return dir*(typeof x==='number'&&typeof y==='number'?x-y:String(x??'').localeCompare(String(y??'')))||a.name.localeCompare(b.name)})
