@@ -507,3 +507,21 @@ html[data-dev-preview=open] body>header,html[data-dev-preview=open] body>main,ht
 @media(min-width:861px){.planner-page{max-width:700px}.planner-page:has(.planner-calendar){grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}.planner-board .planner-slot-grid{justify-content:flex-start}.planner-board .planner-pool-cards.mode-grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media(max-width:360px){.planner-board,.planner-calendar,.planner-schedule{gap:7px;padding:9px}.planner-day small,.planner-week-total b{font-size:7px}.planner-slot-wrap{min-width:96px}.planner-bubble{width:55px;min-height:60px}.planner-tabs button{padding-inline:7px}.planner-pool-cards.mode-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){.planner-slot.born{animation:none}.planner-mini,.planner-drop-hover{transition:none!important}}
+
+/* Keep the requested development viewport active across refresh and resizing. */
+html[data-dev-preview=open] body>.dev-preview-toggle{display:flex!important}
+ /* A single compact circular add target, aligned with the actual slot, not its caption. */
+.planner-slot-grid{--slot-tools-height:24px;--slot-tools-gap:3px;--slot-add-size:34px;--slot-pair-gap:9px}
+.planner-slot-grid .slot-tools{height:var(--slot-tools-height);align-items:center}
+.planner-slot-pair{width:min(calc(42% + var(--slot-add-size) + var(--slot-pair-gap)),179px);min-width:147px;display:flex;align-items:center;gap:var(--slot-pair-gap)}
+.planner-slot-grid .planner-slot-pair .planner-slot-wrap{width:calc(100% - var(--slot-add-size) - var(--slot-pair-gap));flex:1 1 auto}
+.planner-slot-grid .planner-bubble{box-sizing:border-box;display:grid;place-items:center;align-content:center;width:var(--slot-add-size);height:var(--slot-add-size);min-height:var(--slot-add-size)!important;flex:0 0 var(--slot-add-size);padding:0!important;gap:0;position:relative;top:calc((var(--slot-tools-height) + var(--slot-tools-gap)) / -2);aspect-ratio:1;border-radius:50%!important}
+.planner-slot-grid .planner-bubble .planner-icon{display:block;width:21px;height:21px;margin:0}
+.planner-page .planner-slot-pair{width:min(calc(42% + var(--slot-add-size) + var(--slot-pair-gap)),199px)}
+@media(max-width:360px){.planner-slot-pair{min-width:139px}}
+/* Remove the empty chart band from the dashboard and compact both neighboring cards. */
+.aurora-home .planner-calendar,.aurora-home .planner-schedule{gap:6px;padding-block:10px}
+.aurora-home .planner-calendar .planner-day,.aurora-home .planner-calendar .planner-week-total{min-height:27px}
+.aurora-home .planner-schedule .planner-note{padding:5px}
+.aurora-home .planner-schedule .planner-settings-link{min-height:26px}
+@media(min-width:861px){.aurora-home .aurora-more,.planner-page:has(.planner-calendar){align-items:stretch}.aurora-home .planner-calendar,.aurora-home .planner-schedule,.planner-page>.planner-calendar,.planner-page>.planner-schedule{align-self:stretch}}
