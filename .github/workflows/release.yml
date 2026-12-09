@@ -22,17 +22,20 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm install --no-save --package-lock=false playwright@1.56.1
-      - name: Install browser system dependencies with resilient Ubuntu mirror
+      - name: Install browser system dependencies without competing package managers
         run: |
-          # Regional EC2 mirrors stalled during the previous qualification.
-          # Keep the signed Ubuntu repositories, changing only their mirror.
-          sudo sed -i -E 's@https?://[a-z0-9.-]+\.ec2\.archive\.ubuntu\.com/ubuntu@https://archive.ubuntu.com/ubuntu@g' /etc/apt/sources.list.d/ubuntu.sources
-          printf 'Acquire::Retries "4";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/99-metabolic-ci-retries
+          # Use signed Ubuntu archives and let apt acquire its lock normally.
+          # Never kill apt mid-install: a timed-out sudo child can retain dpkg's lock.
+          for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+            if [ -f "$source" ]; then
+              sudo sed -i -E 's@https?://[a-z0-9.-]+\.ec2\.archive\.ubuntu\.com/ubuntu@https://archive.ubuntu.com/ubuntu@g' "$source"
+            fi
+          done
+          printf 'Acquire::Retries "4";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\nDPkg::Lock::Timeout "300";\n' | sudo tee /etc/apt/apt.conf.d/99-metabolic-ci-retries
           for attempt in 1 2 3; do
-            if timeout 600s npx playwright install-deps chromium firefox webkit; then exit 0; fi
+            if npx playwright install-deps chromium firefox webkit; then exit 0; fi
             if [ "$attempt" = 3 ]; then exit 1; fi
-            sudo dpkg --configure -a
-            sleep $((attempt * 5))
+            sleep $((attempt * 15))
           done
       - name: Install all three Playwright browser engines
         run: |
@@ -110,6 +113,7 @@ jobs:
                   assert 'name="metabolic-build" content="' + sha + '"' in html
                   assert 'name="metabolic-ui" content="aurora-r7"' in html
                   assert 'data-theme=calm' in css and 'AURORA r7' in css
+                  assert '--dashboard-card-gap:8px' in css and '--dashboard-panel-width:360px' not in css
                   assert 'scrollbar-width:none !important' in css and '::-webkit-scrollbar' in css
                   assert 'id="metabolic-scrollbar-policy"' in html
                   assert 'motionAfter' in get('motion.mjs') and 'mobile-preview' in get('dev-preview.mjs')
