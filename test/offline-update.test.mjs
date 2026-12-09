@@ -1,54 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-
-test('online app code refreshes, offline fallback stays scoped, no forced takeover', async () => {
-  const scope = 'https://example.test/MeTABolic/';
-  const prefix = 'metabolic-shell-v9:' + encodeURIComponent(scope) + ':';
-  const appUrl = scope + 'app.mjs';
-  const handlers = {};
-  const deleted = [];
-  const existing = new Map([[appUrl,'old app'], [scope+'index.html','offline index']]);
-  let online = true;
-  let cacheName;
-  const storage = {
-    addAll(files) { assert.ok(Array.from(files).every(x => x.startsWith(scope))); },
-    match(req) { return existing.get(typeof req === 'string' ? req : req.url); },
-    put(req, body) { existing.set(req.url,body); }
-  };
-  vm.runInNewContext(readFileSync(new URL('../public/sw.js', import.meta.url),'utf8'), {
-    URL, Set,
-    self: {
-      registration: { scope },
-      addEventListener(type, handler) { handlers[type] = handler; },
-      skipWaiting() { throw Error('must not prematurely activate'); },
-      clients: { claim() { throw Error('must not take over open tabs'); } }
-    },
-    caches: {
-      async open(key) { cacheName = key; return storage; },
-      async keys() { return [prefix + 'old', cacheName, 'metabolic-shell-v8', 'another-app']; },
-      async delete(key) { deleted.push(key); }
-    },
-    async fetch(req, opts) {
-      assert.equal(opts.cache, 'no-cache');
-      if (!online) throw Error('offline');
-      return { ok: true, type: 'basic', redirected: false, clone() { return 'new app'; } };
-    }
-  });
-  for (const type of ['install','activate']) await new Promise(resolve => handlers[type]({ waitUntil: resolve }));
-  assert.deepEqual(deleted,[prefix + 'old']);
-  function get(url, method = 'GET', mode = 'same-origin') {
-    let result;
-    handlers.fetch({ request: {url,method,mode}, respondWith(promise) { result = promise; } });
-    return result;
-  }
-  assert.equal(get(scope + 'api/log'),undefined);
-  assert.equal(get(appUrl,'POST'),undefined);
-  assert.equal(get('https://example.test/Somniel/app.mjs'),undefined);
-  assert.equal((await get(appUrl)).ok,true);
-  assert.equal(existing.get(appUrl),'new app');
-  online = false;
-  assert.equal(await get(appUrl),'new app');
-  assert.equal(await get(scope+'?theme=dark','GET','navigate'),'offline index');
+test('complete Aurora shell activates atomically, preserves scoped offline data and removes only legacy caches',async()=>{
+ const scope='https://example.test/MeTABolic/',old='metabolic-shell-v9:'+encodeURIComponent(scope)+':',current='metabolic-aurora-shell-v10:'+encodeURIComponent(scope)+':METABOLIC_BUILD_ID';
+ const handlers={},deleted=[],events=[],data=new Map([[scope+'app.mjs','new app'],[scope+'index.html','Aurora index']]);let online=true,failInstall=false;
+ const storage={
+  async addAll(files){assert.ok(Array.from(files).every(x=>x.url.startsWith(scope)&&x.cache==='reload'));if(failInstall)throw Error('incomplete shell');events.push('complete shell')},
+  async match(req){return data.get(typeof req==='string'?req:req.url)},
+  async put(req,body){data.set(req.url,body)}
+ };
+ const other='metabolic-shell-v9:'+encodeURIComponent('https://example.test/Other/')+':old';
+ vm.runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8'),{URL,Set,Request,self:{registration:{scope},addEventListener(type,handler){handlers[type]=handler},async skipWaiting(){events.push('activate allowed')},clients:{async claim(){events.push('claimed')}}},caches:{async open(k){assert.equal(k,current);return storage},async keys(){return [old+'old',current,other,'another-app']},async delete(k){deleted.push(k)}},async fetch(req,opts){assert.equal(opts.cache,'no-store');if(!online)throw Error('offline');return {ok:true,type:'basic',redirected:false,clone(){return 'fresh catalog'}}}});
+ const lifecycle=type=>new Promise(resolve=>handlers[type]({waitUntil:resolve}));
+ failInstall=true;await assert.rejects(lifecycle('install'));assert.deepEqual(events,[]);
+ failInstall=false;await lifecycle('install');assert.deepEqual(events,['complete shell','activate allowed']);await lifecycle('activate');assert.deepEqual(events,['complete shell','activate allowed','claimed']);assert.deepEqual(deleted,[old+'old']);
+ const get=(url,method='GET',mode='same-origin')=>{let result;handlers.fetch({request:{url,method,mode},respondWith(p){result=p}});return result};
+ assert.equal(get(scope+'api/log'),undefined);assert.equal(get(scope+'app.mjs','POST'),undefined);assert.equal(get('https://example.test/Somniel/app.mjs'),undefined);
+ assert.equal(await get(scope+'app.mjs'),'new app');assert.equal((await get(scope,'GET','navigate')).ok,true);
+ assert.equal((await get(scope+'catalog.json')).ok,true);assert.equal(data.get(scope+'catalog.json'),'fresh catalog');
+ online=false;assert.equal(await get(scope+'app.mjs'),'new app');assert.equal(await get(scope+'?mobile-preview=1','GET','navigate'),'Aurora index');assert.equal(await get(scope+'catalog.json'),'fresh catalog');
 });
