@@ -22,7 +22,7 @@ try{
  await root.locator('.fit-control-title [data-fit=clear]').click();await root.locator('[data-fit=mode][data-value=light]').click();await root.locator('[data-fit=muscle][data-value=biceps]').click();assert.match(await root.locator('#fit-count').textContent(),/1 matching variants/);
  await root.locator('[data-fit=view][data-value=cards]').click();assert.equal(await root.locator('.fit-family').count(),1);assert.equal(await root.locator('.fit-family-detail').count(),1);
  await root.locator('.fit-control-title [data-fit=clear]').click();await mkdir('artifacts/aurora/fitness',{recursive:true});await p.screenshot({path:'artifacts/aurora/fitness/mobile.png',fullPage:true});
- for(const width of [320,390,768,1440]){await p.setViewportSize({width,height:844});assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'overflow at '+width)}
+ for(const width of [320,360,390,430,768,1024,1440]){await p.setViewportSize({width,height:844});for(const mode of ['cards','table']){await root.locator('[data-fit=view][data-value='+mode+']').click();const size=await p.evaluate(()=>({screen:innerWidth,page:document.documentElement.scrollWidth,panel:document.querySelector('.fit-results-shell').getBoundingClientRect().width,results:document.querySelector('#exerciseResults').getBoundingClientRect().width}));assert.ok(size.page<=size.screen,mode+' overflow at '+width+': '+JSON.stringify(size));assert.ok(size.results<=size.panel,mode+' results exceed panel at '+width);}}await root.locator('[data-fit=view][data-value=cards]').click();
  assert.ok(await p.locator('.planner-page .workout-board').count());
  const refChecks=[
  ['fitness heading',()=>root.locator('.fit-title h2').textContent().then(x=>x==='Fitness')],

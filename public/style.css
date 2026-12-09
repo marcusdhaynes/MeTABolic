@@ -562,3 +562,11 @@ html[data-page=move] main,html[data-page=move][data-preview-control=visible] mai
 
 /* Reference-style luminous movement illustrations. Source demonstration photos remain in the equipment details. */
 #fitness-map .muscle-region{touch-action:none}.fit-motion-art{width:100%;height:100%;padding:4px;color:#a7e8ff;overflow:visible;filter:drop-shadow(0 0 3px #72adff)}.fit-art-floor{fill:#7b9eff19;stroke:#80e8ff8c;stroke-width:1;filter:drop-shadow(0 0 4px #80dcff)}.fit-art-limb-glow{stroke:#72baff;stroke-width:16;opacity:.5;filter:blur(3px)}.fit-art-limbs{stroke:#a7d6ff;stroke-width:10;paint-order:stroke fill;opacity:.85}.fit-art-torso,.fit-art-head{fill:#1d3c69;stroke:#9bd7ff;stroke-width:1.5}.fit-art-muscle{fill:#3fe49077;stroke:#a6ffad;stroke-width:1;filter:drop-shadow(0 0 4px #30ff85)}.fit-art-equipment{fill:none;stroke:#c4d5ff;stroke-width:3;stroke-linecap:round;filter:drop-shadow(0 0 3px #92b0ff)}.fit-family-image .fit-motion-art{padding-bottom:20px}.fit-family-hero .fit-motion-art{padding:8px}.fit-family-hero{position:relative}.fit-family-hero:after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 13px #a8ccff33}.fit-family-detail .fit-variant[open]{border-color:#75e7e1;box-shadow:0 0 7px #6affed38}.fit-family-detail .fit-variant[open]>summary{background:linear-gradient(120deg,#226f8790,#33578980)}
+
+/* Constrain intrinsic gallery widths to their containing panel, not the entire card rail. */
+.fitness-discovery,.fit-results-shell{grid-template-columns:minmax(0,1fr)}
+.fitness-discovery>*,.fit-results-shell>*,#exerciseResults{min-width:0;max-width:100%}
+.fit-results-title>div,.fit-family-heading>div:first-child{min-width:0;overflow-wrap:anywhere}
+.fit-family-grid,.fit-category-rail,.fit-nav-tabs,.fit-table-scroll{min-width:0;max-width:100%}
+.fit-family-heading>.fit-counts{min-width:0}
+@media(max-width:660px){.fit-results-header{gap:5px}.fit-sort{max-width:100%;min-width:0}.fit-sort label{min-width:0}.fit-sort select{min-width:0}.fit-family-heading .fit-counts>span{min-width:0}.fit-family-heading>.fit-counts{flex:1 1 120px}.fit-deviation>summary,.fit-equipment>summary,.fit-variant>summary{overflow-wrap:anywhere}.fit-deviation>summary b,.fit-equipment>summary b{min-width:0}}
