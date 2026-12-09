@@ -651,3 +651,13 @@ html[data-plan-screen] .horizon-header nav{display:none}
 html{scroll-padding-bottom:66px}
 html main,html[data-preview-control=visible] main{padding-bottom:78px}
 @media(max-width:660px){.fit-matrix .fit-matrix-name{width:145px}.fit-matrix .fit-matrix-name button{font-size:11px}.fit-matrix-leaf .fit-matrix-name button{padding-left:23px}.fit-matrix-deviation .fit-matrix-name button{padding-left:12px}.fit-matrix .fit-matrix-equipment{width:57px}.fit-nav-tabs button{min-height:26px;font-size:10px;padding:3px 5px}.fit-matrix .fit-matrix-name{box-shadow:2px 0 6px #1a376a45}}
+
+/* Contain accessibility labels and sticky cells inside the horizontal scrollport. */
+.fitness-discovery .fit-table-scroll{position:relative;contain:inline-size;overflow-x:auto;overflow-y:hidden}
+.fitness-discovery .fit-matrix button{position:relative}
+.fitness-discovery .fit-matrix .fit-matrix-name{z-index:2}
+.fitness-discovery .fit-matrix thead .fit-matrix-name{z-index:3}
+/* Match the specificity of earlier Aurora dock rules on every page. */
+:root .horizon-header nav,:root[data-theme=calm] .horizon-header nav,:root[data-theme=calm][data-page=today]:not([data-plan-screen]) .horizon-header nav{width:min(calc(100% - 12px),430px);padding:3px 4px;gap:2px;border-radius:20px;bottom:max(5px,env(safe-area-inset-bottom))}
+:root .horizon-header nav button,:root .horizon-header nav button[data-page=settings],:root[data-theme=calm] .horizon-header nav button{min-height:39px;padding:3px 2px;gap:1px;font-size:9px;line-height:1.1;border-radius:14px}
+:root .horizon-header nav button svg{width:18px;height:18px}
