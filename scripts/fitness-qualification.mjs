@@ -11,53 +11,26 @@ try{
  {id:'a',name:'Barbell Row',equipment:'barbell',category:'strength',level:'beginner',force:'pull',mechanic:'compound',primaryMuscles:['middle back'],secondaryMuscles:['biceps','lower back']},
  {id:'b',name:'Cable Row',equipment:'cable',category:'strength',level:'intermediate',force:'pull',mechanic:'compound',primaryMuscles:['middle back'],secondaryMuscles:['biceps']},
  {id:'c',name:'Biceps Stretch',equipment:'body only',category:'stretching',level:'beginner',primaryMuscles:['biceps'],secondaryMuscles:[]},
- {id:'d',name:'Squat',equipment:'barbell',category:'strength',level:'beginner',primaryMuscles:['quadriceps'],secondaryMuscles:['glutes']}];
- await p.route('**/exercises.json',r=>r.fulfill({json:{source:'Fixture',items:rows}}));await p.goto(base+'/#move');await p.waitForFunction(()=>document.querySelector('#fit-count')?.textContent.includes('3 families'));
- const root=p.locator('#fitness-discovery');assert.equal(await root.locator('.fit-family').count(),3);
- const eq=id=>root.locator('[data-fit=equipment-toggle][data-value='+id+']');
- assert.equal(await root.locator('.fit-equipment-rail button[aria-pressed=true]').count(),10);
- await p.waitForFunction(()=>[...document.querySelectorAll('.fit-equipment-rail img')].every(img=>img.complete&&img.naturalWidth>0));
- await eq('barbell').click();assert.equal(await eq('barbell').getAttribute('aria-pressed'),'false');assert.match(await root.locator('#fit-count').textContent(),/2 matching variants/);
- await eq('cable').click();assert.match(await root.locator('#fit-count').textContent(),/1 matching variants/);assert.equal(await root.locator('.fit-family[data-value=Rows]').count(),0);
- await root.locator('[data-fit=view][data-value=table]').click();assert.equal(await root.locator('[data-fit=expand][data-value=Rows]').count(),0);
- await p.reload();await p.waitForFunction(()=>document.querySelector('#fit-count')?.textContent.includes('1 matching variants'));assert.equal(await eq('barbell').getAttribute('aria-pressed'),'false');assert.equal(await eq('cable').getAttribute('aria-pressed'),'false');
- await eq('barbell').click();await eq('cable').click();assert.match(await root.locator('#fit-count').textContent(),/4 matching variants/);
- // Exact shared Aurora glass material, compared against the actual dashboard planner.
- const shared=await p.evaluate(()=>{const a=getComputedStyle(document.querySelector('.fit-map-panel')),b=getComputedStyle(document.querySelector('.workout-board'));return {a:a.backgroundImage,b:b.backgroundImage,ab:a.borderTopColor,bb:b.borderTopColor}});assert.equal(shared.a,shared.b);assert.equal(shared.ab,shared.bb);
-
- await root.locator('.fit-muscle-picker summary').click();
- await root.locator('[data-fit=muscle][data-value="middle back"]').click();assert.match(await root.locator('#fit-count').textContent(),/2 matching variants/);
- await root.locator('[data-fit=mode][data-value=avoid]').click();await root.locator('[data-fit=muscle][data-value="lower back"]').click();assert.match(await root.locator('#fit-count').textContent(),/1 matching variants/);assert.ok(await root.locator('[data-muscle="lower back"].avoid').count());
- await root.locator('[data-fit=view][data-value=table]').click();await root.locator('[data-fit=sort][data-value=name]').click();assert.equal(await root.locator('th[aria-sort=ascending]').count(),1);await root.locator('[data-fit=sort][data-value=name]').click();assert.equal(await root.locator('th[aria-sort=descending]').count(),1);
- await root.locator('[data-fit=expand][data-value=Rows]').click();assert.equal(await root.locator('.fit-equipment').count(),1);await root.locator('.fit-deviation>summary').click();await root.locator('.fit-equipment>summary').click();await root.locator('.fit-variant>summary').click();await root.locator('[data-fit=use]').click();assert.equal(await p.locator('#moveform [name=name]').inputValue(),'Cable Row');
- await root.locator('.fit-control-title [data-fit=clear]').click();await root.locator('[data-fit=mode][data-value=light]').click();await root.locator('[data-fit=muscle][data-value=biceps]').click();assert.match(await root.locator('#fit-count').textContent(),/1 matching variants/);
- await root.locator('[data-fit=view][data-value=cards]').click();assert.equal(await root.locator('.fit-family').count(),1);assert.equal(await root.locator('.fit-family-detail').count(),1);
- await root.locator('.fit-control-title [data-fit=clear]').click();await mkdir('artifacts/aurora/fitness',{recursive:true});await p.screenshot({path:'artifacts/aurora/fitness/mobile.png',fullPage:true});
- for(const width of [320,360,390,430,768,1024,1440]){await p.setViewportSize({width,height:844});for(const mode of ['cards','table']){await root.locator('[data-fit=view][data-value='+mode+']').click();const size=await p.evaluate(()=>({screen:innerWidth,page:document.documentElement.scrollWidth,panel:document.querySelector('.fit-results-shell').getBoundingClientRect().width,results:document.querySelector('#exerciseResults').getBoundingClientRect().width}));assert.ok(size.page<=size.screen,mode+' overflow at '+width+': '+JSON.stringify(size));assert.ok(size.results<=size.panel,mode+' results exceed panel at '+width);}}await root.locator('[data-fit=view][data-value=cards]').click();
- assert.ok(await p.locator('.planner-page .workout-board').count());
- const refChecks=[
- ['fitness heading',()=>root.locator('.fit-title h2').textContent().then(x=>x==='Fitness')],
- ['top search',()=>root.locator('.fit-searchform input').isVisible()],
- ['five navigation tabs',()=>root.locator('.fit-nav-tabs button').count().then(x=>x===5)],
- ['front and back anatomy',()=>root.locator('.fitness-anatomy [data-muscle]').count().then(x=>x>60)],
- ['three targeting modes',()=>root.locator('.fit-modes button').count().then(x=>x===3)],
- ['selected muscle area',()=>root.locator('#fit-selected').isVisible()],
- ['six compact filter fields',()=>root.locator('.fit-search-options>.fit-filters select').count().then(x=>x===6)],
- ['search CTA',()=>root.locator('.fit-search-actions .fit-search-button').isVisible()],
- ['results header',()=>root.locator('.fit-results-title h2').textContent().then(x=>x==='Exercise Results')],
- ['card and table switches',()=>root.locator('.fit-view button').count().then(x=>x===2)],
- ['sort select',()=>root.locator('.fit-sort select').isVisible()],
- ['ten equipment icons',()=>root.locator('.fit-equipment-rail button img').count().then(x=>x===10)],
- ['horizontal family strip',()=>root.locator('.fit-family-grid').evaluate(x=>getComputedStyle(x).display==='flex'&&getComputedStyle(x).overflowX==='auto')],
- ['selected family',()=>root.locator('.fit-family[aria-pressed=true]').count().then(x=>x===1)],
- ['expanded detail panel',()=>root.locator('.fit-family-detail').isVisible()],
- ['three role counters',()=>root.locator('.fit-family-heading .fit-counts>span').count().then(x=>x===3)],
- ['deviation and equipment nesting',()=>root.locator('.fit-deviation .fit-equipment').count().then(x=>x>0)],
- ['equipment and source variant nesting',()=>root.locator('.fit-equipment .fit-variant').count().then(x=>x>0)],
- ['advantages and limitations',()=>root.locator('.fit-variant[open] .fit-tradeoffs').first().isVisible()],
- ['Workouts below search',()=>p.evaluate(()=>document.querySelector('#fitness-discovery').getBoundingClientRect().bottom<=document.querySelector('.planner-page .workout-board').getBoundingClientRect().top+1)]
- ];
- for(const [name,check] of refChecks){assert.ok(await check(),'Reference check: '+name);console.log('PASS reference structure: '+name)}
-
- await p.screenshot({path:'artifacts/aurora/fitness/desktop.png',fullPage:true});assert.deepEqual(errors,[]);console.log('PASS fitness selection, filtering, sorting, hierarchy, activity integration and responsiveness');
+ {id:'d',name:'Squat',equipment:'barbell',category:'strength',level:'beginner',primaryMuscles:['quadriceps'],secondaryMuscles:['glutes']},
+ {id:'e',name:'Machine Row',equipment:'machine',category:'strength',level:'beginner',primaryMuscles:['middle back'],secondaryMuscles:[],supportMuscles:['abdominals']}];
+ await p.route('**/exercises.json',r=>r.fulfill({json:{source:'Fixture',items:rows}}));await p.goto(base+'/#move');await p.waitForFunction(()=>document.querySelector('#fit-count')?.textContent.includes('3 core exercises'));
+ const root=p.locator('#fitness-discovery'),eq=id=>root.locator('[data-fit=equipment-toggle][data-value='+id+']'),clear=()=>root.locator('.fit-control-title [data-fit=clear]').click();
+ assert.equal(await root.locator('.fit-matrix-core').count(),3);assert.equal(await root.locator('.fit-gallery,.fit-family-detail,.fit-equipment-rail').count(),0);
+ const buttons=root.locator('.fit-matrix thead [data-fit=equipment-toggle]');assert.equal(await buttons.count(),12);assert.equal(await buttons.first().getAttribute('data-value'),'bodyweight');assert.equal(await buttons.last().getAttribute('data-value'),'others');assert.equal(await root.locator('.fit-matrix thead button[aria-pressed=true]').count(),12);
+ await p.waitForFunction(()=>[...document.querySelectorAll('.fit-matrix thead img')].every(i=>i.complete&&i.naturalWidth>0));
+ await eq('barbell').click();assert.match(await root.locator('#fit-count').textContent(),/3 matching variants/);await eq('cable').click();await eq('others').click();assert.match(await root.locator('#fit-count').textContent(),/1 matching variants/);assert.equal(await root.locator('[data-core=Rows]').count(),0);
+ await p.reload();await p.waitForFunction(()=>document.querySelector('#fit-count')?.textContent.includes('1 matching variants'));assert.equal(await eq('others').getAttribute('aria-pressed'),'false');await clear();assert.match(await root.locator('#fit-count').textContent(),/5 matching variants/);
+ await root.locator('[data-fit=expand][data-value=Rows]').click();assert.equal(await root.locator('.fit-matrix-deviation').count(),1);
+ await root.locator('.fit-matrix-deviation [data-fit=deviation]').click();assert.equal(await root.locator('.fit-matrix-leaf').count(),3);
+ assert.equal(await root.locator('[data-variant=a] .fit-role-cell.secondary b').textContent(),'2');assert.equal(await root.locator('[data-variant=b] .fit-role-cell.secondary b').textContent(),'1');assert.equal(await root.locator('[data-variant=a] .fit-role-cell.support b').textContent(),'—');assert.equal(await root.locator('[data-variant=e] .fit-role-cell.support b').textContent(),'1');
+ await root.locator('[data-variant=a] .fit-matrix-name [data-fit=variant]').click();assert.equal(await root.locator('.fit-matrix-detail').count(),1);
+ await root.locator('[data-variant=b] [data-fit=use]').click();assert.equal(await p.locator('#moveform [name=name]').inputValue(),'Cable Row');
+ await clear();await root.locator('.fit-muscle-picker summary').click();await root.locator('[data-fit=muscle][data-value="middle back"]').click();assert.match(await root.locator('#fit-count').textContent(),/3 matching variants/);
+ await root.locator('[data-fit=mode][data-value=avoid]').click();await root.locator('[data-fit=muscle][data-value="lower back"]').click();assert.match(await root.locator('#fit-count').textContent(),/2 matching variants/);
+ await clear();await root.locator('[data-fit=mode][data-value=light]').click();await root.locator('[data-fit=muscle][data-value=biceps]').click();assert.match(await root.locator('#fit-count').textContent(),/1 matching variants/);
+ await clear();await root.locator('.fit-matrix thead [data-fit=sort][data-value=name]').click();assert.equal(await root.locator('th[aria-sort=ascending]').count(),1);await root.locator('.fit-matrix thead [data-fit=sort][data-value=name]').click();assert.equal(await root.locator('th[aria-sort=descending]').count(),1);
+ await mkdir('artifacts/aurora/fitness',{recursive:true});await p.screenshot({path:'artifacts/aurora/fitness/mobile.png',fullPage:true});
+ for(const width of [320,360,390,430,768,1024,1440]){await p.setViewportSize({width,height:844});const size=await p.evaluate(()=>{const r=document.querySelector('.fit-table-scroll'),nav=document.querySelector('.horizon-header nav');return {screen:innerWidth,page:document.documentElement.scrollWidth,visible:r.clientWidth,table:r.scrollWidth,nav:nav.getBoundingClientRect().height}});assert.ok(size.page<=size.screen,'overflow at '+width+': '+JSON.stringify(size));assert.ok(size.table>size.visible,'table should scroll');assert.ok(size.nav<=49,'dock too tall: '+size.nav)}
+ assert.ok(await p.locator('.planner-page .workout-board').count());assert.ok(await p.evaluate(()=>document.querySelector('#fitness-discovery').getBoundingClientRect().bottom<=document.querySelector('.planner-page .workout-board').getBoundingClientRect().top+1));
+ await p.screenshot({path:'artifacts/aurora/fitness/desktop.png',fullPage:true});assert.deepEqual(errors,[]);console.log('PASS 12 equipment filters, persisted state, flat matrix, row-level roles, sorting, responsive dock, seven viewports and preserved Workouts');
 }finally{await browser?.close();server.kill()}

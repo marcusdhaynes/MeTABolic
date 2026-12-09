@@ -25,7 +25,7 @@ export function deviationName(e){
  if(labels.length)return labels.join(' · ');
  return family==='Deadlifts'?'Conventional / Unspecified':'Standard / Unspecified'
 }
-export function equipmentName(e){const k=clean(e.equipment);return ({dumbbell:'Dumbbells',barbell:'Barbell',kettlebells:'Kettlebells',cable:'Cable',machine:'Machine',bands:'Resistance Bands','body only':'Bodyweight','e-z curl bar':'EZ Curl Bar','exercise ball':'Exercise Ball','medicine ball':'Medicine Ball','foam roll':'Foam Roller'})[k]||String(e.equipment||'Not recorded').replace(/\b\w/g,c=>c.toUpperCase())}
+export function equipmentName(e){const k=clean(e.equipment),key=equipmentToggleKey(e);if(['plate','ez-bar','trap-bar','landmine','bodyweight'].includes(key))return ({plate:'Weight Plate','ez-bar':'EZ Curl Bar','trap-bar':'Trap / Hex Bar',landmine:'Landmine',bodyweight:'Bodyweight'})[key];return ({dumbbell:'Dumbbells',barbell:'Barbell',kettlebells:'Kettlebells',cable:'Cable',machine:'Machine',bands:'Resistance Bands','body only':'Bodyweight','e-z curl bar':'EZ Curl Bar','exercise ball':'Exercise Ball','medicine ball':'Medicine Ball','foam roll':'Foam Roller'})[k]||String(e.equipment||'Not recorded').replace(/\b\w/g,c=>c.toUpperCase())}
 export function hierarchyFor(variants){
  const deviations=new Map();
  for(const e of variants){const name=deviationName(e),equipment=equipmentName(e);if(!deviations.has(name))deviations.set(name,new Map());const d=deviations.get(name);if(!d.has(equipment))d.set(equipment,[]);d.get(equipment).push(e)}
@@ -61,7 +61,7 @@ export function equipmentNotes(e){
  return map[clean(e.equipment)]||null
 }
 
-export const EQUIPMENT_TOGGLES=[['barbell','Barbell'],['dumbbell','Dumbbells'],['kettlebell','Kettlebell'],['cable','Cable machine'],['bands','Resistance bands'],['plate','Weight plate'],['medicine-ball','Medicine ball'],['ez-bar','EZ curl bar'],['trap-bar','Trap / hex bar'],['landmine','Landmine']];
+export const EQUIPMENT_TOGGLES=[['bodyweight','Body only'],['barbell','Barbell'],['dumbbell','Dumbbells'],['kettlebell','Kettlebell'],['cable','Cable machine'],['bands','Resistance bands'],['plate','Weight plate'],['medicine-ball','Medicine ball'],['ez-bar','EZ curl bar'],['trap-bar','Trap / hex bar'],['landmine','Landmine'],['others','Others']];
 export function equipmentToggleKey(e){
  const raw=clean(e.equipment),name=clean(e.name),both=raw+' '+name;
  // Prefer explicit specialty implements over generic source labels such as barbell or other.
@@ -70,7 +70,7 @@ export function equipmentToggleKey(e){
  if(/\b(?:e[- ]?z(?:[ -]curl)?[ -]bar|ez[ -]bar)\b/.test(both))return 'ez-bar';
  if(!['machine','cable','barbell','dumbbell','kettlebells','kettlebell'].includes(raw)&&/\b(?:weight plates?|plate pinch|plate twist|plate raises?|plate curls?|plate press|plates?)\b/.test(both)&&!/\bplate[- ]loaded\b/.test(both))return 'plate';
  const aliases={'barbell':'barbell','dumbbell':'dumbbell','dumbbells':'dumbbell','kettlebell':'kettlebell','kettlebells':'kettlebell','cable':'cable','cables':'cable','cable machine':'cable','bands':'bands','band':'bands','resistance bands':'bands','resistance band':'bands','medicine ball':'medicine-ball','medicine-ball':'medicine-ball','e-z curl bar':'ez-bar','ez curl bar':'ez-bar','ez bar':'ez-bar','weight plate':'plate','plate':'plate','trap bar':'trap-bar','hex bar':'trap-bar','landmine':'landmine'};
- return aliases[raw]||null
+ return ['body only','bodyweight','body weight','no equipment'].includes(raw)?'bodyweight':aliases[raw]||'others'
 }
 
 export function filterExercises(items,opts={}){
@@ -101,8 +101,21 @@ export function groupExercises(items,opts={}){
   if(!map.has(x.family))map.set(x.family,{name:x.family,variants:[],primary:new Set(),secondary:new Set(),support:new Set(),supportKnown:true,relevance:0});
   const g=map.get(x.family);g.variants.push(x);x.roles.primary.forEach(m=>g.primary.add(m));x.roles.secondary.forEach(m=>g.secondary.add(m));if(x.roles.support===null)g.supportKnown=false;else x.roles.support.forEach(m=>g.support.add(m));g.relevance=Math.max(g.relevance,x.relevance)
  }
- const rows=[...map.values()].map(g=>({...g,deviations:hierarchyFor(g.variants),primary:[...g.primary],secondary:[...g.secondary],support:g.supportKnown?[...g.support]:null,equipment:[...new Set(g.variants.map(e=>e.equipment||'Not recorded'))].sort(),level:[...new Set(g.variants.map(e=>e.level||'Not recorded'))].sort(),category:[...new Set(g.variants.map(e=>e.category||'Not recorded'))].sort()}));
+ const rows=[...map.values()].map(g=>({...g,deviations:hierarchyFor(g.variants),primary:[...g.primary],secondary:[...g.secondary],support:g.supportKnown?[...g.support]:null,equipment:[...new Set(g.variants.map(e=>equipmentName(e)))].sort(),level:[...new Set(g.variants.map(e=>e.level||'Not recorded'))].sort(),category:[...new Set(g.variants.map(e=>e.category||'Not recorded'))].sort()}));
  const key=opts.sort||'relevance',dir=opts.dir==='asc'?1:-1;
  const value=g=>key==='variants'?g.variants.length:['primary','secondary','support'].includes(key)?g[key]?.length??null:key==='relevance'?g.relevance:Array.isArray(g[key])?g[key].join(', '):g[key];
  return rows.sort((a,b)=>{const x=value(a),y=value(b);if(x===null||y===null)return x===y?a.name.localeCompare(b.name):x===null?1:-1;return dir*(typeof x==='number'&&typeof y==='number'?x-y:String(x??'').localeCompare(String(y??'')))||a.name.localeCompare(b.name)})
+}
+
+/** Every visible source record occurs exactly once in a leaf row. No made-up equipment substitutions. */
+export function exerciseMatrix(items,opts={}){
+ return groupExercises(items,opts).map(g=>({...g,deviations:g.deviations.map(d=>{
+  const variants=d.equipment.flatMap(eq=>eq.variants);
+  const cells=Object.fromEntries(EQUIPMENT_TOGGLES.map(([key])=>[key,variants.filter(e=>equipmentToggleKey(e)===key)]));
+  return {...d,variants,cells}
+ }),cells:Object.fromEntries(EQUIPMENT_TOGGLES.map(([key])=>[key,g.variants.filter(e=>equipmentToggleKey(e)===key)]))}))
+}
+export function documentedDifferences(a,b){
+ const x=muscleRoles(a),y=muscleRoles(b),roles=['primary','secondary','support'];
+ return roles.map(role=>({role,known:x[role]!==null&&y[role]!==null,onlyHere:x[role]===null||y[role]===null?[]:x[role].filter(m=>!y[role].includes(m)),onlyOther:x[role]===null||y[role]===null?[]:y[role].filter(m=>!x[role].includes(m))}))
 }
