@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test",
-    "check": "node --check server.mjs && node --check public/app.mjs && node --check public/core.mjs && node --check public/motion.mjs && node --check public/dev-preview.mjs && node --check public/metabolism.mjs && node --check public/aurora.mjs && node --check public/somniel.mjs && node --check public/journal-sync.mjs && node --check public/somniel-panel.mjs && node --check public/somniel-identity.mjs"
+    "check": "node --check server.mjs && node --check public/app.mjs && node --check public/core.mjs && node --check public/motion.mjs && node --check public/dev-preview.mjs && node --check public/metabolism.mjs && node --check public/aurora.mjs && node --check public/somniel.mjs && node --check public/journal-sync.mjs && node --check public/somniel-panel.mjs && node --check public/somniel-identity.mjs && node --check public/planner.mjs"
   },
   "engines": {
     "node": ">=22"
