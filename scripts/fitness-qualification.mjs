@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import {chromium} from 'playwright';
+import {spawn} from 'node:child_process';
+import {mkdir} from 'node:fs/promises';
+const base='http://127.0.0.1:18893',server=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:'18893'},stdio:'inherit'});
+let browser;
+try{
+ for(let i=0;i<80;i++){try{if((await fetch(base)).ok)break}catch{}if(i===79)throw Error('Server unavailable');await new Promise(r=>setTimeout(r,150))}
+ browser=await chromium.launch();const ctx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block',reducedMotion:'reduce'}),p=await ctx.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
+ const rows=[
+ {id:'a',name:'Barbell Row',equipment:'barbell',category:'strength',level:'beginner',force:'pull',mechanic:'compound',primaryMuscles:['middle back'],secondaryMuscles:['biceps','lower back']},
+ {id:'b',name:'Cable Row',equipment:'cable',category:'strength',level:'intermediate',force:'pull',mechanic:'compound',primaryMuscles:['middle back'],secondaryMuscles:['biceps']},
+ {id:'c',name:'Biceps Stretch',equipment:'body only',category:'stretching',level:'beginner',primaryMuscles:['biceps'],secondaryMuscles:[]},
+ {id:'d',name:'Squat',equipment:'barbell',category:'strength',level:'beginner',primaryMuscles:['quadriceps'],secondaryMuscles:['glutes']}];
+ await p.route('**/exercises.json',r=>r.fulfill({json:{source:'Fixture',items:rows}}));await p.goto(base+'/#move');await p.waitForFunction(()=>document.querySelector('#fit-count')?.textContent.includes('3 families'));
+ const root=p.locator('#fitness-discovery');assert.equal(await root.locator('.fit-family').count(),3);
+ await root.locator('.fit-muscle-picker summary').click();
+ await root.locator('[data-fit=muscle][data-value="middle back"]').click();assert.match(await root.locator('#fit-count').textContent(),/2 matching variants/);
+ await root.locator('[data-fit=mode][data-value=avoid]').click();await root.locator('[data-fit=muscle][data-value="lower back"]').click();assert.match(await root.locator('#fit-count').textContent(),/1 matching variants/);assert.ok(await root.locator('[data-muscle="lower back"].avoid').count());
+ await root.locator('[data-fit=view][data-value=table]').click();await root.locator('[data-fit=sort][data-value=name]').click();assert.equal(await root.locator('th[aria-sort=ascending]').count(),1);await root.locator('[data-fit=sort][data-value=name]').click();assert.equal(await root.locator('th[aria-sort=descending]').count(),1);
+ await root.locator('[data-fit=expand][data-value=Rows]').click();assert.equal(await root.locator('.fit-equipment').count(),1);await root.locator('.fit-equipment>summary').click();await root.locator('.fit-variant>summary').click();await root.locator('[data-fit=use]').click();assert.equal(await p.locator('#moveform [name=name]').inputValue(),'Cable Row');
+ await root.locator('[data-fit=clear]').click();await root.locator('[data-fit=mode][data-value=light]').click();await root.locator('[data-fit=muscle][data-value=biceps]').click();assert.match(await root.locator('#fit-count').textContent(),/1 matching variants/);
+ await root.locator('[data-fit=view][data-value=cards]').click();assert.equal(await root.locator('.fit-family').count(),1);
+ await root.locator('[data-fit=clear]').click();await mkdir('artifacts/aurora/fitness',{recursive:true});await p.screenshot({path:'artifacts/aurora/fitness/mobile.png',fullPage:true});
+ for(const width of [320,390,768,1440]){await p.setViewportSize({width,height:844});assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'overflow at '+width)}
+ await p.screenshot({path:'artifacts/aurora/fitness/desktop.png',fullPage:true});assert.deepEqual(errors,[]);console.log('PASS fitness selection, filtering, sorting, hierarchy, activity integration and responsiveness');
+}finally{await browser?.close();server.kill()}

@@ -47,6 +47,7 @@ jobs:
       - run: node scripts/browser.mjs
       - run: node scripts/aurora-qualification.mjs
       - run: node scripts/planner-qualification.mjs
+      - run: node scripts/fitness-qualification.mjs
       - run: node scripts/shell-upgrade-qualification.mjs
       - uses: actions/upload-artifact@v4
         if: always()

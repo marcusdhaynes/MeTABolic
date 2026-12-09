@@ -9,8 +9,9 @@ const patterns=[
 ];
 export function familyName(e){
  const n=clean(e.name);
+ if(clean(e.category)==='cardio'&&/\brow(ing|er)?\b/.test(n))return 'Rowing Cardio';
  // Stretches are distinct movements, not lifting variants.
- if(!lowDemand(e))for(const [name,pattern] of patterns)if(pattern.test(n))return name;
+ if(!['stretching','mobility','cardio'].includes(clean(e.category)))for(const [name,pattern] of patterns)if(pattern.test(n))return name;
  const base=String(e.name||'Unnamed exercise').replace(/\b(?:barbell|dumbbells?|kettlebells?|cables?|machine|resistance bands?|bands?|e-z curl bar|ez bar|smith machine|medicine ball|exercise ball|bodyweight|body only|foam roll)\b/gi,'').replace(/\s+/g,' ').replace(/^[\s-]+|[\s-]+$/g,'');
  return (base||e.name||'Unnamed exercise').replace(/\b\w/g,c=>c.toUpperCase())
 }
@@ -39,6 +40,7 @@ export function filterExercises(items,opts={}){
   // Unknown primary/secondary coverage cannot be trusted for an active Avoid filter.
   if(avoid.length&&(!r.primary.length||!Array.isArray(e.secondaryMuscles)))return [];
   if(light.some(x=>all.includes(x))&&!lowDemand(e))return [];
+  if(!targets.length&&light.length&&!light.some(x=>all.includes(x)))return [];
   if(targets.length&&(opts.match==='all'?!targets.every(x=>r.primary.includes(x)):!targets.some(x=>r.primary.includes(x))))return [];
   for(const key of ['equipment','category','level','force','mechanic'])if(opts[key]&&clean(e[key])!==clean(opts[key]))return [];
   if(opts.demand==='low'&&!lowDemand(e))return [];
