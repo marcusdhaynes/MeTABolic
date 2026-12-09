@@ -113,7 +113,7 @@ export function createPlanner({get,date,setDate,save,render,toast,uid,target,nav
  const item=list(kind).find(x=>x.id===payload.id);if(!item)return;
  let slot=slots(kind).find(x=>x.id===id);if(slot&&logs(kind,id).length&&!confirm('Replace this slot and its linked journal entries?'))return;
  const first=id==='first',isNew=!slot;
- if(!slot){if(id==='new'&&!slots(kind).length)state().boardSlots.push({id:uid(),kind,date:date(),label:numLabel(kind,1)});slot={id:uid(),kind,date:date(),label:numLabel(kind,slots(kind).length+1)}}
+ if(!slot){if(id==='new'&&!slots(kind).length)state().boardSlots.push({id:uid(),kind,date:date(),label:numLabel(kind,1)});slot={id:uid(),kind,date:date(),label:numLabel(kind,Math.max(0,...slots(kind).map(x=>Number(x.label.match(/^(?:Meal|Workout) (\d+)$/)?.[1])||0),slots(kind).length)+1)}}
  const result=logShortcut(state(),kind,item,slot,date(),uid);chosen=null;justCreated=isNew?result.id:null;commit(kind==='meal'?'Meal logged':'Workout logged as performed');setTimeout(()=>{justCreated=null},500)
  }
  function settings(k){dialog((k==='meal'?'Meal':'Workout')+' preferences','<label>Saved card view<select name="view">'+selectOptions(views,prefs()[k+'View']||'scroller')+'</select></label><label>Drop shape<select name="shape">'+selectOptions(shapes[k],prefs()[k+'Shape']||shapes[k][0])+'</select></label><p class="muted">'+(k==='meal'?'Circle or faceted rupee diamond.':'Rounded square or 12-sided weight.')+'</p>',v=>{state().boardPrefs={...prefs(),[k+'View']:v.get('view'),[k+'Shape']:v.get('shape')};commit('Preferences saved')})}
