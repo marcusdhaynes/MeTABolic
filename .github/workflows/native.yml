@@ -7,6 +7,7 @@ on:
       - 'public/**'
       - 'scripts/catalog.py'
       - 'scripts/vendor.mjs'
+      - 'scripts/version-shell.mjs'
       - '.github/workflows/native.yml'
   workflow_dispatch:
 permissions:
@@ -27,6 +28,7 @@ jobs:
       - run: python3 scripts/catalog.py
       - run: npm install --no-save --package-lock=false @zxing/browser@0.1.5 && node scripts/vendor.mjs
       - run: node scripts/check-data.mjs
+      - run: node scripts/version-shell.mjs public
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: metabolic-web-assets

@@ -115,4 +115,4 @@ document.addEventListener('change',async e=>{if(e.target.id==='scan-image'&&e.ta
 window.addEventListener('hashchange',()=>{render();window.scrollTo({top:0,behavior:'auto'});});window.addEventListener('online',()=>syncClient?.run());document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncClient?.run()});
 // Show the real dashboard immediately; authentication and cloud refresh never gate the UI.
 render();document.documentElement.dataset.appReady='true';window.dispatchEvent(new Event('metabolic:app-ready'));
-if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
+if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>{if(navigator.onLine)reg.update().catch(()=>{})}).catch(()=>{});

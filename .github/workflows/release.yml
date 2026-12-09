@@ -47,6 +47,7 @@ jobs:
       - run: node scripts/browser.mjs
       - run: node scripts/aurora-qualification.mjs
       - run: node scripts/planner-qualification.mjs
+      - run: node scripts/shell-upgrade-qualification.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -70,12 +71,8 @@ jobs:
         run: npm install --no-save --package-lock=false @zxing/browser@0.1.5 && node scripts/vendor.mjs
       - name: Verify bundled food and exercise catalogs
         run: node scripts/check-data.mjs
-      - name: Version the offline shell from its packaged contents
-        run: |
-          build_id=$(find public -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d " " -f 1)
-          sed -i "s/METABOLIC_BUILD_ID/$build_id/" public/sw.js
-          sed -i "s/METABOLIC_RELEASE_SHA/$GITHUB_SHA/" public/index.html
-          node --check public/sw.js
+      - name: Version the complete Aurora application shell
+        run: node scripts/version-shell.mjs public && node --check public/sw.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
@@ -109,8 +106,11 @@ jobs:
                       with urllib.request.urlopen(req, timeout=15) as response:
                           return response.read().decode()
                   html = get('')
-                  css = get('style.css')
-                  app = get('app.mjs')
+                  import re
+                  css = get(re.search(r'href="(style-release-[a-f0-9]+\.css)"',html).group(1))
+                  app = get(re.search(r'src="(app-release-[a-f0-9]+\.mjs)"',html).group(1))
+                  assert 'class="brand-light"' not in html
+                  assert 'metabolic-aurora-shell-v10:' in get('sw.js')
                   assert 'name="metabolic-build" content="' + sha + '"' in html
                   assert 'name="metabolic-ui" content="aurora-r7"' in html
                   assert 'data-theme=calm' in css and 'AURORA r7' in css
