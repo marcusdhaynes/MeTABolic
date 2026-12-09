@@ -14,6 +14,17 @@ try{
  {id:'d',name:'Squat',equipment:'barbell',category:'strength',level:'beginner',primaryMuscles:['quadriceps'],secondaryMuscles:['glutes']}];
  await p.route('**/exercises.json',r=>r.fulfill({json:{source:'Fixture',items:rows}}));await p.goto(base+'/#move');await p.waitForFunction(()=>document.querySelector('#fit-count')?.textContent.includes('3 families'));
  const root=p.locator('#fitness-discovery');assert.equal(await root.locator('.fit-family').count(),3);
+ const eq=id=>root.locator('[data-fit=equipment-toggle][data-value='+id+']');
+ assert.equal(await root.locator('.fit-equipment-rail button[aria-pressed=true]').count(),10);
+ await p.waitForFunction(()=>[...document.querySelectorAll('.fit-equipment-rail img')].every(img=>img.complete&&img.naturalWidth>0));
+ await eq('barbell').click();assert.equal(await eq('barbell').getAttribute('aria-pressed'),'false');assert.match(await root.locator('#fit-count').textContent(),/2 matching variants/);
+ await eq('cable').click();assert.match(await root.locator('#fit-count').textContent(),/1 matching variants/);assert.equal(await root.locator('.fit-family[data-value=Rows]').count(),0);
+ await root.locator('[data-fit=view][data-value=table]').click();assert.equal(await root.locator('[data-fit=expand][data-value=Rows]').count(),0);
+ await p.reload();await p.waitForFunction(()=>document.querySelector('#fit-count')?.textContent.includes('1 matching variants'));assert.equal(await eq('barbell').getAttribute('aria-pressed'),'false');assert.equal(await eq('cable').getAttribute('aria-pressed'),'false');
+ await eq('barbell').click();await eq('cable').click();assert.match(await root.locator('#fit-count').textContent(),/4 matching variants/);
+ // Exact shared Aurora glass material, compared against the actual dashboard planner.
+ const shared=await p.evaluate(()=>{const a=getComputedStyle(document.querySelector('.fit-map-panel')),b=getComputedStyle(document.querySelector('.workout-board'));return {a:a.backgroundImage,b:b.backgroundImage,ab:a.borderTopColor,bb:b.borderTopColor}});assert.equal(shared.a,shared.b);assert.equal(shared.ab,shared.bb);
+
  await root.locator('.fit-muscle-picker summary').click();
  await root.locator('[data-fit=muscle][data-value="middle back"]').click();assert.match(await root.locator('#fit-count').textContent(),/2 matching variants/);
  await root.locator('[data-fit=mode][data-value=avoid]').click();await root.locator('[data-fit=muscle][data-value="lower back"]').click();assert.match(await root.locator('#fit-count').textContent(),/1 matching variants/);assert.ok(await root.locator('[data-muscle="lower back"].avoid').count());
@@ -36,7 +47,7 @@ try{
  ['results header',()=>root.locator('.fit-results-title h2').textContent().then(x=>x==='Exercise Results')],
  ['card and table switches',()=>root.locator('.fit-view button').count().then(x=>x===2)],
  ['sort select',()=>root.locator('.fit-sort select').isVisible()],
- ['twelve category tabs',()=>root.locator('.fit-category-rail button').count().then(x=>x===12)],
+ ['ten equipment icons',()=>root.locator('.fit-equipment-rail button img').count().then(x=>x===10)],
  ['horizontal family strip',()=>root.locator('.fit-family-grid').evaluate(x=>getComputedStyle(x).display==='flex'&&getComputedStyle(x).overflowX==='auto')],
  ['selected family',()=>root.locator('.fit-family[aria-pressed=true]').count().then(x=>x===1)],
  ['expanded detail panel',()=>root.locator('.fit-family-detail').isVisible()],

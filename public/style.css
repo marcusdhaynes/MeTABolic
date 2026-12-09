@@ -538,7 +538,7 @@ html[data-dev-preview=open] body>.dev-preview-toggle{display:flex!important}
 
 /* Fitness reference refinement: isolated dark Aurora glass, no global navigation changes. */
 html[data-page=move] main,html[data-page=move][data-preview-control=visible] main{max-width:1220px;padding-inline:clamp(10px,2vw,24px)}
-.fitness-discovery{--fit-cyan:#86f9f5;--fit-violet:#b8a7ff;--fit-edge:#729bc6a8;--fit-bg:#0d2243;--fit-line:#b7ceff;--fit-glow:#5eece3;position:relative;isolation:isolate;width:100%;max-width:none;padding:10px;gap:10px;color:#eef6ff;background:radial-gradient(ellipse at 0% 12%,#174d6b80,transparent 48%),radial-gradient(ellipse at 95% 100%,#49459d65,transparent 45%),linear-gradient(138deg,#0d203d,#101f42 56%,#132d50);border-color:#7e9be0a8;border-radius:25px;box-shadow:inset 0 0 22px #8bc4f41a,0 0 15px #67b5ed40;--muted:#b7cce7;--text:#eef6ff;--surface:#173758;--line:#78a4d17a;--accent:#97ffff;--accent2:#89f9ed;--ink:#103044}
+.fitness-discovery{--fit-cyan:#86f9f5;--fit-violet:#b8a7ff;--fit-edge:#729bc6a8;--fit-bg:#0d2243;--fit-line:#b7ceff;--fit-glow:#5eece3;position:relative;isolation:isolate;width:100%;max-width:none;padding:10px;gap:10px;color:#eef6ff;background:radial-gradient(ellipse at 0% 12%,#174d6b80,transparent 48%),radial-gradient(ellipse at 95% 100%,#49459d65,transparent 45%),linear-gradient(138deg,#0d203d,#101f42 56%,#132d50);border-color:#7e9be0a8;border-radius:25px;box-shadow:inset 0 0 22px #8bc4f41a,0 0 15px #67b5ed40;}
 .fitness-discovery button{color:#eef6ff;border:1px solid #6c9ace91;background:linear-gradient(145deg,#375d9170,#132c52b0);box-shadow:inset 0 1px 5px #b3d7ff20}
 .fitness-discovery .fit-glyph{width:18px;height:18px;flex:none;vertical-align:middle}
 .fit-topbar{display:flex;align-items:center;gap:10px;padding:0 3px;min-width:0}.fit-title{flex:1;justify-content:flex-start!important;gap:9px!important;min-width:0}.fit-title-symbol{display:grid;place-items:center;color:#a2fffa;filter:drop-shadow(0 0 7px #55fff0)}.fit-title-symbol .fit-glyph{width:49px;height:49px;stroke-width:2.7}.fit-title h2{font-size:30px;letter-spacing:-.03em;line-height:1.03}.fit-title small{color:#c3d4f1;font-size:12px;white-space:nowrap}
@@ -570,3 +570,46 @@ html[data-page=move] main,html[data-page=move][data-preview-control=visible] mai
 .fit-family-grid,.fit-category-rail,.fit-nav-tabs,.fit-table-scroll{min-width:0;max-width:100%}
 .fit-family-heading>.fit-counts{min-width:0}
 @media(max-width:660px){.fit-results-header{gap:5px}.fit-sort{max-width:100%;min-width:0}.fit-sort label{min-width:0}.fit-sort select{min-width:0}.fit-family-heading .fit-counts>span{min-width:0}.fit-family-heading>.fit-counts{flex:1 1 120px}.fit-deviation>summary,.fit-equipment>summary,.fit-variant>summary{overflow-wrap:anywhere}.fit-deviation>summary b,.fit-equipment>summary b{min-width:0}}
+
+/* Fitness shares the existing Aurora glass design tokens with Meals, Schedule and Workouts. */
+.fitness-discovery{--fit-cyan:var(--accent2);--fit-violet:#c3bcff;--fit-edge:var(--line);--fit-bg:var(--surface);--fit-line:var(--line);--fit-glow:var(--accent2);color:var(--text);background:transparent;border:0;box-shadow:none;padding:0;gap:8px;border-radius:0}
+.fitness-discovery .fit-map-panel,.fitness-discovery .fit-controls,.fitness-discovery .fit-results-shell{background:linear-gradient(140deg,#b2d3ff33,#638bc33d 45%,#31578d70);border:1px solid #b9dfff87;border-radius:23px;box-shadow:inset 0 1px 12px #d1e9ff32,inset 0 -8px 22px #92b4ff13,0 9px 28px #1c376733}
+html[data-theme=calm] .fitness-discovery{--text:#f5fbff;--muted:#cfdef8;--surface:#294b83;--line:#b6d9ff55;--accent:#c4fff8;--accent2:#7af4e2;--ink:#102953}
+
+/* The controls use the same subdued glass and selected state as the planner's tabs. */
+.fitness-discovery button:not(.target):not(.light):not(.avoid),.fitness-discovery .fit-searchform,.fitness-discovery .fit-filters label,.fitness-discovery .fit-sort select{color:var(--text);border:1px solid #b4cbff4a;background:linear-gradient(150deg,#b6cfff24,#254b834f);box-shadow:none}
+.fitness-discovery button[aria-pressed=true]:not(.target):not(.light):not(.avoid){background:linear-gradient(140deg,#51dcdd70,#285d9670);border-color:#a9fff5;box-shadow:0 0 8px #60f9e858,inset 0 0 8px #9bf9ef44;color:var(--text)}
+.fitness-discovery .fit-search-actions>.fit-search-button{background:linear-gradient(145deg,#9feaff70,#9181e97c);color:var(--text);border:1px solid #c7efff80;box-shadow:inset 0 1px 7px #e4faff55,0 0 14px #b3a2ff44}
+.fitness-discovery .fit-title-symbol{filter:drop-shadow(0 0 5px #73dfff);color:var(--accent2)}
+.fitness-discovery .fit-title h2{font-size:clamp(20px,3vw,26px);font-weight:650;letter-spacing:-.025em}
+.fitness-discovery .fit-title small,.fitness-discovery .fit-mode-help,.fitness-discovery .fit-results-title small,.fitness-discovery .fit-family-heading small,.fitness-discovery .fit-source,.fitness-discovery .fit-muscle-picker summary,.fitness-discovery .fit-advanced summary,.fitness-discovery .fit-caution summary{color:var(--muted)}
+.fitness-discovery .fit-query-panel{gap:8px}
+.fitness-discovery .fit-nav-tabs{gap:6px}
+.fitness-discovery .fit-view{border-color:#b4cbff4a}
+.fitness-discovery .fit-searchform input{color:var(--text)}
+.fitness-discovery .fit-searchform input::placeholder{color:var(--muted)}
+.fitness-discovery .fit-filters select,.fitness-discovery .fit-filters select option,.fitness-discovery .fit-sort select option{color:var(--text);background-color:var(--surface)}
+.fitness-discovery #fitness-map{background:radial-gradient(ellipse at 25% 40%,#87e5d326,transparent 55%),radial-gradient(ellipse at 75% 65%,#c0b5ff33,transparent 55%),linear-gradient(140deg,#b3ccff12,#4768a52b)}
+.fitness-discovery #fitness-map:before,.fitness-discovery #fitness-map:after{border-color:#c3eaff30;box-shadow:0 0 12px #a7e7ff26,inset 0 0 9px #b8a7ff20}
+.fitness-discovery .anatomy-neutral,.fitness-discovery .muscle-region:not(.target):not(.light):not(.avoid){fill:#8fb8ee28;stroke-width:1.15}
+.fitness-discovery .fit-family-grid>.fit-family,.fitness-discovery .fit-family-detail{background:linear-gradient(145deg,#92b3f54d,#26467d88 53%,#9284e466);border:1px solid #b9d7ff75;box-shadow:inset 0 1px 7px #e2ecff31,inset 0 -3px 9px #8b7cf13d,0 4px 12px #102b5f44}
+.fitness-discovery .fit-family-image,.fitness-discovery .fit-family-hero,.fitness-discovery .fit-image{background:linear-gradient(145deg,#b3ccff1f,#18396e44);border-color:#badbff51}
+.fitness-discovery .fit-family-image:after{background:linear-gradient(transparent 25%,#31578d18 55%,#294b83dd 100%)}
+.fitness-discovery .fit-family[aria-pressed=true]{border-color:#a9fff5!important;box-shadow:0 0 8px #60f9e858,inset 0 0 8px #9bf9ef44!important}
+.fitness-discovery .fit-family-tags span,.fitness-discovery .fit-deviation,.fitness-discovery .fit-equipment,.fitness-discovery .fit-variant{background:linear-gradient(150deg,#b6cfff24,#254b834f);border-color:#b4cbff4a;box-shadow:none}
+.fitness-discovery .fit-deviation[open]>summary,.fitness-discovery .fit-equipment[open]>summary,.fitness-discovery .fit-variant[open]>summary{background:linear-gradient(140deg,#51dcdd38,#285d9638)}
+.fitness-discovery .fit-art-torso,.fitness-discovery .fit-art-head{fill:#7396c466;stroke:#b4e8ff}
+.fitness-discovery .fit-counts b{text-shadow:0 0 5px currentColor}
+.fitness-discovery .fit-tradeoffs>div{background:#a5e5cc12;border-radius:9px;padding:7px}
+.fitness-discovery .fit-tradeoffs>div+div{background:#ffd1e112}
+.fitness-discovery .fit-equipment-rail{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:5px;min-width:0;padding:1px 0;align-items:center}
+.fitness-discovery .fit-equipment-rail button{display:grid;place-items:center;min-width:0;min-height:40px;height:44px;padding:6px;border-radius:12px;transition:background .2s,border-color .2s,opacity .2s,box-shadow .2s}
+.fitness-discovery .fit-equipment-rail img{display:block;width:100%;height:28px;object-fit:contain;filter:brightness(1.55) contrast(.85) drop-shadow(0 1px 1px #172e55);pointer-events:none}
+.fitness-discovery .fit-equipment-rail button[aria-pressed=false]{opacity:.48;background:#254b8330;border-style:dashed}
+.fitness-discovery .fit-equipment-rail button[aria-pressed=false] img{filter:grayscale(1) brightness(.85);opacity:.65}
+.fitness-discovery .fit-equipment-rail button:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
+.fitness-discovery .fit-gallery>button{background:none!important;border:none!important;box-shadow:none!important}
+@media(max-width:660px){.fitness-discovery{padding:0;gap:8px}.fitness-discovery .fit-map-panel,.fitness-discovery .fit-controls,.fitness-discovery .fit-results-shell{border-radius:20px}.fitness-discovery .fit-equipment-rail{grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}.fitness-discovery .fit-equipment-rail button{height:38px;min-height:38px;padding:5px}.fitness-discovery .fit-equipment-rail img{height:25px}}
+@media(prefers-reduced-motion:reduce){.fitness-discovery .fit-equipment-rail button{transition:none}}
+
+html[data-page=move] main,html[data-page=move][data-preview-control=visible] main{max-width:980px}

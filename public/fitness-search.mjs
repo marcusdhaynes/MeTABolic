@@ -60,10 +60,25 @@ export function equipmentNotes(e){
  };
  return map[clean(e.equipment)]||null
 }
+
+export const EQUIPMENT_TOGGLES=[['barbell','Barbell'],['dumbbell','Dumbbells'],['kettlebell','Kettlebell'],['cable','Cable machine'],['bands','Resistance bands'],['plate','Weight plate'],['medicine-ball','Medicine ball'],['ez-bar','EZ curl bar'],['trap-bar','Trap / hex bar'],['landmine','Landmine']];
+export function equipmentToggleKey(e){
+ const raw=clean(e.equipment),name=clean(e.name),both=raw+' '+name;
+ // Prefer explicit specialty implements over generic source labels such as barbell or other.
+ if(/\b(?:trap|hex)[ -]bar\b/.test(both))return 'trap-bar';
+ if(/\blandmine\b|\bt[- ]bar row\b/.test(both)&&!['machine','cable'].includes(raw))return 'landmine';
+ if(/\b(?:e[- ]?z(?:[ -]curl)?[ -]bar|ez[ -]bar)\b/.test(both))return 'ez-bar';
+ if(!['machine','cable','barbell','dumbbell','kettlebells','kettlebell'].includes(raw)&&/\b(?:weight plates?|plate pinch|plate twist|plate raises?|plate curls?|plate press|plates?)\b/.test(both)&&!/\bplate[- ]loaded\b/.test(both))return 'plate';
+ const aliases={'barbell':'barbell','dumbbell':'dumbbell','dumbbells':'dumbbell','kettlebell':'kettlebell','kettlebells':'kettlebell','cable':'cable','cables':'cable','cable machine':'cable','bands':'bands','band':'bands','resistance bands':'bands','resistance band':'bands','medicine ball':'medicine-ball','medicine-ball':'medicine-ball','e-z curl bar':'ez-bar','ez curl bar':'ez-bar','ez bar':'ez-bar','weight plate':'plate','plate':'plate','trap bar':'trap-bar','hex bar':'trap-bar','landmine':'landmine'};
+ return aliases[raw]||null
+}
+
 export function filterExercises(items,opts={}){
  const selections=opts.muscles||{},targets=Object.keys(selections).filter(k=>selections[k]==='target'),light=Object.keys(selections).filter(k=>selections[k]==='light'),avoid=Object.keys(selections).filter(k=>selections[k]==='avoid');
  const words=clean(opts.q).split(/\s+/).filter(Boolean);
+ const disabled=new Set(opts.disabledEquipment||[]);
  return items.flatMap(e=>{
+  if(disabled.has(equipmentToggleKey(e)))return [];
   const r=muscleRoles(e),all=[...r.primary,...r.secondary,...(r.support||[])],family=familyName(e);
   if(avoid.some(x=>all.includes(x)))return [];
   // Unknown primary/secondary coverage cannot be trusted for an active Avoid filter.
