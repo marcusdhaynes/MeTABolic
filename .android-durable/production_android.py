@@ -93,5 +93,3 @@ def main():
 
 if __name__ == '__main__':
     main()
-, signatures, re.M))
-    require(any(line in signatures for line in ('Verified using v2 scheme (APK Signature Scheme v2): true', 'Verified using v3 scheme (APK Signature Scheme v3): true')), 'APK needs modern signature verification')
