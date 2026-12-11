@@ -93,6 +93,7 @@ export function filterExercises(items,opts={}){
   if(opts.tag&&!movementTags(e).includes(opts.tag))return [];
   for(const key of ['primary','secondary','support'])if(opts[key]&&!r[key]?.includes(opts[key]))return [];
   if(opts.saved&&!opts.saved.includes(family))return [];
+  if(opts.savedIds&&!opts.savedIds.includes(String(e.id)))return [];
   if(words.length){const hay=clean([e.name,family,deviationName(e),equipmentName(e),e.equipment,e.category,e.level,e.force,e.mechanic,...all].join(' '));if(!words.every(w=>hay.includes(w)))return []}
   return [{...e,family,roles:r,relevance:targets.filter(x=>r.primary.includes(x)).length*10+targets.filter(x=>r.secondary.includes(x)).length+light.filter(x=>all.includes(x)).length}]
  })

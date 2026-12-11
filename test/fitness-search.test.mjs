@@ -31,3 +31,5 @@ test('anatomy scopes maintain independent sides across front and back and conser
  assert.deepEqual(projectAnatomySelection(s),{biceps:'target'});
  const svg=anatomyMap(s);assert.match(svg,/muscle-region target" data-muscle="biceps" data-muscle-id="biceps\|left"/);assert.doesNotMatch(svg,/muscle-region target" data-muscle="biceps" data-muscle-id="biceps\|right"/);
 });
+
+test('saved exercise IDs retain individual variants, not the whole family',()=>{assert.deepEqual(filterExercises(rows,{savedIds:['b']}).map(x=>x.id),['b']);assert.equal(filterExercises(rows,{savedIds:[]}).length,0)});
