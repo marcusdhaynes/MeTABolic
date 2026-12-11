@@ -1,3 +1,4 @@
+import {coreMovement} from './fitness-taxonomy.mjs';
 // Local exercise discovery: source classifications, conservative effort filters.
 export const MUSCLES=['chest','shoulders','biceps','triceps','forearms','abdominals','lats','middle back','lower back','traps','neck','glutes','quadriceps','hamstrings','calves','abductors','adductors'];
 const clean=s=>String(s??'').toLowerCase().trim();
@@ -7,7 +8,7 @@ export function lowDemand(e){return ['stretching','mobility'].includes(clean(e.c
 const patterns=[
  ['Rows',/\brow(s|ing)?\b/],['Leg Presses',/\bleg press/],['Presses',/\bpress(es|ing)?\b/],['Deadlifts',/\bdeadlift/],['Squats',/\bsquat/],['Lunges',/\blunge/],['Pull-Ups',/\bpull[- ]?up|\bchin[- ]?up/],['Pulldowns',/\bpull[- ]?down/],['Push-Ups',/\bpush[- ]?up/],['Leg Curls',/\b(leg|hamstring) curl/],['Biceps Curls',/\b(bicep|biceps|hammer|preacher|concentration|reverse|incline|spider|drag|barbell|dumbbell|cable|ez.bar) curl/],['Curls',/\bcurl/],['Triceps Extensions',/\btricep(s)? extension|\bskullcrusher/],['Leg Extensions',/\bleg extension/],['Back Extensions',/\bback extension|\bhyperextension/],['Calf Raises',/\bcalf raise/],['Lateral Raises',/\blateral raise/],['Front Raises',/\bfront raise/],['Leg Raises',/\bleg raise/],['Flyes',/\b(fl(y|ies|yes)|pec deck)\b/],['Crunches',/\bcrunch/],['Planks',/\bplank/],['Dips',/\bdip(s)?\b/],['Step-Ups',/\bstep[- ]?up/],['Hip Thrusts',/\bhip thrust/],['Glute Bridges',/\b(glute|hip) bridge/],['Shrugs',/\bshrug/],['Kettlebell Swings',/\bswing/],['Cleans',/\bclean(s)?\b/],['Snatches',/\bsnatch/],['Jumps',/\bjump/]
 ];
-export function familyName(e){
+export function legacyFamilyName(e){
  const n=clean(e.name);
  if(clean(e.category)==='cardio'&&/\brow(ing|er)?\b/.test(n))return 'Rowing Cardio';
  // Stretches are distinct movements, not lifting variants.
@@ -16,6 +17,7 @@ export function familyName(e){
  return (base||e.name||'Unnamed exercise').replace(/\b\w/g,c=>c.toUpperCase())
 }
 
+export const familyName=coreMovement;
 const deviationTerms=[
  ['Romanian',/\bromanian\b|\brdl\b/],['Stiff-Legged',/\bstiff[- ]leg(?:ged)?\b|\bstraight[- ]leg(?:ged)?\b/],['Sumo',/\bsumo\b/],['Deficit',/\bdeficit\b/],['Rack Pull',/\brack pull\b/],['Conventional',/\bconventional\b/],['Upright',/\bupright\b/],['Bent-Over',/\bbent[- ]over\b/],['Pendlay',/\bpendlay\b/],['Renegade',/\brenegade\b/],['T-Bar',/\bt[- ]bar\b/],['Chest-Supported',/\bchest[- ]supported\b|\blying\b/],['Seated',/\bseated\b/],['Standing',/\bstanding\b/],['Incline',/\bincline\b/],['Decline',/\bdecline\b/],['Overhead',/\boverhead\b|\bmilitary\b|\bshoulder press\b/],['Arnold',/\barnold\b/],['Bench',/\bbench press\b/],['Front',/\bfront\b/],['Back',/\bback squat\b/],['Goblet',/\bgoblet\b/],['Bulgarian',/\bbulgarian\b/],['Split',/\bsplit\b/],['Hack',/\bhack\b/],['Box',/\bbox\b/],['Zercher',/\bzercher\b/],['Pistol',/\bpistol\b/],['Hammer',/\bhammer\b/],['Preacher',/\bpreacher\b/],['Concentration',/\bconcentration\b/],['Spider',/\bspider\b/],['Reverse',/\breverse\b/],['Wide Grip',/\bwide[- ]grip\b/],['Close Grip',/\bclose[- ]grip\b|\bnarrow[- ]grip\b/],['Underhand',/\bunderhand\b|\bsupinated\b/],['Overhand',/\boverhand\b|\bpronated\b/],['Single-Leg',/\b(single|one)[- ]leg(?:ged)?\b/],['Single-Arm',/\b(single|one)[- ]arm(?:ed)?\b|\bunilateral\b/],['Alternating',/\balternat(?:e|ing)\b/],['Assisted',/\bassisted\b/],['Weighted',/\bweighted\b/],['Isometric',/\bisometric\b/],['Explosive',/\bexplosive\b|\bplyometric\b/]
 ];
@@ -23,7 +25,7 @@ export function deviationName(e){
  const n=clean(e.name),family=familyName(e),labels=deviationTerms.filter(([,re])=>re.test(n)).map(([label])=>label);
  // Never infer an unrecorded movement variation from equipment alone.
  if(labels.length)return labels.join(' · ');
- return family==='Deadlifts'?'Conventional / Unspecified':'Standard / Unspecified'
+ return family==='Deadlift / Hinge'?'Conventional / Unspecified':'Standard / Unspecified'
 }
 export function equipmentName(e){const k=clean(e.equipment),key=equipmentToggleKey(e);if(['plate','ez-bar','trap-bar','landmine','bodyweight'].includes(key))return ({plate:'Weight Plate','ez-bar':'EZ Curl Bar','trap-bar':'Trap / Hex Bar',landmine:'Landmine',bodyweight:'Bodyweight'})[key];return ({dumbbell:'Dumbbells',barbell:'Barbell',kettlebells:'Kettlebells',cable:'Cable',machine:'Machine',bands:'Resistance Bands','body only':'Bodyweight','e-z curl bar':'EZ Curl Bar','exercise ball':'Exercise Ball','medicine ball':'Medicine Ball','foam roll':'Foam Roller'})[k]||String(e.equipment||'Not recorded').replace(/\b\w/g,c=>c.toUpperCase())}
 export function hierarchyFor(variants){
