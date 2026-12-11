@@ -13,6 +13,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: '24'
@@ -24,7 +25,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = '39952b9d84a31b2abf8594047aacc4467ddf19bd'
+          git merge-base --is-ancestor '39952b9d84a31b2abf8594047aacc4467ddf19bd' HEAD
+          git diff --exit-code '39952b9d84a31b2abf8594047aacc4467ddf19bd' -- . ':(exclude).android-preview' ':(exclude).github/workflows/somniel-apk-preview.yml'
           python3 scripts/catalog.py
           npm install --no-save --package-lock=false @zxing/browser@0.1.5
           node scripts/vendor.mjs
@@ -54,7 +56,7 @@ jobs:
           grep -F "package: name='com.somniel.metabolic.preview'" preview/metadata.txt
           grep -F "application-label:'MeTABolic Preview'" preview/metadata.txt
           grep -F application-debuggable preview/metadata.txt
-          git rev-parse HEAD HEAD^ > preview/source-commits.txt
+          git rev-parse HEAD '39952b9d84a31b2abf8594047aacc4467ddf19bd' > preview/source-commits.txt
           (cd preview && sha256sum MeTABolic-Preview.apk > SHA256SUMS)
       - name: Enable KVM for the API 34 emulator
         run: |
