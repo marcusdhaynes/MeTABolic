@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-      - run: python3 -m unittest discover -s native/mobile -p 'test_production*.py'
+      - run: python3 -m unittest discover -s .android-durable -p 'test_production*.py'
   unsigned:
     needs: policy
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'marcusdhaynes/MeTABolic' && vars.ANDROID_PRODUCTION_STAGE_ENABLED == 'true'

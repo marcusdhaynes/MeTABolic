@@ -11,8 +11,8 @@ pin=$(keytool -exportcert -keystore "$src/isolated.jks" -alias fixture -storepas
 test "${#pin}" = 64
 apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
 test -x "$apksigner"
-cp -r public .android-durable/public
-cd native/mobile
+bash .android-durable/build-web.sh
+cd .android-durable
 npm install --no-audit --no-fund
 npx cap add android
 for code in 100001 100002; do

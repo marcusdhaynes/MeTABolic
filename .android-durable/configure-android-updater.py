@@ -25,7 +25,7 @@ if fixture and version not in (100001, 100002, 100003):
     parser.error('fixture codes must not collide with a distribution release')
 
 root = pathlib.Path(__file__).resolve().parent
-java = root / 'android/app/src/main/java/com/somniel/metabolic'
+java = root / 'android/app/src/main/java/com/somniel/metabolic/android'
 if not (java / 'MainActivity.java').is_file():
     parser.error('Generate the Android project with npx cap add android first')
 for path in (root / 'android-updates').glob('*.java'):
