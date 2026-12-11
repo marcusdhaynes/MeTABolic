@@ -996,3 +996,13 @@ html,body,#main,.fit-table-scroll{overflow-anchor:none;scroll-behavior:auto}
 #main{transform:none!important;animation:none!important}
 @media(max-width:480px){.fitness-discovery .fit-map-panel{grid-template-columns:56px minmax(0,1fr) 30px}.fitness-discovery .fit-scope-pill{width:51px}.fitness-discovery .fit-core-table thead .fit-facet-trigger{font-size:9px;padding:0 2px}.fitness-discovery .fit-trigger-art{width:17px;flex-basis:17px;height:16px}.fitness-discovery .fit-compact-nav .fit-nav-tabs button{font-size:9px}.fitness-discovery .fit-compact-nav .fit-nav-tabs button .fit-glyph{width:11px;height:11px}.fitness-discovery .fit-category-open{font-size:10px}.fitness-discovery .fit-category-table .fit-core-open{padding-left:5px}}
 @media(max-width:340px){.fitness-discovery .fit-trigger-art{width:13px;flex-basis:13px}.fitness-discovery .fit-core-table thead .fit-facet-trigger{gap:1px;font-size:8.5px}.fitness-discovery .fit-compact-nav .fit-nav-tabs button .fit-glyph{display:none}}
+
+/* Nested movement tables inherit normal row styling, not the category heading. */
+.fitness-discovery .fit-core-table .fit-category-card .fit-category-table th{padding:0 3px!important;background:transparent;text-transform:none;letter-spacing:0;color:var(--text)}
+.fitness-discovery .fit-category-card .fit-category-table th span{font-size:inherit;letter-spacing:0;text-transform:none;font-weight:inherit;color:inherit}
+.fitness-discovery .fit-category-card .fit-category-table .fit-accordion-arrow{color:var(--accent)}
+.fitness-discovery .fit-target-orb .fit-glyph{margin:0 6px;flex:0 0 16px}
+.fitness-discovery .fit-target-slot .fit-target-orb{box-sizing:border-box;transform:none!important}
+.fitness-discovery .fit-category-card>.fit-category-open{position:relative;z-index:1;pointer-events:auto}
+.fitness-discovery .fit-category-card .fit-category-table button{position:relative;z-index:1;pointer-events:auto}
+.fitness-discovery .fit-category-table .fit-core-row th,.fitness-discovery .fit-category-table .fit-core-row td{overflow-wrap:normal}
