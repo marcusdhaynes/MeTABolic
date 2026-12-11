@@ -846,3 +846,32 @@ html main,html[data-preview-control=visible] main{padding-bottom:78px}
 .fitness-discovery .fit-leaf-roles{gap:3px;margin:2px 0}
 .fitness-discovery .fit-leaf-role{padding:3px}
 .fitness-discovery .fit-leaf-instructions{padding:3px 0}
+
+
+/* Compact icon context menus, with the same steel pictograms and blue glass treatment. */
+.fitness-discovery .fit-header-toolbar{display:flex;align-items:center;gap:2px;width:100%;min-width:0;position:relative;contain:inline-size layout paint}
+.fitness-discovery .fit-header-toolbar .fit-global-filter-scroll{min-width:0;flex:1 1 0;width:0}
+.fitness-discovery .fit-header-toolbar .fit-global-filter-line{gap:3px;padding:1px 0}
+.fitness-discovery .fit-core-table thead .fit-facet-trigger{display:flex;align-items:center;gap:3px;flex:none;min-height:26px;height:26px;max-width:155px;padding:2px 5px;border:1px solid #a7d8f88a;border-radius:6px;background:linear-gradient(155deg,#a1d9ff30,#376e9b66);color:#edf8ff;font-size:10px;line-height:1;letter-spacing:0;text-transform:none;box-shadow:inset 0 1px 4px #d6f4ff25}
+.fitness-discovery .fit-core-table thead .fit-facet-trigger.is-active{border-color:#9cf8e8;background:#73d7d137}
+.fitness-discovery .fit-trigger-art,.fitness-discovery .fit-menu-art{display:grid;place-items:center;width:30px;height:20px;flex:none}
+.fitness-discovery .fit-trigger-art img,.fitness-discovery .fit-trigger-art svg,.fitness-discovery .fit-menu-art img,.fitness-discovery .fit-menu-art svg{width:100%;height:100%;object-fit:contain;filter:brightness(1.35) contrast(.9) drop-shadow(0 1px 1px #172b4a)}
+.fitness-discovery .fit-trigger-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100px}
+.fitness-discovery .fit-trigger-chevron{color:#cceeff;font-size:12px}
+.fitness-discovery .fit-facet-popover{position:fixed;inset:auto;margin:0;padding:4px;box-sizing:border-box;z-index:9999;max-width:calc(100vw - 16px);border-radius:11px;border:1px solid #aedaffb0;background:linear-gradient(140deg,#496c9a,#304e7c 55%,#294568);color:#eef7ff;box-shadow:0 8px 30px #10274499,inset 0 1px 9px #d0e8ff24;overflow:hidden;animation:fit-menu-in .12s ease-out}
+.fitness-discovery .fit-facet-popover[hidden]{display:none!important}
+.fitness-discovery .fit-facet-popover .fit-menu-heading{display:flex;justify-content:space-between;align-items:center;padding:2px 5px 4px;font-size:12px}
+.fitness-discovery .fit-menu-heading button{border:0;background:none;padding:0;width:25px;height:24px;min-height:24px;font-size:19px;color:#e4f4ff}
+.fitness-discovery .fit-menu-body{max-height:min(300px,calc(100dvh - 62px));overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.fitness-discovery .fit-menu-section{display:grid;gap:2px;padding:2px 0 4px}
+.fitness-discovery .fit-menu-caption{padding:2px 5px;color:#b9d9f3;font-size:9px;letter-spacing:.02em}
+.fitness-discovery .fit-menu-option{display:flex;align-items:center;gap:6px;text-align:left;width:100%;min-height:28px;padding:3px 5px;border:1px solid #a4d7ff23;border-radius:6px;color:#e9f5ff;background:#b4d9ff0b;font-size:11px;line-height:1.2}
+.fitness-discovery .fit-menu-option:hover,.fitness-discovery .fit-menu-option:focus-visible{background:#96caff33;border-color:#b6e6ff8c;outline:none}
+.fitness-discovery .fit-menu-option[aria-pressed=true]{background:#8be0df24;border-color:#a3e7e27a}
+.fitness-discovery .fit-menu-label{flex:1;min-width:0}
+.fitness-discovery .fit-menu-check{flex:0 0 12px;color:#baffea;text-align:center}
+.fitness-discovery .fit-menu-option small{font-size:9px;color:#bcd9ec}
+.fitness-discovery .fit-menu-art{width:34px;height:21px}
+.fitness-discovery .fit-core-table .fit-movement-group th{padding:3px 5px!important;line-height:1.15;font-size:10px;font-weight:700;letter-spacing:.045em;text-transform:uppercase;color:#b9e4ff;background:#6a9cd92b}
+@keyframes fit-menu-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.fitness-discovery .fit-facet-popover{animation:none}}
