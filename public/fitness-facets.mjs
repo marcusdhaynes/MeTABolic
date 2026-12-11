@@ -90,7 +90,7 @@ const pictos={
  'Vertical':()=>bench(30,3,30,27)+arrow(43,26,43,4)
  },
  direction:{
- 'Forward':()=>upright()+arrow(38,13,60,13),'Backward':()=>upright()+arrow(23,13,3,13),
+ 'Forward':()=>person([32,5],'M30 11L28 20','M30 12L40 17M30 12L21 19','M28 20L36 29M28 20L22 29')+arrow(42,13,60,13),'Backward':()=>person([32,5],'M30 11L28 20','M30 12L40 17M30 12L21 19','M28 20L36 29M28 20L22 29')+arrow(20,13,3,13),
  'Lateral':()=>upright()+arrow(20,13,3,13)+arrow(41,13,60,13),
  'Upward':()=>upright()+arrow(48,27,48,3),'Downward':()=>upright()+arrow(48,3,48,27),
  'Diagonal':()=>upright()+arrow(40,24,59,5),
@@ -134,8 +134,10 @@ const pictos={
 const defaults={position:'Standing',angle:'Incline',direction:'Lateral',placement:'Front',grip:'Neutral',gripWidth:'Medium',stance:'Wide',category:'Strength',equipment:'Other'};
 export function filterPictogram(key,value){
  const map=pictos[key]||{},unknown=/^not (specified|recorded)$/i.test(value);
- const f=map[value||defaults[key]],body=!value?'<g fill="url(#fitSteel)" stroke="#303238" stroke-width="1.5"><rect x="14" y="6" width="15" height="9" rx="2"/><rect x="35" y="6" width="15" height="9" rx="2"/><rect x="14" y="19" width="15" height="9" rx="2"/><rect x="35" y="19" width="15" height="9" rx="2"/></g>':unknown?'<circle cx="32" cy="16" r="11" fill="url(#fitSteel)" stroke="#303238" stroke-width="2"/><path d="M27 12Q27 7 32 7T37 12Q37 15 32 17V20M32 24V25" fill="none" stroke="#e1e3e5" stroke-width="2.4"/>':f?f():map[defaults[key]]?.()||bar();
+ const f=map[value||defaults[key]],body=!value?'<g stroke-linejoin="round"><rect x="16" y="2" width="32" height="28" rx="5" fill="url(#fitSteel)" stroke="#292d34" stroke-width="2"/><path d="M21 9l2.5 2.5 4.5-5M21 16l2.5 2.5 4.5-5M21 23l2.5 2.5 4.5-5" stroke="#f4f5f6" stroke-width="2.2" fill="none"/><path d="M32 9h10M32 16h10M32 23h10" stroke="#343940" stroke-width="2.3"/></g>':unknown?'<circle cx="32" cy="16" r="11" fill="url(#fitSteel)" stroke="#303238" stroke-width="2"/><path d="M27 12Q27 7 32 7T37 12Q37 15 32 17V20M32 24V25" fill="none" stroke="#e1e3e5" stroke-width="2.4"/>':f?f():map[defaults[key]]?.()||bar();
  // Each SVG owns its gradient via a deterministic, value-specific ID.
  const id='steel-'+String(key+'-'+(value||'any')).replace(/[^a-zA-Z0-9_-]/g,'-');
- return '<svg class="fit-filter-pictogram" viewBox="0 0 64 32" aria-hidden="true"><defs><linearGradient id="'+id+'" x1="0" y1="0" x2="0.7" y2="1"><stop stop-color="#c9ccd0"/><stop offset=".4" stop-color="#96999f"/><stop offset="1" stop-color="#50545a"/></linearGradient></defs><g stroke-linecap="round" stroke-linejoin="round">'+body.replaceAll('url(#fitSteel)','url(#'+id+')')+'</g></svg>';
+ const narrow={position:{Standing:'13 -3 35 38',Kneeling:'7 -3 43 37',Hanging:'7 -4 50 39',Inverted:'15 -4 34 39','Standing · Bent-over':'12 -3 38 38','Seated · Bent-over':'8 -3 44 38',Seated:'12 -3 37 38'},angle:{Vertical:'21 -4 31 40'},stance:{Narrow:'16 -1 32 35',Split:'15 -5 35 43',Staggered:'11 -3 43 39'},equipment:{'Exercise Ball':'15 -1 34 34'}};
+ const vb=!value||unknown?'9 -3 46 38':narrow[key]?.[value]||'-4 -5 72 42';
+ return '<svg class="fit-filter-pictogram" viewBox="'+vb+'" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs><linearGradient id="'+id+'" x1="0%" y1="0%" x2="70%" y2="100%"><stop stop-color="#c9ccd0"/><stop offset=".4" stop-color="#96999f"/><stop offset="1" stop-color="#50545a"/></linearGradient></defs><g stroke-linecap="round" stroke-linejoin="round">'+body.replaceAll('url(#fitSteel)','url(#'+id+')')+'</g></svg>';
 }

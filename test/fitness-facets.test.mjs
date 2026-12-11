@@ -19,3 +19,7 @@ test('merged grip choices independently constrain orientation and spacing',()=>{
  assert.equal(filterMovement([row],{grip:'Overhand',gripWidth:'Wide'}).length,1);
  assert.equal(filterMovement([row],{grip:'Underhand',gripWidth:'Wide'}).length,0);
 });
+
+test('All uses an inclusive checked-list pictogram instead of a generic grid',()=>{
+ const svg=filterPictogram('position','');assert.match(svg,/M21 9l2\.5 2\.5 4\.5-5/);assert.match(svg,/viewBox="9 -3 46 38"/);assert.notEqual(svg,filterPictogram('position','Standing'));
+});

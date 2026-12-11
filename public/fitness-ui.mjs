@@ -9,7 +9,7 @@ const img=e=>{const p=e?.images?.[0];return typeof p==='string'&&/^[\w .()'&+,-]
 export function createFitness({useExercise}){
  let mode='target',scope='pairs',sideSelected={},selected={},opts={sort:'name',dir:'asc',q:'',match:'any'},view='table',items=[],loaded=false,pending=null,limit=24,open=new Set(),openDeviations=new Set(),openVariants=new Set(),activeFamily='',tag='',savedOnly=false,mapZoom=false;let saved=[];try{saved=JSON.parse((localStorage.getItem('metabolic-fitness-saved-exercises')??localStorage.getItem('metabolic-fitness-saved'))||'[]');if(!Array.isArray(saved))saved=[]}catch{}
  let movementFilters={};
- const facetFields=[['equipment','Equipment'],['position','Position'],['angle','Angle'],['direction','Direction'],['placement','Placement'],['grip','Grip'],['stance','Stance'],['category','Training type']].map(([key,label])=>({key,label}));
+ const facetFields=[['equipment','Equipment'],['position','Position'],['angle','Angle'],['direction','Direction'],['placement','Placement'],['grip','Grip'],['stance','Stance'],['category','Training Type']].map(([key,label])=>({key,label}));
  const fieldKeys=facetFields.map(f=>f.key).concat('gripWidth');
  const familyGroup=name=>CORE_FAMILIES.find(f=>f.name===name)?.group||'Needs review';
  const root=()=>document.getElementById('fitness-discovery');
@@ -69,17 +69,17 @@ export function createFitness({useExercise}){
  function renderMenu(){
   const r=root(),menu=r?.querySelector('.fit-facet-popover');if(!menu||!menuKey)return;
   const label=facetFields.find(f=>f.key===menuKey)?.label||menuKey;
-  const section=(k,name)=>'<div class="fit-menu-section"><div class="fit-menu-caption">'+esc(name)+'</div>'+menuOptions(k).map(({value,count})=>'<button type="button" class="fit-menu-option" data-fit="facet-value" data-value="'+esc(JSON.stringify([k,value]))+'" aria-pressed="'+((movementFilters[k]||'')===value)+'"><span class="fit-menu-art">'+art(k,value)+'</span><span class="fit-menu-label">'+esc(value||'Any')+'</span>'+(count===null?'':'<small>'+count+'</small>')+'<span class="fit-menu-check" aria-hidden="true">'+((movementFilters[k]||'')===value?'✓':'')+'</span></button>').join('')+'</div>';
-  const equipment='<div class="fit-menu-section"><div class="fit-menu-caption">Available equipment · tap to include or exclude</div><button type="button" class="fit-menu-option" data-fit="equipment-all" aria-pressed="'+!disabledEquipment.size+'"><span class="fit-menu-art">'+filterPictogram('equipment','')+'</span><span class="fit-menu-label">All equipment</span><span class="fit-menu-check">'+(!disabledEquipment.size?'✓':'')+'</span></button>'+EQUIPMENT_TOGGLES.map(([id,label])=>'<button type="button" class="fit-menu-option fit-equipment-option" data-fit="equipment-toggle" data-value="'+id+'" aria-label="'+esc(label)+'" aria-pressed="'+!disabledEquipment.has(id)+'"><span class="fit-menu-art">'+equipmentArt(id)+'</span><span class="fit-menu-label">'+esc(label)+'</span><span class="fit-menu-check" aria-hidden="true">'+(!disabledEquipment.has(id)?'✓':'')+'</span></button>').join('')+'</div>';
-  const before=menu.querySelector('.fit-menu-body')?.scrollTop||0,active=document.activeElement?.closest?.('.fit-menu-option'),focus=active&&menu.contains(active)?[active.dataset.fit,active.dataset.value]:null;
+  const section=(k,name)=>'<div class="fit-menu-section"><div class="fit-menu-caption">'+esc(title(name))+'</div><div class="fit-menu-grid" tabindex="0" aria-label="'+esc(title(name))+' options">'+menuOptions(k).map(({value,count})=>'<button type="button" class="fit-menu-option" data-fit="facet-value" data-value="'+esc(JSON.stringify([k,value]))+'" aria-pressed="'+((movementFilters[k]||'')===value)+'"><span class="fit-menu-art">'+art(k,value)+'</span><span class="fit-menu-label">'+esc(value?title(value):'All')+'</span>'+(count===null?'':'<small>'+count+'</small>')+'<span class="fit-menu-check" aria-hidden="true">'+((movementFilters[k]||'')===value?'✓':'')+'</span></button>').join('')+'</div></div>';
+  const equipment='<div class="fit-menu-section"><div class="fit-menu-caption">Available Equipment · Tap to Include or Exclude</div><div class="fit-menu-grid" tabindex="0" aria-label="Available Equipment Options"><button type="button" class="fit-menu-option" data-fit="equipment-all" aria-pressed="'+!disabledEquipment.size+'"><span class="fit-menu-art">'+filterPictogram('equipment','')+'</span><span class="fit-menu-label">All Equipment</span><span class="fit-menu-check">'+(!disabledEquipment.size?'✓':'')+'</span></button>'+EQUIPMENT_TOGGLES.map(([id,label])=>'<button type="button" class="fit-menu-option fit-equipment-option" data-fit="equipment-toggle" data-value="'+id+'" aria-label="'+esc(label)+'" aria-pressed="'+!disabledEquipment.has(id)+'"><span class="fit-menu-art">'+equipmentArt(id)+'</span><span class="fit-menu-label">'+esc(title(label))+'</span><span class="fit-menu-check" aria-hidden="true">'+(!disabledEquipment.has(id)?'✓':'')+'</span></button>').join('')+'</div></div>';
+  const before=menu.querySelector('.fit-menu-body')?.scrollTop||0,scrolls=[...menu.querySelectorAll('.fit-menu-grid')].map(g=>g.scrollLeft),active=document.activeElement?.closest?.('.fit-menu-option'),focus=active&&menu.contains(active)?[active.dataset.fit,active.dataset.value]:null;
   menu.setAttribute('aria-label',label+' filter');menu.innerHTML='<div class="fit-menu-heading"><strong>'+esc(label)+'</strong><button type="button" data-fit="facet-close" aria-label="Close filter">×</button></div><div class="fit-menu-body">'+(menuKey==='equipment'?equipment+section('equipment','Specific equipment'):menuKey==='grip'?section('grip','Hand orientation')+section('gripWidth','Hand spacing'):section(menuKey,label))+'</div>';
-  menu.querySelector('.fit-menu-body').scrollTop=before;
+  menu.querySelector('.fit-menu-body').scrollTop=before;menu.querySelectorAll('.fit-menu-grid').forEach((g,i)=>g.scrollLeft=scrolls[i]||0);
   if(focus){[...menu.querySelectorAll('.fit-menu-option')].find(x=>x.dataset.fit===focus[0]&&x.dataset.value===focus[1])?.focus({preventScroll:true})}
  }
  function positionMenu(){
   if(!menuAnchor?.isConnected)return;
   const menu=root()?.querySelector('.fit-facet-popover');if(!menu)return;
-  const rect=menuAnchor.getBoundingClientRect(),w=Math.min(265,window.innerWidth-16),h=Math.min(350,Math.max(100,window.innerHeight-16));
+  const rect=menuAnchor.getBoundingClientRect(),columns=Math.max(2,...[...menu.querySelectorAll('.fit-menu-grid')].map(g=>Math.ceil(g.children.length/2))),w=Math.min(660,columns*112+12,window.innerWidth-16),h=Math.min(500,Math.max(100,window.innerHeight-16));
   menu.style.width=w+'px';menu.style.maxHeight=h+'px';
   menu.style.left=Math.max(8,Math.min(rect.left,window.innerWidth-w-8))+'px';
   const measured=Math.min(h,menu.scrollHeight),below=window.innerHeight-rect.bottom-8;
@@ -107,10 +107,10 @@ export function createFitness({useExercise}){
    const k=button.dataset.value,v=movementFilters[k]||'',width=k==='grip'?movementFilters.gripWidth||'':'';
    const defaultLabel=facetFields.find(f=>f.key===k).label;
    const active=Boolean(v||width||(k==='equipment'&&disabledEquipment.size));
-   const caption=[v,width].filter(Boolean).join(' · ')||(k==='equipment'&&disabledEquipment.size?(12-disabledEquipment.size)+' enabled':defaultLabel);
+   const caption=[v,width].filter(Boolean).map(title).join(' · ')||(k==='equipment'&&disabledEquipment.size?(12-disabledEquipment.size)+' Enabled':defaultLabel);
    button.querySelector('.fit-trigger-label').textContent=caption;
-   button.querySelector('.fit-trigger-art').innerHTML=art(width&&!v?'gripWidth':k,v||width);
-   button.classList.toggle('is-active',active);button.title=defaultLabel+': '+(active?caption:'Any');
+   const defaultArt={equipment:'Barbell',position:'Standing',angle:'Incline',direction:'Lateral',placement:'Front',grip:'Neutral',stance:'Wide',category:'Strength'};button.querySelector('.fit-trigger-art').innerHTML=art(width&&!v?'gripWidth':k,v||width||defaultArt[k]);
+   button.classList.toggle('is-active',active);button.title=defaultLabel+': '+(active?caption:'All');
   }
   const reset=out.querySelector('.fit-global-reset');if(reset)reset.disabled=!Object.keys(movementFilters).length&&!disabledEquipment.size;
   if(menuKey){renderMenu();positionMenu()}
@@ -218,7 +218,7 @@ export function createFitness({useExercise}){
  document.addEventListener('pointerout',e=>{const b=e.target.closest?.('[data-fit=mode]');if(b&&!b.contains(e.relatedTarget))b.classList.remove('hold-released')});
  document.addEventListener('contextmenu',e=>{if(e.target.closest?.('[data-fit=mode]')&&root()?.contains(e.target))e.preventDefault()});
  document.addEventListener('keydown',e=>{const m=e.target.closest?.('[data-muscle-id]');if(m&&root()?.contains(m)&&['Enter',' '].includes(e.key)){e.preventDefault();setMuscle(m)}});
- document.addEventListener('keydown',e=>{if(!menuKey)return;if(e.key==='Escape'){e.preventDefault();closeMenu(true);return}if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key)||!e.target.closest?.('.fit-facet-popover'))return;e.preventDefault();const buttons=[...root().querySelectorAll('.fit-facet-popover .fit-menu-option')],i=buttons.indexOf(document.activeElement);buttons[e.key==='Home'?0:e.key==='End'?buttons.length-1:(i+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length]?.focus()});
+ document.addEventListener('keydown',e=>{if(!menuKey)return;if(e.key==='Escape'){e.preventDefault();closeMenu(true);return}if(!['ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Home','End'].includes(e.key)||!e.target.closest?.('.fit-facet-popover'))return;const grid=e.target.closest('.fit-menu-grid');if(!grid)return;e.preventDefault();const buttons=[...grid.querySelectorAll('.fit-menu-option')],i=buttons.indexOf(document.activeElement),delta={ArrowDown:1,ArrowUp:-1,ArrowLeft:-2,ArrowRight:2}[e.key]||0;buttons[e.key==='Home'?0:e.key==='End'?buttons.length-1:Math.max(0,Math.min(buttons.length-1,i+delta))]?.focus()});
  window.addEventListener('resize',()=>{if(menuKey)positionMenu()});
  document.addEventListener('scroll',e=>{if(menuKey&&!e.target.closest?.('.fit-facet-popover'))positionMenu()},{capture:true,passive:true});
  return {panel,mount,query}

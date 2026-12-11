@@ -875,3 +875,19 @@ html main,html[data-preview-control=visible] main{padding-bottom:78px}
 .fitness-discovery .fit-core-table .fit-movement-group th{padding:3px 5px!important;line-height:1.15;font-size:10px;font-weight:700;letter-spacing:.045em;text-transform:uppercase;color:#b9e4ff;background:#6a9cd92b}
 @keyframes fit-menu-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.fitness-discovery .fit-facet-popover{animation:none}}
+
+
+/* Uniform, two-high, column-flow option tiles. Every dropdown shares the same dimensions. */
+.fitness-discovery .fit-facet-popover{padding:5px;display:flex;flex-direction:column}
+.fitness-discovery .fit-menu-heading{flex:none}
+.fitness-discovery .fit-menu-body{min-height:0;max-height:calc(min(500px,100dvh - 16px) - 42px);overflow:auto;overscroll-behavior:contain}
+.fitness-discovery .fit-menu-section{display:block;padding:2px 0 5px;min-width:0}
+.fitness-discovery .fit-menu-caption{padding:3px 4px;font-size:10px}
+.fitness-discovery .fit-menu-grid{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,92px);grid-auto-columns:108px;gap:4px;align-content:start;overflow-x:auto;overflow-y:hidden;min-width:0;max-width:100%;padding:2px 2px 5px;scrollbar-width:thin;overscroll-behavior-x:contain;touch-action:pan-x pan-y;scroll-snap-type:x proximity}
+.fitness-discovery .fit-menu-grid .fit-menu-option{position:relative;display:grid;grid-template-rows:52px 26px;justify-items:center;align-items:center;align-content:center;gap:2px;width:108px;min-width:108px;max-width:108px;height:92px;min-height:92px;max-height:92px;box-sizing:border-box;padding:4px;border-radius:8px;overflow:hidden;text-align:center;scroll-snap-align:start;font-size:10px;line-height:1.15}
+.fitness-discovery .fit-menu-grid .fit-menu-art{width:94px;height:52px;min-width:0;max-width:100%;display:grid;place-items:center;overflow:hidden;padding:2px;box-sizing:border-box}
+.fitness-discovery .fit-menu-grid .fit-menu-art>img,.fitness-discovery .fit-menu-grid .fit-menu-art>svg{display:block;width:100%;height:100%;min-width:0;min-height:0;max-width:100%;max-height:100%;object-fit:contain;filter:brightness(1.35) contrast(.9);overflow:hidden}
+.fitness-discovery .fit-menu-grid .fit-menu-label{display:flex;justify-content:center;align-items:center;width:100%;height:26px;min-width:0;max-width:100%;font-size:10px;font-weight:600;line-height:12px;white-space:normal;overflow-wrap:anywhere;overflow:hidden}
+.fitness-discovery .fit-menu-grid .fit-menu-option small{position:absolute;top:3px;left:4px;font-size:9px;line-height:1;color:#cce3f7;background:#29466d9c;border-radius:4px;padding:1px 2px}
+.fitness-discovery .fit-menu-grid .fit-menu-check{position:absolute;top:3px;right:4px;font-size:11px;line-height:1;color:#c2ffea}
+.fitness-discovery .fit-menu-grid:focus-visible{outline:1px solid #aee8ff;outline-offset:-1px}
