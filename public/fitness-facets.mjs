@@ -133,8 +133,8 @@ const pictos={
 };
 const defaults={position:'Standing',angle:'Incline',direction:'Lateral',placement:'Front',grip:'Neutral',gripWidth:'Medium',stance:'Wide',category:'Strength',equipment:'Other'};
 export function filterPictogram(key,value){
- const map=pictos[key]||{},unknown=value==='Not specified'||value==='Not Recorded'||value==='Not recorded';
- const f=map[value||defaults[key]],body=unknown?'<circle cx="32" cy="16" r="11" fill="url(#fitSteel)" stroke="#303238" stroke-width="2"/><path d="M27 12Q27 7 32 7T37 12Q37 15 32 17V20M32 24V25" fill="none" stroke="#e1e3e5" stroke-width="2.4"/>':f?f():map[defaults[key]]?.()||bar();
+ const map=pictos[key]||{},unknown=/^not (specified|recorded)$/i.test(value);
+ const f=map[value||defaults[key]],body=!value?'<g fill="url(#fitSteel)" stroke="#303238" stroke-width="1.5"><rect x="14" y="6" width="15" height="9" rx="2"/><rect x="35" y="6" width="15" height="9" rx="2"/><rect x="14" y="19" width="15" height="9" rx="2"/><rect x="35" y="19" width="15" height="9" rx="2"/></g>':unknown?'<circle cx="32" cy="16" r="11" fill="url(#fitSteel)" stroke="#303238" stroke-width="2"/><path d="M27 12Q27 7 32 7T37 12Q37 15 32 17V20M32 24V25" fill="none" stroke="#e1e3e5" stroke-width="2.4"/>':f?f():map[defaults[key]]?.()||bar();
  // Each SVG owns its gradient via a deterministic, value-specific ID.
  const id='steel-'+String(key+'-'+(value||'any')).replace(/[^a-zA-Z0-9_-]/g,'-');
  return '<svg class="fit-filter-pictogram" viewBox="0 0 64 32" aria-hidden="true"><defs><linearGradient id="'+id+'" x1="0" y1="0" x2="0.7" y2="1"><stop stop-color="#c9ccd0"/><stop offset=".4" stop-color="#96999f"/><stop offset="1" stop-color="#50545a"/></linearGradient></defs><g stroke-linecap="round" stroke-linejoin="round">'+body.replaceAll('url(#fitSteel)','url(#'+id+')')+'</g></svg>';
