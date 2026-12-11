@@ -1,0 +1,9 @@
+{
+  "appId": "com.somniel.metabolic.preview",
+  "appName": "MeTABolic Preview",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": true
+  }
+}
