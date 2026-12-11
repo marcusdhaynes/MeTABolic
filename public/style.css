@@ -943,3 +943,56 @@ dialog{animation-duration:85ms}
 .fitness-discovery .fit-core-table tbody .fit-category-open,.fitness-discovery .fit-core-table tbody .fit-core-open,.fitness-discovery .fit-core-table tbody .fit-leaf-name{position:relative;z-index:1;pointer-events:auto;overflow:visible;transform:none}
 .fitness-discovery .fit-core-table tbody .fit-accordion-arrow{position:relative;z-index:1;pointer-events:auto;cursor:pointer;overflow:visible}
 .fitness-discovery .fit-core-table tbody .fit-accordion-arrow::before{pointer-events:none}
+
+
+/* Compact, fixed two-column fitness catalogue and stable navigation. */
+.fitness-discovery .fit-compact-nav{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:3px;align-items:center;min-width:0;padding:0}
+.fitness-discovery .fit-compact-nav .fit-searchform{height:25px;min-height:25px;padding:0 2px 0 6px;gap:2px;border-radius:7px;margin:0;box-sizing:border-box}
+.fitness-discovery .fit-compact-nav .fit-searchform input{min-height:0;height:22px;line-height:1;padding:0;font-size:11px}
+.fitness-discovery .fit-compact-nav .fit-searchform button{width:20px;height:20px;min-height:20px;padding:0;flex:none}
+.fitness-discovery .fit-compact-nav .fit-searchform button .fit-glyph{width:13px;height:13px}
+.fitness-discovery .fit-compact-nav .fit-nav-tabs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:3px;padding:0;overflow:visible}
+.fitness-discovery .fit-compact-nav .fit-nav-tabs button{display:flex;align-items:center;justify-content:center;gap:3px;height:25px;min-height:25px;width:100%;padding:0 2px;font-size:10px;white-space:nowrap;border-radius:7px}
+.fitness-discovery .fit-compact-nav .fit-nav-tabs button .fit-glyph{flex:none;width:12px;height:12px}
+.fitness-discovery .fit-query-panel[hidden],#fitness-workouts[hidden],.fitness-discovery .fit-category-table[hidden]{display:none!important}
+.fitness-discovery .fit-map-panel{grid-template-columns:64px minmax(0,1fr) 35px;grid-template-rows:auto auto;gap:2px;padding:5px;align-items:stretch}
+.fitness-discovery .fit-anatomy-rail{grid-column:1;grid-row:1;align-self:start;justify-self:start;gap:8px;padding:0}
+.fitness-discovery .fit-scope-pill{width:55px}
+.fitness-discovery .fit-target-stack{margin-left:0;width:34px;gap:7px}
+.fitness-discovery #fitness-map{grid-column:2;grid-row:1;min-width:0;align-self:center}
+.fitness-discovery .fitness-anatomy{display:block;width:100%;height:auto;min-height:0;max-height:380px;transition:none}
+.fitness-discovery .fit-map-tools{grid-column:3;grid-row:1;justify-content:flex-end;align-items:flex-end;align-self:stretch}
+.fitness-discovery .fit-map-tools button{width:30px;height:30px;min-height:30px;margin:0}
+.fitness-discovery .fit-integrated-results{grid-row:2}
+.fitness-discovery .fit-header-toolbar .fit-global-filter-scroll{flex:1 1 auto;width:auto;overflow:visible;contain:none;min-width:0}
+.fitness-discovery .fit-header-toolbar .fit-global-filter-line{width:100%;min-width:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;padding:0}
+.fitness-discovery .fit-core-table thead .fit-facet-trigger{width:100%;min-width:0;max-width:none;height:24px;min-height:24px;padding:0 3px;gap:2px;justify-content:center;font-size:10px;overflow:hidden}
+.fitness-discovery .fit-trigger-art{width:22px;height:18px;flex:0 0 22px}
+.fitness-discovery .fit-trigger-label{max-width:none;min-width:0}
+.fitness-discovery .fit-header-toolbar .fit-global-reset{margin-left:auto;width:23px;flex:0 0 23px;height:24px;min-height:24px}
+.fitness-discovery .fit-core-table thead .fit-equipment-head{padding:2px!important}
+.fitness-discovery .fit-category-body>tr>td{padding:2px!important;vertical-align:top}
+.fitness-discovery .fit-category-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:min-content;gap:3px;align-items:start;min-width:0;text-align:left}
+.fitness-discovery .fit-category-card{min-width:0;overflow:hidden;border:1px solid #addbff35;border-radius:5px;background:#6a9cd91a}
+.fitness-discovery .fit-category-open{min-height:25px;padding:2px 3px;font-size:11px;line-height:1.15;text-transform:none;letter-spacing:0;color:#d4edff;background:#6a9cd923;white-space:normal}
+.fitness-discovery .fit-category-table{width:100%;min-width:0;table-layout:fixed;border-collapse:separate;border-spacing:0}
+.fitness-discovery .fit-category-table .fit-count-col{width:27px}
+.fitness-discovery .fit-category-table .fit-save-col{width:21px}
+.fitness-discovery .fit-category-table .fit-core-open{padding-left:8px;font-size:10.5px;min-height:22px}
+.fitness-discovery .fit-category-table .fit-core-open span:last-child{min-width:0;overflow-wrap:anywhere}
+.fitness-discovery .fit-category-table .fit-filter-result>td{padding-left:13px}
+.fitness-discovery .fit-category-table .fit-filter-result>td.fit-star-cell{padding:0}
+.fitness-discovery .fit-category-table .fit-leaf-name{font-size:10px;min-height:21px}
+.fitness-discovery .fit-category-table .fit-matrix-detail-content{flex-wrap:wrap}
+.fitness-discovery .fit-category-table .fit-leaf-roles{grid-template-columns:minmax(0,1fr)}
+.fitness-discovery .fit-category-table .fit-core-row th,.fitness-discovery .fit-category-table .fit-core-row td{vertical-align:middle}
+.fitness-discovery .fit-menu-heading button,.fitness-discovery .fit-map-tools button,.fitness-discovery .fit-global-reset,.fitness-discovery .fit-exercise-star,.fitness-discovery .fit-searchform button{display:grid;place-items:center;align-items:center;justify-items:center;padding:0;line-height:1;box-sizing:border-box;transform:none!important;transition:none}
+.fitness-discovery .fit-menu-heading button{width:24px;height:24px;min-height:24px;flex:0 0 24px;border-radius:50%;border:1px solid #a5d0f16b;background:#b4d9ff16}
+.fitness-discovery .fit-menu-heading button svg{display:block;width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;margin:0}
+.fitness-discovery .fit-menu-heading strong{flex:1;min-width:0}
+.fitness-discovery .fit-map-tools button svg,.fitness-discovery .fit-global-reset svg,.fitness-discovery .fit-searchform button svg{display:block;margin:0;align-self:center;justify-self:center}
+.fitness-discovery .fit-category-open,.fitness-discovery .fit-core-open,.fitness-discovery .fit-leaf-name,.horizon-header nav button{transform:none!important;transition:none}
+html,body,#main,.fit-table-scroll{overflow-anchor:none;scroll-behavior:auto}
+#main{transform:none!important;animation:none!important}
+@media(max-width:480px){.fitness-discovery .fit-map-panel{grid-template-columns:56px minmax(0,1fr) 30px}.fitness-discovery .fit-scope-pill{width:51px}.fitness-discovery .fit-core-table thead .fit-facet-trigger{font-size:9px;padding:0 2px}.fitness-discovery .fit-trigger-art{width:17px;flex-basis:17px;height:16px}.fitness-discovery .fit-compact-nav .fit-nav-tabs button{font-size:9px}.fitness-discovery .fit-compact-nav .fit-nav-tabs button .fit-glyph{width:11px;height:11px}.fitness-discovery .fit-category-open{font-size:10px}.fitness-discovery .fit-category-table .fit-core-open{padding-left:5px}}
+@media(max-width:340px){.fitness-discovery .fit-trigger-art{width:13px;flex-basis:13px}.fitness-discovery .fit-core-table thead .fit-facet-trigger{gap:1px;font-size:8.5px}.fitness-discovery .fit-compact-nav .fit-nav-tabs button .fit-glyph{display:none}}
