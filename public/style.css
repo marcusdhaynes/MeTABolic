@@ -936,3 +936,10 @@ dialog{animation-duration:85ms}
 .fitness-discovery .fit-advanced-chevron{position:absolute;right:4px;bottom:3px;color:#bce6ff;font-size:12px;line-height:1}
 .fitness-discovery .fit-advanced-option .fit-menu-label{padding:0 4px;box-sizing:border-box}
 @media(prefers-reduced-motion:reduce){.fitness-discovery .fit-accordion-arrow::before{transition:none}}
+
+
+/* Keep disclosure controls in front of table-cell painting and hit testing. */
+.fitness-discovery .fit-core-table tbody th,.fitness-discovery .fit-core-table tbody td{position:relative;vertical-align:middle}
+.fitness-discovery .fit-core-table tbody .fit-category-open,.fitness-discovery .fit-core-table tbody .fit-core-open,.fitness-discovery .fit-core-table tbody .fit-leaf-name{position:relative;z-index:1;pointer-events:auto;overflow:visible;transform:none}
+.fitness-discovery .fit-core-table tbody .fit-accordion-arrow{position:relative;z-index:1;pointer-events:auto;cursor:pointer;overflow:visible}
+.fitness-discovery .fit-core-table tbody .fit-accordion-arrow::before{pointer-events:none}
