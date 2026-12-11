@@ -120,12 +120,12 @@ const pictos={
  'Vertical':()=>R(38,5,8,51,3)+arrow(60,53,60,8)
  },
  direction:{
- 'Forward':()=>transform(walk,-3,3,.82)+arrow(55,27,91,27),
- 'Backward':()=>transform(walk,22,3,.82)+arrow(36,27,4,27),
+ 'Forward':()=>transform(walk(),-3,3,.82)+arrow(55,27,91,27),
+ 'Backward':()=>transform(walk(),22,3,.82)+arrow(36,27,4,27),
  'Lateral':()=>stand()+arrow(31,30,4,30)+arrow(65,30,92,30),
- 'Upward':()=>transform(profile,-5,0,.98)+arrow(71,53,71,7),
- 'Downward':()=>transform(profile,-5,0,.98)+arrow(71,7,71,53),
- 'Diagonal':()=>transform(walk,-3,4,.87)+arrow(63,39,90,9),
+ 'Upward':()=>transform(profile(),-5,0,.98)+arrow(71,53,71,7),
+ 'Downward':()=>transform(profile(),-5,0,.98)+arrow(71,7,71,53),
+ 'Diagonal':()=>transform(walk(),-3,4,.87)+arrow(63,39,90,9),
  'Rotational':()=>stand()+P('M10 28Q-1 38 28 44L27 50 41 44 29 34 29 39Q8 36 14 30Z','url(#bright)','#506577',.7)+P('M86 36Q98 26 67 20L68 14 54 20 66 30 66 25Q88 28 82 34Z','url(#bright)','#506577',.7)
  },
  placement:{
@@ -155,7 +155,7 @@ const pictos={
  'Strength':()=>weights(6,90,32),
  'Stretching':()=>ground()+F([69,18],[61,24],[45,33],[[59,24],[70,32],[83,37]],[[63,24],[75,30],[86,35]],[[43,33],[24,45],[12,55],[8,58]],[[47,33],[65,43],[70,55],[79,57]]),
  'Plyometrics':()=>F([43,9],[44,19],[45,31],[[41,19],[31,13],[26,6]],[[47,19],[58,13],[63,6]],[[43,31],[30,40],[35,49],[42,50]],[[47,31],[58,39],[65,33],[70,35]])+R(12,53,62,7,1)+arrow(82,47,82,8),
- 'Powerlifting':()=>weights(4,92,46,true)+transform(bent,14,-1,.7),
+ 'Powerlifting':()=>weights(4,92,46,true)+transform(bent(),14,-1,.7),
  'Olympic Weightlifting':()=>pictos.placement.Overhead(),
  'Strongman':()=>P('M9 54L13 24 28 14 42 24 46 54Z')+P('M50 54L54 24 69 14 83 24 87 54Z')+rod(21,18,34,18,4)+rod(62,18,75,18,4)+L('M16 47H39M57 47H80','#edf5fa',1.4),
  'Cardio':()=>ground()+walk(),
