@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {CORE_BY_ID,CORE_FAMILIES,coreMovement} from '../public/fitness-taxonomy.mjs';import {adaptiveFacets,filterMovement,facetOptions,selectMovement,reconcileMovement,movementAttributes,filterPictogram,equipmentPictogram} from '../public/fitness-facets.mjs';import {exerciseMatrix,EQUIPMENT_TOGGLES} from '../public/fitness-search.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {CORE_BY_ID,CORE_FAMILIES,coreMovement} from '../public/fitness-taxonomy.mjs';import {adaptiveFacets,filterMovement,facetOptions,selectMovement,reconcileMovement,movementAttributes,filterPictogram,equipmentPictogram,pictogramChoices} from '../public/fitness-facets.mjs';import {exerciseMatrix,EQUIPMENT_TOGGLES} from '../public/fitness-search.mjs';
 const rows=JSON.parse(readFileSync(new URL('./fixtures/movement-catalog.json',import.meta.url)));
 test('all 880 pinned records map exactly once to 32 roots, with no hidden or duplicate leaf',()=>{assert.equal(rows.length,880);assert.equal(new Set(rows.map(x=>x.id)).size,880);assert.equal(Object.keys(CORE_BY_ID).length,880);assert.equal(CORE_FAMILIES.length,32);const matrix=exerciseMatrix(rows);assert.equal(matrix.length,32);const leaves=matrix.flatMap(x=>x.variants);assert.equal(leaves.length,880);assert.equal(new Set(leaves.map(x=>x.id)).size,880);assert.ok(leaves.every(x=>CORE_FAMILIES.some(f=>f.name===x.family)));});
 test('every record can be reached by exact ID and every attribute on its path',()=>{const groups=exerciseMatrix(rows);for(const g of groups)for(const e of g.variants){const a=movementAttributes(e);let selected={};for(const {fields} of adaptiveFacets(g.variants))for(const f of fields){const v=a[f.key][0];selected=selectMovement(g.variants,selected,f.key,v);assert.ok(filterMovement(g.variants,selected).some(x=>x.id===e.id));}selected=selectMovement(g.variants,selected,'specific',String(e.id));assert.deepEqual(filterMovement(g.variants,selected).map(x=>x.id),[e.id]);}});
@@ -21,11 +21,28 @@ test('merged grip choices independently constrain orientation and spacing',()=>{
 });
 
 test('All uses an inclusive checked-list pictogram instead of a generic grid',()=>{
- const svg=filterPictogram('position','');assert.match(svg,/M21 9l2\.5 2\.5 4\.5-5/);assert.match(svg,/viewBox="9 -3 46 38"/);assert.notEqual(svg,filterPictogram('position','Standing'));
+ const svg=filterPictogram('position','');assert.match(svg,/M32 17l4 4 7-8/);assert.match(svg,/viewBox="-4 -4 104 72"/);assert.notEqual(svg,filterPictogram('position','Standing'));
 });
 
 test('all twelve equipment illustrations are distinct scalable vector paths',()=>{
  const icons=EQUIPMENT_TOGGLES.map(([id])=>equipmentPictogram(id));
  assert.equal(icons.length,12);assert.ok(icons.every(s=>s.includes('<svg')&&s.includes('viewBox=')&&!s.includes('<image')));
  assert.equal(new Set(icons.map(s=>s.replace(/equipment-steel-[a-z0-9-]+/g,'steel'))).size,12);
+});
+
+test('all recorded menu values have explicitly authored artwork, not a fallback',()=>{
+ const choices=pictogramChoices();
+ for(const key of ['position','angle','direction','placement','grip','gripWidth','stance','category']){
+  for(const {value} of facetOptions(rows,{},key)){
+   if(/^not (specified|recorded)$/i.test(value))continue;
+   assert.ok(choices[key].includes(value),key+': '+value);
+  }
+ }
+});
+test('every pose and direction shows a complete articulated figure with connected torso and four limbs',()=>{
+ for(const key of ['position','direction'])for(const value of pictogramChoices()[key]){
+  const svg=filterPictogram(key,value);
+  assert.ok(svg.includes('data-figure="complete"'),value);
+  assert.ok((svg.match(/<path /g)||[]).length>=13,value);
+ }
 });

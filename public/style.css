@@ -912,3 +912,11 @@ dialog::backdrop{backdrop-filter:none;-webkit-backdrop-filter:none}
 dialog{animation-duration:85ms}
 .motion-reveal{animation-delay:0ms!important;animation-duration:95ms!important}
 .motion-ripple{animation-duration:130ms!important}
+
+
+/* Premium silver artwork on the existing compact four-per-column glass tiles. */
+.fitness-discovery .fit-menu-grid .fit-menu-art{width:60px;height:27px;padding:0 1px}
+.fitness-discovery .fit-menu-grid .fit-menu-art>svg{overflow:hidden;filter:none;shape-rendering:geometricPrecision}
+.fitness-discovery .fit-menu-grid .fit-menu-option{background:linear-gradient(155deg,#8ab8df1b,#1f426923);border-color:#a2d5ff45}
+.fitness-discovery .fit-menu-grid .fit-menu-option[aria-pressed=true]{background:linear-gradient(145deg,#8be5ee38,#319eaa30);border-color:#a3f2edc4;box-shadow:inset 0 0 6px #9af5ef24}
+.fitness-discovery .fit-menu-grid .fit-menu-option:hover{border-color:#c2e8ffab;background-color:#a0d3ff1b}

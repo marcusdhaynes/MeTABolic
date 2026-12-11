@@ -61,105 +61,134 @@ export function reconcileMovement(rows,selections={}){
 
 // Compact shaded steel pictograms, intentionally matching the equipment assets' grayscale
 // fill, dark outlines, beveled highlight and low-profile 64:32 silhouette.
-const person=(head,body,arms,legs)=>'<circle cx="'+head[0]+'" cy="'+head[1]+'" r="4.2" fill="#a9acb1"/><path d="'+body+'" stroke="url(#fitSteel)" stroke-width="7" fill="none"/><path d="'+arms+' '+legs+'" stroke="#303238" stroke-width="5" fill="none"/><path d="'+arms+' '+legs+'" stroke="#a0a4aa" stroke-width="3" fill="none"/>';
-const bench=(x1,y1,x2,y2)=>'<path d="M'+x1+' '+y1+'L'+x2+' '+y2+'" stroke="#303238" stroke-width="6"/><path d="M'+x1+' '+y1+'L'+x2+' '+y2+'" stroke="#a2a5ac" stroke-width="2.5"/><path d="M'+x1+' '+y1+'V29M'+x2+' '+y2+'V29" stroke="#64686d" stroke-width="3"/>';
-const arrow=(x1,y1,x2,y2)=>{const a=Math.atan2(y2-y1,x2-x1),h=5;return '<path d="M'+x1+' '+y1+'L'+x2+' '+y2+'L'+(x2-h*Math.cos(a-.6))+' '+(y2-h*Math.sin(a-.6))+'M'+x2+' '+y2+'L'+(x2-h*Math.cos(a+.6))+' '+(y2-h*Math.sin(a+.6))+'" fill="none" stroke="#d4d8dc" stroke-width="2.5"/>'};
-const upright=()=>person([30,5],'M30 11V20','M30 12L21 18M30 12L39 18','M30 20L24 29M30 20L36 29');
-const bar=(x1=8,x2=56,y=16)=>'<path d="M'+x1+' '+y+'H'+x2+'" stroke="#35383d" stroke-width="5"/><path d="M'+x1+' '+(y-1)+'H'+x2+'" stroke="#b9bcc1" stroke-width="2"/>';
-const feet=(x,y,rot=0)=>'<g transform="translate('+x+' '+y+') rotate('+rot+')"><path d="M-3 7Q-5 1-3-6Q0-10 3-6L4 3Q3 8-3 7Z" fill="url(#fitSteel)" stroke="#303238" stroke-width="1.5"/></g>';
-const hand=(x,y,rot=0)=>'<g transform="translate('+x+' '+y+') rotate('+rot+')"><rect x="-5" y="-6" width="10" height="12" rx="3" fill="url(#fitSteel)" stroke="#303238" stroke-width="1.5"/><path d="M-3-4V3M0-4V3M3-4V3" stroke="#6a6d72" stroke-width="1"/><path d="M5-2L8 1 4 4" fill="#b6b8bc" stroke="#303238" stroke-width="1.3"/></g>';
+// Sculpted silver pictograms. Hand-authored vector silhouettes, not raster
+// screenshots. All artwork fits a common 96 x 64 coordinate system.
+const P=(d,fill='url(#metal)',stroke='#263743',sw=1.1)=>'<path d="'+d+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+sw+'"/>';
+const C=(x,y,r,fill='url(#metal)')=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+fill+'" stroke="#354652" stroke-width=".8"/>';
+const E=(x,y,rx,ry,rot=0,fill='url(#metal)')=>'<ellipse cx="'+x+'" cy="'+y+'" rx="'+rx+'" ry="'+ry+'" transform="rotate('+rot+' '+x+' '+y+')" fill="'+fill+'" stroke="#354652" stroke-width=".8"/>';
+const R=(x,y,w,h,r=2,fill='url(#metal)')=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+r+'" fill="'+fill+'" stroke="#354652" stroke-width="1"/>';
+const L=(d,c='#dceaf3',w=1.2)=>P(d,'none',c,w);
+const rod=(x1,y1,x2,y2,w=5)=>L('M'+x1+' '+y1+'L'+x2+' '+y2,'#263743',w+2)+L('M'+x1+' '+y1+'L'+x2+' '+y2,'url(#metal)',w)+L('M'+x1+' '+(y1-.7)+'L'+x2+' '+(y2-.7),'#e9f1f6',.8);
+const arrow=(x1,y1,x2,y2)=>{const a=Math.atan2(y2-y1,x2-x1),c=Math.cos(a),s=Math.sin(a),bx=x2-9*c,by=y2-9*s;return P('M'+x1+' '+y1+'L'+(bx+3*s)+' '+(by-3*c)+'L'+(bx+6*s)+' '+(by-6*c)+'L'+x2+' '+y2+'L'+(bx-6*s)+' '+(by+6*c)+'L'+(bx-3*s)+' '+(by+3*c)+'L'+(x1-3*s)+' '+(y1+3*c)+'L'+(x1+3*s)+' '+(y1-3*c)+'L'+(bx+3*s)+' '+(by-3*c)+'Z','url(#bright)','#506577',.7)};
+const ground=(x1=8,x2=88,y=59)=>L('M'+x1+' '+y+'H'+x2,'#758e9f',1.5);
+const midpoint=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
+// A tapered, curved segment with separate proximal and distal widths.
+function limb(a,b,r1,r2,fill='url(#metal)'){
+ const dx=b[0]-a[0],dy=b[1]-a[1],n=Math.hypot(dx,dy)||1,px=-dy/n,py=dx/n;
+ const p=(v,r)=>[+(v[0]+px*r).toFixed(2),+(v[1]+py*r).toFixed(2)].join(' ');
+ const q=(v,r)=>[+(v[0]-px*r).toFixed(2),+(v[1]-py*r).toFixed(2)].join(' ');
+ const m=midpoint(a,b);
+ return P('M'+p(a,r1)+'Q'+p(m,Math.max(r1,r2)*1.12)+' '+p(b,r2)+'Q'+b.join(' ')+' '+q(b,r2)+'Q'+q(m,Math.max(r1,r2)*1.12)+' '+q(a,r1)+'Q'+a.join(' ')+' '+p(a,r1)+'Z',fill,'#405361',.65);
+}
+const joint=(p,r,fill)=>C(p[0],p[1],r,fill);
+const foot=(a,tip,fill)=>limb(a,tip,1.9,1.4,fill);
+function arm(a,b,c,far=false){const f=far?'url(#shade)':'url(#metal)';return limb(a,b,2.8,1.7,f)+joint(b,1.65,f)+limb(b,c,1.9,1.25,f)+joint(c,1.65,f)}
+function leg(a,b,c,d,far=false){const f=far?'url(#shade)':'url(#metal)';return limb(a,b,3.7,2.1,f)+joint(b,2,f)+limb(b,c,2.65,1.3,f)+foot(c,d,f)}
+function figure({h,s,p,farArm,nearArm,farLeg,nearLeg,front=false}){
+ const a=s,b=p,dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)||1,rot=Math.atan2(dy,dx)*180/Math.PI-90;
+ // Four separately articulated limbs, with overlapping joints and a sculpted torso.
+ const far=leg(...farLeg,true)+arm(...farArm,true);
+ const trunk='<g transform="translate('+a[0]+' '+a[1]+') rotate('+rot+')">'+P('M-5 -3Q-7 1 -6 5L-3.7 '+(len*.66)+'Q-5 '+(len*.86)+' -4 '+len+'Q0 '+(len+2)+' 4 '+len+'Q5 '+(len*.86)+' 3.7 '+(len*.66)+'L6 5Q7 1 5 -3Q0 -5 -5 -3Z')+L('M-2 1Q-3 '+(len*.35)+' -1 '+(len*.7),'#eff5f8',.8)+(front?L('M0 1V'+(len*.62)+'M-4 5Q0 7 4 5','#728695',.6):'')+'</g>';
+ const neck=limb(h,s,1.7,2.4);
+ const skull=E(h[0],h[1],3.5,4.35,rot);
+ return '<g data-figure="complete">'+far+neck+trunk+skull+leg(...nearLeg)+arm(...nearArm)+'</g>';
+}
+const F=(h,s,p,farArm,nearArm,farLeg,nearLeg,front=false)=>figure({h,s,p,farArm,nearArm,farLeg,nearLeg,front});
+const stand=()=>F([48,8],[48,18],[48,34],[[43,19],[40,29],[39,38]],[[53,19],[56,29],[57,38]],[[45,34],[43,46],[42,57],[39,58]],[[51,34],[53,46],[54,57],[57,58]],true);
+const profile=()=>F([47,8],[45,18],[43,34],[[43,19],[39,28],[42,36]],[[47,19],[50,28],[48,37]],[[42,34],[40,46],[40,57],[45,58]],[[45,34],[47,46],[46,57],[51,58]]);
+const walk=()=>F([51,8],[48,18],[43,34],[[46,18],[39,26],[33,23]],[[50,18],[56,26],[62,22]],[[42,34],[31,44],[24,55],[29,58]],[[45,34],[56,44],[62,55],[67,57]]);
+const kneel=()=>F([48,8],[46,18],[45,34],[[44,19],[45,28],[55,30]],[[48,19],[51,27],[60,31]],[[43,34],[32,52],[18,52],[15,49]],[[47,34],[61,37],[61,55],[68,57]]);
+const bent=()=>F([69,21],[60,27],[42,34],[[58,28],[59,41],[56,47]],[[62,28],[65,40],[64,47]],[[40,34],[36,46],[38,57],[45,58]],[[44,34],[46,46],[47,57],[54,58]]);
+function bench(x1,y1,x2,y2){return rod(x1+3,y1+3,x1+3,57,3.6)+rod(x2-3,y2+3,x2-3,57,3.6)+rod(x1-2,57,x1+8,57,3)+rod(x2-8,57,x2+2,57,3)+rod(x1+3,50,x2-3,50,2)+rod(x1,y1,x2,y2,7)}
+const seated=(lean=false)=>bench(25,39,50,39)+(lean?F([67,18],[59,25],[42,35],[[58,26],[60,38],[67,41]],[[62,25],[67,36],[70,41]],[[40,35],[58,39],[60,54],[66,57]],[[44,35],[65,39],[65,55],[73,57]]):F([41,8],[39,18],[38,34],[[37,19],[39,29],[51,34]],[[41,19],[45,29],[56,34]],[[36,34],[57,39],[58,55],[65,57]],[[40,34],[64,39],[64,55],[72,57]]));
+const plank=()=>F([76,21],[66,25],[45,35],[[65,26],[66,41],[68,56]],[[68,26],[73,41],[75,56]],[[44,34],[29,43],[15,54],[14,58]],[[46,36],[32,46],[20,54],[19,58]]);
+const lying=(kind)=>{const support=kind==='floor'?ground(7,89,50):bench(8,43,88,43);if(kind==='side')return ground(6,90,51)+F([75,30],[64,35],[43,43],[[63,36],[75,40],[81,33]],[[66,36],[73,49],[86,49]],[[42,43],[27,44],[12,45],[8,42]],[[44,42],[32,35],[20,45],[15,48]]);if(kind==='down')return support+F([82,35],[71,31],[46,33],[[70,32],[74,44],[77,54]],[[72,32],[81,43],[84,53]],[[45,32],[29,33],[14,34],[10,38]],[[46,35],[30,36],[15,37],[11,40]]);return support+F([15,kind==='floor'?41:34],[26,kind==='floor'?41:34],[48,kind==='floor'?42:34],[[26,34],[39,31],[48,31]],[[26,37],[40,38],[49,38]],[[48,32],[66,32],[83,33],[87,28]],[[48,36],[65,37],[82,37],[87,32]])};
+const hang=()=>rod(17,4,79,4,4)+F([48,18],[48,27],[48,42],[[43,27],[37,17],[35,5]],[[53,27],[59,17],[61,5]],[[45,42],[44,51],[44,59],[41,60]],[[51,42],[52,51],[52,59],[55,60]],true);
+const inverted=()=>ground()+F([48,46],[48,36],[48,21],[[43,36],[36,46],[32,57]],[[53,36],[60,46],[64,57]],[[45,21],[45,12],[44,4],[42,2]],[[51,21],[51,12],[52,4],[54,2]],true);
+const transform=(s,x=0,y=0,k=1)=>'<g transform="translate('+x+' '+y+') scale('+k+')">'+s+'</g>';
+const weights=(x1=7,x2=89,y=30,large=false)=>rod(x1,y,x2,y,3.2)+[x1+8,x1+14,x2-20,x2-14].map((x,i)=>R(x,y-(i===1||i===2?large?16:12:9),6,(i===1||i===2?large?32:24:18),2)).join('');
+const gripHand=(x,y,rot=0,palm=false)=>'<g transform="translate('+x+' '+y+') rotate('+rot+')">'+P('M-7 -9Q-9 -14 -6 -16Q-3 -17 -2 -13L-2 -18Q1 -20 3 -17L3 -14Q6 -17 8 -13L9 -9Q12 -11 13 -7L13 3Q10 10 5 11L-5 10Q-10 7 -10 1L-13 -4Q-14 -8 -10 -9L-7 -4Z','url(#metal)')+L(palm?'M-5 2Q1 -4 6 3M-3 6Q1 3 5 6':'M-5 -10V-2M0 -12V-2M5 -10V-2M9 -8V-2','#647785',1)+'</g>';
+const shoe=(x,y,r=0)=>'<g transform="translate('+x+' '+y+') rotate('+r+')">'+P('M-5 13Q-8 6 -7 -3L-6 -12Q-4 -18 2 -17Q8 -16 8 -9L6 5Q6 13 1 15Z')+L('M-4 -8L5 -8M-4 -4H5M-4 0H4','#8193a0',1.1)+L('M-4 8Q0 11 4 8','#edf5fa',1)+'</g>';
 const pictos={
  position:{
- 'Standing':upright,
- 'Standing · Bent-over':()=>person([43,6],'M38 10L24 18','M34 12L43 25M32 13L29 26','M24 18L19 29M24 18L29 29'),
- 'Seated':()=>bench(18,21,38,21)+person([27,5],'M27 11V19','M27 12L39 17','M27 19L42 20 42 29M27 19L37 22 37 29'),
- 'Seated · Bent-over':()=>bench(14,22,35,22)+person([42,8],'M37 12L24 19','M34 13L43 24','M24 19L39 22 39 29M24 19L33 22 33 29'),
- 'Lying':()=>bench(8,22,56,22)+person([12,14],'M19 15H36','M23 15L29 9','M36 15L52 18M36 15L48 20'),
- 'Lying · Face-up':()=>bench(8,23,56,23)+person([12,15],'M19 17H36','M23 17V5M28 17L34 6','M36 17L51 21M36 17L48 21'),
- 'Lying · Face-down':()=>bench(8,22,56,22)+person([12,18],'M19 15H36','M23 15L23 28M28 15L33 28','M36 15L51 17M36 15L48 20'),
- 'Lying · Side':()=>bench(8,24,56,24)+person([12,15],'M19 17L36 19','M24 17L19 8','M36 19L52 21M36 19L43 11 53 12'),
- 'Kneeling':()=>person([30,5],'M30 11V20','M30 12L22 19M30 12L38 19','M30 20L23 27 12 27M30 20L34 27 44 27'),
- 'Hanging':()=>bar(13,51,3)+person([32,13],'M32 19V24','M32 19L21 5M32 19L43 5','M32 24L27 30M32 24L37 30'),
- 'Ground support':()=>person([49,10],'M43 13L25 18','M43 13L48 28M43 13L40 28','M25 18L10 28M25 18L16 28'),
- 'Inverted':()=>person([32,25],'M32 19V11','M32 19L22 30M32 19L42 30','M32 11L26 2M32 11L38 2')
+ 'Standing':()=>ground()+stand(),'Standing · Bent-over':()=>ground()+bent(),'Seated':()=>seated(),'Seated · Bent-over':()=>seated(true),
+ 'Lying':()=>lying('floor'),'Lying · Face-up':()=>lying('up'),'Lying · Face-down':()=>lying('down'),'Lying · Side':()=>lying('side'),
+ 'Kneeling':()=>ground()+kneel(),'Hanging':hang,'Ground support':()=>ground()+plank(),'Inverted':inverted
  },
  angle:{
- 'Flat':()=>bench(8,17,56,17),
- 'Incline':()=>bench(8,24,56,6)+arrow(9,21,49,5),
- 'Decline':()=>bench(8,6,56,24)+arrow(9,9,49,24),
- 'Vertical':()=>bench(30,3,30,27)+arrow(43,26,43,4)
+ 'Flat':()=>bench(9,32,87,32),'Incline':()=>bench(9,43,87,11),'Decline':()=>bench(9,11,87,43),
+ 'Vertical':()=>R(38,5,8,51,3)+arrow(60,53,60,8)
  },
  direction:{
- 'Forward':()=>person([32,5],'M30 11L28 20','M30 12L40 17M30 12L21 19','M28 20L36 29M28 20L22 29')+arrow(42,13,60,13),'Backward':()=>person([32,5],'M30 11L28 20','M30 12L40 17M30 12L21 19','M28 20L36 29M28 20L22 29')+arrow(20,13,3,13),
- 'Lateral':()=>upright()+arrow(20,13,3,13)+arrow(41,13,60,13),
- 'Upward':()=>upright()+arrow(48,27,48,3),'Downward':()=>upright()+arrow(48,3,48,27),
- 'Diagonal':()=>upright()+arrow(40,24,59,5),
- 'Rotational':()=>upright()+'<path d="M13 12C3 20 20 24 36 23S62 13 47 9" fill="none" stroke="#c7ccd1" stroke-width="2.3"/>'+arrow(47,9,40,8)
+ 'Forward':()=>transform(walk,-3,3,.82)+arrow(55,27,91,27),
+ 'Backward':()=>transform(walk,22,3,.82)+arrow(36,27,4,27),
+ 'Lateral':()=>stand()+arrow(31,30,4,30)+arrow(65,30,92,30),
+ 'Upward':()=>transform(profile,-5,0,.98)+arrow(71,53,71,7),
+ 'Downward':()=>transform(profile,-5,0,.98)+arrow(71,7,71,53),
+ 'Diagonal':()=>transform(walk,-3,4,.87)+arrow(63,39,90,9),
+ 'Rotational':()=>stand()+P('M10 28Q-1 38 28 44L27 50 41 44 29 34 29 39Q8 36 14 30Z','url(#bright)','#506577',.7)+P('M86 36Q98 26 67 20L68 14 54 20 66 30 66 25Q88 28 82 34Z','url(#bright)','#506577',.7)
  },
  placement:{
- 'Front':()=>upright()+bar(13,47,17),'Behind head':()=>bar(11,48,5)+upright(),
- 'Behind back':()=>bar(14,46,23)+upright(),'Overhead':()=>upright()+bar(13,47,2),
- 'At sides':()=>upright()+'<rect x="9" y="16" width="10" height="7" rx="2" fill="url(#fitSteel)" stroke="#333"/><rect x="43" y="16" width="10" height="7" rx="2" fill="url(#fitSteel)" stroke="#333"/>',
- 'Across body':()=>upright()+bar(12,50,17).replace('<path','<path transform="rotate(-25 31 17)"').replace('stroke="#b9bcc1"','transform="rotate(-25 31 17)" stroke="#b9bcc1"')
+ 'Front':()=>profile()+weights(41,88,29),
+ 'Behind head':()=>weights(11,85,15)+stand()+L('M15 15H32M64 15H81','#dceaf3',2),
+ 'Behind back':()=>weights(10,85,37)+stand()+L('M13 37H31M65 37H82','#dceaf3',2),
+ 'Overhead':()=>F([48,17],[48,27],[48,42],[[43,27],[34,17],[30,5]],[[53,27],[62,17],[66,5]],[[45,42],[44,50],[43,58],[40,59]],[[51,42],[52,50],[53,58],[56,59]],true)+weights(12,84,5),
+ 'At sides':()=>stand()+R(30,34,9,11,2)+R(57,34,9,11,2),
+ 'Across body':()=>stand()+'<g transform="rotate(-28 48 30)">'+rod(22,30,74,30,5)+R(20,24,7,12)+R(69,24,7,12)+'</g>'
  },
  grip:{
- 'Overhand':()=>bar()+hand(20,13,0)+hand(44,13,0),'Underhand':()=>bar()+hand(20,19,180)+hand(44,19,180),
- 'Neutral':()=>bar(16,48)+hand(20,16,90)+hand(44,16,-90),'Mixed':()=>bar()+hand(20,13)+hand(44,19,180)
+ 'Overhand':()=>rod(5,31,91,31,6)+gripHand(28,24,0,false)+gripHand(68,24,0,false),
+ 'Underhand':()=>rod(5,31,91,31,6)+gripHand(28,38,180,true)+gripHand(68,38,180,true),
+ 'Neutral':()=>rod(24,12,24,52,6)+rod(72,12,72,52,6)+gripHand(28,32,90,true)+gripHand(68,32,-90,true),
+ 'Mixed':()=>rod(5,31,91,31,6)+gripHand(28,24,0,false)+gripHand(68,38,180,true)
  },
  gripWidth:{
- 'Close':()=>bar()+hand(26,16)+hand(38,16),'Medium':()=>bar()+hand(19,16)+hand(45,16),'Wide':()=>bar()+hand(9,16)+hand(55,16)
+ 'Close':()=>rod(4,31,92,31,5)+transform(gripHand(38,26),9,7,.8)+transform(gripHand(61,26),9,7,.8),
+ 'Medium':()=>rod(4,31,92,31,5)+gripHand(25,25)+gripHand(71,25),
+ 'Wide':()=>rod(3,31,93,31,5)+gripHand(17,25)+gripHand(79,25)
  },
  stance:{
- 'Narrow':()=>feet(27,16)+feet(37,16),'Wide':()=>feet(12,16)+feet(52,16),'Sumo':()=>feet(12,16,-40)+feet(52,16,40),
- 'Split':()=>feet(25,7)+feet(39,25),'Staggered':()=>feet(21,11)+feet(43,22)
+ 'Narrow':()=>shoe(39,32)+shoe(57,32),'Wide':()=>shoe(17,32)+shoe(79,32),'Sumo':()=>shoe(21,32,-35)+shoe(75,32,35),
+ 'Split':()=>shoe(32,17)+shoe(63,47),'Staggered':()=>shoe(25,23)+shoe(71,41)
  },
  category:{
- 'Strength':()=>bar(8,56)+[9,50].map(x=>'<rect x="'+x+'" y="6" width="5" height="20" rx="2" fill="url(#fitSteel)" stroke="#303238"/>').join(''),
- 'Stretching':()=>person([42,6],'M38 10L24 17','M38 10L55 13M33 13L47 20','M24 17L8 28M24 17L47 28'),
- 'Plyometrics':()=>person([25,7],'M25 13L29 19','M25 13L12 5M25 13L40 5','M29 19L17 24 23 29M29 19L40 23 46 17')+arrow(54,27,54,4),
- 'Powerlifting':()=>bar(4,60)+[4,10,48,54].map(x=>'<rect x="'+x+'" y="4" width="5" height="24" rx="2" fill="url(#fitSteel)" stroke="#303238"/>').join(''),
- 'Olympic Weightlifting':()=>upright()+bar(8,56,3)+'<rect x="8" y="0" width="5" height="10" rx="1" fill="url(#fitSteel)"/><rect x="51" y="0" width="5" height="10" rx="1" fill="url(#fitSteel)"/>',
- 'Strongman':()=>'<path d="M7 27L13 10 22 7 31 11 36 27Z" fill="url(#fitSteel)" stroke="#303238" stroke-width="2"/><path d="M37 27L40 14 50 10 59 27Z" fill="url(#fitSteel)" stroke="#303238" stroke-width="2"/>',
- 'Cardio':()=>person([39,5],'M35 11L28 18','M35 11L23 8 17 15M35 11L46 15 51 9','M28 18L42 21 51 29M28 18L17 23 8 20'),
- 'Mobility':()=>person([30,5],'M30 11V20','M30 12L10 7M30 12L50 7','M30 20L18 29M30 20L42 29')+arrow(52,21,59,9)
+ 'Strength':()=>weights(6,90,32),
+ 'Stretching':()=>ground()+F([69,18],[61,24],[45,33],[[59,24],[70,32],[83,37]],[[63,24],[75,30],[86,35]],[[43,33],[24,45],[12,55],[8,58]],[[47,33],[65,43],[70,55],[79,57]]),
+ 'Plyometrics':()=>F([43,9],[44,19],[45,31],[[41,19],[31,13],[26,6]],[[47,19],[58,13],[63,6]],[[43,31],[30,40],[35,49],[42,50]],[[47,31],[58,39],[65,33],[70,35]])+R(12,53,62,7,1)+arrow(82,47,82,8),
+ 'Powerlifting':()=>weights(4,92,46,true)+transform(bent,14,-1,.7),
+ 'Olympic Weightlifting':()=>pictos.placement.Overhead(),
+ 'Strongman':()=>P('M9 54L13 24 28 14 42 24 46 54Z')+P('M50 54L54 24 69 14 83 24 87 54Z')+rod(21,18,34,18,4)+rod(62,18,75,18,4)+L('M16 47H39M57 47H80','#edf5fa',1.4),
+ 'Cardio':()=>ground()+walk(),
+ 'Mobility':()=>stand()+arrow(29,19,9,8)+arrow(66,19,87,8)
  },
- equipment:{
- 'Machine':()=>bench(12,24,39,24)+'<path d="M10 29V3H50V29M50 7H36V19" fill="none" stroke="#a6a9af" stroke-width="3"/><rect x="43" y="12" width="9" height="15" rx="1" fill="url(#fitSteel)" stroke="#333"/>',
- 'Smith Machine':()=>bar(8,56,12)+'<path d="M10 28V3H54V28M16 3V29M48 3V29" stroke="#aeb1b6" stroke-width="2.5" fill="none"/>',
- 'Exercise Ball':()=>'<circle cx="32" cy="16" r="13" fill="url(#fitSteel)" stroke="#303238" stroke-width="2"/><path d="M21 9Q32 16 43 9M19 17Q32 24 45 17" fill="none" stroke="#6d7076" stroke-width="1.5"/>',
- 'Foam Roller':()=>'<rect x="11" y="8" width="42" height="16" rx="7" fill="url(#fitSteel)" stroke="#303238" stroke-width="2"/><ellipse cx="49" cy="16" rx="5" ry="7" fill="#55585e" stroke="#aeb1b6"/><path d="M18 9V23M25 9V23M32 9V23M39 9V23" stroke="#6a6d73"/>',
- 'Other':()=>'<path d="M10 9H54L58 26H6Z" fill="url(#fitSteel)" stroke="#303238" stroke-width="2"/><path d="M22 9V3H42V9" fill="none" stroke="#aeb1b6" stroke-width="3"/>'
- }
+ equipment:{'Machine':()=>bench(14,39,56,39)+rod(12,4,12,58)+rod(12,4,78,4)+rod(78,4,78,58)+R(64,21,18,30),'Smith Machine':()=>rod(12,5,12,59)+rod(84,5,84,59)+rod(12,5,84,5)+weights(10,86,28),'Exercise Ball':()=>C(48,32,25)+L('M27 17Q48 31 69 17M24 32Q48 46 72 32','#718695',2),'Foam Roller':()=>R(13,17,70,30,12)+E(77,32,8,14,0,'url(#shade)')+[24,35,46,57,68].map(x=>L('M'+x+' 19V45','#6e8292',2)).join(''),'Other':()=>equipShapes.others()}
 };
-const defaults={position:'Standing',angle:'Incline',direction:'Lateral',placement:'Front',grip:'Neutral',gripWidth:'Medium',stance:'Wide',category:'Strength',equipment:'Other'};
-export function filterPictogram(key,value){
- const map=pictos[key]||{},unknown=/^not (specified|recorded)$/i.test(value);
- const f=map[value||defaults[key]],body=!value?'<g stroke-linejoin="round"><rect x="16" y="2" width="32" height="28" rx="5" fill="url(#fitSteel)" stroke="#292d34" stroke-width="2"/><path d="M21 9l2.5 2.5 4.5-5M21 16l2.5 2.5 4.5-5M21 23l2.5 2.5 4.5-5" stroke="#f4f5f6" stroke-width="2.2" fill="none"/><path d="M32 9h10M32 16h10M32 23h10" stroke="#343940" stroke-width="2.3"/></g>':unknown?'<circle cx="32" cy="16" r="11" fill="url(#fitSteel)" stroke="#303238" stroke-width="2"/><path d="M27 12Q27 7 32 7T37 12Q37 15 32 17V20M32 24V25" fill="none" stroke="#e1e3e5" stroke-width="2.4"/>':f?f():map[defaults[key]]?.()||bar();
- // Each SVG owns its gradient via a deterministic, value-specific ID.
- const id='steel-'+String(key+'-'+(value||'any')).replace(/[^a-zA-Z0-9_-]/g,'-');
- const narrow={position:{Standing:'13 -3 35 38',Kneeling:'7 -3 43 37',Hanging:'7 -4 50 39',Inverted:'15 -4 34 39','Standing · Bent-over':'12 -3 38 38','Seated · Bent-over':'8 -3 44 38',Seated:'12 -3 37 38'},angle:{Vertical:'21 -4 31 40'},stance:{Narrow:'16 -1 32 35',Split:'15 -5 35 43',Staggered:'11 -3 43 39'},equipment:{'Exercise Ball':'15 -1 34 34'}};
- const vb=!value||unknown?'9 -3 46 38':narrow[key]?.[value]||'-4 -5 72 42';
- return '<svg class="fit-filter-pictogram" viewBox="'+vb+'" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs><linearGradient id="'+id+'" x1="0%" y1="0%" x2="70%" y2="100%"><stop stop-color="#c9ccd0"/><stop offset=".4" stop-color="#96999f"/><stop offset="1" stop-color="#50545a"/></linearGradient></defs><g stroke-linecap="round" stroke-linejoin="round">'+body.replaceAll('url(#fitSteel)','url(#'+id+')')+'</g></svg>';
-}
-
-// Resolution-independent, hand-redrawn steel equipment artwork. All coordinates
-// are vector paths, so rendering on a 3840px display requires no raster upscaling.
 const equipShapes={
- bodyweight:()=>person([49,8],'M43 13L26 19','M43 13L48 27M39 15L37 27','M26 19L8 27M26 19L15 27')+'<path d="M5 30H58" stroke="#88929c" stroke-width="1.6"/>',
- barbell:()=>bar(3,61,16)+[9,14,45,50].map((x,i)=>'<rect x="'+x+'" y="'+(i===0||i===3?8:5)+'" width="5" height="'+(i===0||i===3?16:22)+'" rx="1.5" fill="url(#fitSteel)" stroke="#292d34" stroke-width="1.2"/>').join(''),
- dumbbell:()=>bar(12,52,16)+[10,17,40,47].map((x,i)=>'<path d="M'+x+' 7h7l3 4v10l-3 4h-7l-3-4V11Z" fill="url(#fitSteel)" stroke="#272b31" stroke-width="1.5"/>').join(''),
- kettlebell:()=>'<path d="M23 13V8Q23 2 32 2T41 8V13" fill="none" stroke="#272b31" stroke-width="7"/><path d="M23 13V8Q23 2 32 2T41 8V13" fill="none" stroke="#aeb5bd" stroke-width="3.5"/><path d="M20 15Q32 8 44 15L47 25Q45 31 32 31T17 25Z" fill="url(#fitSteel)" stroke="#272b31" stroke-width="1.8"/><path d="M23 16Q32 11 41 16" fill="none" stroke="#dce1e5" stroke-width="1.4"/>',
- cable:()=>'<path d="M7 30V3H57V30M13 3V30M51 3V30" fill="none" stroke="#2a2e35" stroke-width="5"/><path d="M7 30V3H57V30M13 3V30M51 3V30" fill="none" stroke="#b2b8c0" stroke-width="2.2"/><path d="M12 8L28 21M52 8L36 21" stroke="#bfc6cd" stroke-width="1.2"/><rect x="8" y="17" width="10" height="11" fill="url(#fitSteel)" stroke="#292d34"/><rect x="46" y="17" width="10" height="11" fill="url(#fitSteel)" stroke="#292d34"/><path d="M25 19l5 4-4 4-5-4Z M39 19l-5 4 4 4 5-4Z" fill="url(#fitSteel)" stroke="#292d34"/>',
- bands:()=>'<ellipse cx="32" cy="20" rx="26" ry="9" fill="none" stroke="#282d33" stroke-width="5"/><ellipse cx="32" cy="20" rx="26" ry="9" fill="none" stroke="#a1a8b0" stroke-width="2.5"/><ellipse cx="32" cy="13" rx="21" ry="7" fill="none" stroke="#282d33" stroke-width="5"/><ellipse cx="32" cy="13" rx="21" ry="7" fill="none" stroke="#c0c5cb" stroke-width="2.5"/>',
- plate:()=>'<circle cx="32" cy="16" r="14" fill="url(#fitSteel)" stroke="#272b31" stroke-width="2"/><circle cx="32" cy="16" r="11" fill="none" stroke="#c1c6cc" stroke-width="1.5"/><circle cx="32" cy="16" r="4" fill="#293039" stroke="#d2d8dc" stroke-width="1.3"/><path d="M32 5V9M22 23L26 20M42 23L38 20" stroke="#4a5059" stroke-width="2.4"/>',
- 'medicine-ball':()=>'<circle cx="32" cy="16" r="14" fill="url(#fitSteel)" stroke="#292d34" stroke-width="2"/><path d="M20 8Q32 17 44 8M20 24Q32 15 44 24M32 2Q20 16 32 30M32 2Q44 16 32 30" fill="none" stroke="#4a5059" stroke-width="1.6"/>',
- 'ez-bar':()=>'<path d="M3 16H15L22 11 29 21 36 11 43 21 50 16H61" stroke="#272b31" stroke-width="5" fill="none"/><path d="M3 15H15L22 10 29 20 36 10 43 20 50 15H61" stroke="#c4c9d0" stroke-width="2" fill="none"/><rect x="6" y="7" width="5" height="18" rx="1" fill="url(#fitSteel)" stroke="#292d34"/><rect x="53" y="7" width="5" height="18" rx="1" fill="url(#fitSteel)" stroke="#292d34"/>',
- 'trap-bar':()=>'<path d="M3 16H13L21 5H43L51 16 43 27H21L13 16M51 16H61" stroke="#292d34" stroke-width="5" fill="none"/><path d="M3 16H13L21 5H43L51 16 43 27H21L13 16M51 16H61" stroke="#b8bec5" stroke-width="2" fill="none"/><path d="M24 11V21M40 11V21" stroke="#cbd0d5" stroke-width="3"/>',
- landmine:()=>'<path d="M9 27L52 5" stroke="#292d34" stroke-width="6"/><path d="M9 26L52 4" stroke="#b9c0c7" stroke-width="2.6"/><path d="M4 29H21L14 23H7Z" fill="url(#fitSteel)" stroke="#292d34" stroke-width="1.4"/><g transform="rotate(-27 43 10)"><rect x="38" y="1" width="5" height="19" rx="1" fill="url(#fitSteel)" stroke="#292d34"/><rect x="43" y="3" width="4" height="15" rx="1" fill="url(#fitSteel)" stroke="#292d34"/></g>',
- others:()=>'<path d="M9 10H55L59 27H5Z" fill="url(#fitSteel)" stroke="#292d34" stroke-width="2"/><path d="M22 10V5Q22 2 26 2H38Q42 2 42 5V10" stroke="#292d34" stroke-width="5" fill="none"/><path d="M22 10V5Q22 2 26 2H38Q42 2 42 5V10" stroke="#c0c6cd" stroke-width="2" fill="none"/><path d="M13 15H51M16 24H48" stroke="#e1e4e8" stroke-width="1.2"/>'
+ bodyweight:()=>ground()+plank(),
+ barbell:()=>weights(3,93,32,true),
+ dumbbell:()=>rod(21,32,75,32,7)+P('M14 15H29L36 23V41L29 49H14L7 41V23Z')+P('M67 15H82L89 23V41L82 49H67L60 41V23Z')+L('M13 20H27M66 20H80','#eaf2f6',1.4),
+ kettlebell:()=>L('M33 24V15Q33 5 48 5T63 15V24','#263743',11)+L('M33 24V15Q33 5 48 5T63 15V24','url(#metal)',7)+P('M30 25Q48 15 66 25L72 47Q70 59 48 59T24 47Z')+L('M33 30Q48 23 63 30','#eaf2f6',1.8),
+ cable:()=>rod(10,6,10,58)+rod(86,6,86,58)+rod(10,6,86,6)+rod(19,8,19,57,3)+rod(77,8,77,57,3)+R(10,31,17,24)+R(69,31,17,24)+L('M19 14L37 39M77 14L59 39','#dce9f2',1.7)+P('M32 37L42 39 39 48 30 44Z')+P('M64 37L54 39 57 48 66 44Z'),
+ bands:()=>E(48,37,39,15,0,'none').replace('stroke-width=".8"','stroke-width="5"')+L('M9 37A39 15 0 1 0 87 37A39 15 0 1 0 9 37','url(#metal)',3)+L('M16 23A32 12 0 1 0 80 23A32 12 0 1 0 16 23','#b6c8d4',4),
+ plate:()=>C(48,32,27)+C(48,32,22,'none')+C(48,32,7,'#2a3d4c')+L('M48 9V17M28 44L35 40M68 44L61 40','#5f7180',4),
+ 'medicine-ball':()=>C(48,32,26)+L('M26 16Q48 33 70 16M26 48Q48 31 70 48M48 6Q26 32 48 58M48 6Q70 32 48 58','#526674',2),
+ 'ez-bar':()=>L('M4 32H19L30 23 42 40 54 23 66 40 77 32H92','#263743',8)+L('M4 31H19L30 22 42 39 54 22 66 39 77 31H92','url(#metal)',5)+R(7,17,8,30)+R(81,17,8,30),
+ 'trap-bar':()=>L('M4 32H19L31 10H65L77 32 65 54H31L19 32M77 32H92','#263743',8)+L('M4 32H19L31 10H65L77 32 65 54H31L19 32M77 32H92','url(#metal)',4.5)+rod(36,23,36,41,4)+rod(60,23,60,41,4),
+ landmine:()=>P('M6 57H32L23 47H13Z')+rod(19,49,82,9,6)+'<g transform="rotate(-32 65 20)">'+R(57,4,8,32)+R(65,7,7,26)+'</g>',
+ others:()=>P('M14 21H82L88 55H8Z')+L('M32 21V12Q32 6 40 6H56Q64 6 64 12V21','#263743',8)+L('M32 21V12Q32 6 40 6H56Q64 6 64 12V21','url(#metal)',4)+L('M16 28H80M20 49H76','#e2edf4',1.5)
 };
-export function equipmentPictogram(key){
- const body=(equipShapes[key]||equipShapes.others)(),id='equipment-steel-'+key.replace(/[^a-z0-9-]/g,'');
- const vb=['kettlebell','plate','medicine-ball'].includes(key)?'12 -3 40 38':'-3 -4 70 40';
- return '<svg class="fit-filter-pictogram" viewBox="'+vb+'" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs><linearGradient id="'+id+'" x1="0%" y1="0%" x2="70%" y2="100%"><stop stop-color="#e0e3e6"/><stop offset=".4" stop-color="#a5abb2"/><stop offset="1" stop-color="#505861"/></linearGradient></defs><g stroke-linecap="round" stroke-linejoin="round">'+body.replaceAll('url(#fitSteel)','url(#'+id+')')+'</g></svg>';
+const all=()=>R(25,5,46,54,7)+[17,32,47].map(y=>L('M32 '+y+'l4 4 7-8','#f5fbff',3)+L('M49 '+y+'H63','#354955',3)).join('');
+const unknown=()=>C(48,32,25)+L('M40 20Q40 10 49 10T59 20Q59 25 49 32V39M49 47V49','#f6fbff',4.5);
+const defaults={position:'Standing',angle:'Incline',direction:'Lateral',placement:'Front',grip:'Neutral',gripWidth:'Medium',stance:'Wide',category:'Strength',equipment:'Other'};
+function iconSVG(id,body){
+ const defs='<defs><linearGradient id="'+id+'-metal" x1="0%" y1="0%" x2="82%" y2="100%"><stop stop-color="#f6fbff"/><stop offset=".25" stop-color="#c6d3de"/><stop offset=".57" stop-color="#93a6b5"/><stop offset="1" stop-color="#4d6476"/></linearGradient><linearGradient id="'+id+'-shade" x2="100%" y2="100%"><stop stop-color="#b7cad7"/><stop offset="1" stop-color="#536b7d"/></linearGradient><linearGradient id="'+id+'-bright" x2="0%" y2="100%"><stop stop-color="#ffffff"/><stop offset="1" stop-color="#afc8db"/></linearGradient></defs>';
+ return '<svg class="fit-filter-pictogram" viewBox="-4 -4 104 72" preserveAspectRatio="xMidYMid meet" aria-hidden="true">'+defs+'<g stroke-linecap="round" stroke-linejoin="round">'+body.replace(/url\(#(metal|shade|bright)\)/g,(_,k)=>'url(#'+id+'-'+k+')')+'</g></svg>';
 }
+export function filterPictogram(key,value){
+ const map=pictos[key]||{},f=map[value],body=!value?all():/^not (specified|recorded)$/i.test(value)?unknown():f?f():unknown();
+ return iconSVG('steel-'+String(key+'-'+(value||'any')).replace(/[^a-zA-Z0-9_-]/g,'-'),body);
+}
+export function equipmentPictogram(key){
+ return iconSVG('equipment-steel-'+key.replace(/[^a-z0-9-]/g,''),(equipShapes[key]||equipShapes.others)());
+}
+export const pictogramChoices=()=>Object.fromEntries(Object.entries(pictos).map(([k,v])=>[k,Object.keys(v)]));
