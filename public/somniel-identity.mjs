@@ -2,6 +2,20 @@
 export const PROJECT='https://tbrqqjrzknhdnwcpkqro.supabase.co';
 export const PUBLIC_KEY="sb_publishable_BlALANbrrBPf_0IHiuL7HQ_55P6XiTS";
 export const SOCIAL_PROVIDERS=Object.freeze(['apple','google','azure','github','custom:amazon','facebook','twitter','linkedin_oidc','custom:tiktok','custom:reddit','custom:snapchat','custom:telegram','custom:line','discord','twitch']);
+export const TELEGRAM_PROVIDER='custom:telegram';
+const READINESS_URL='https://marcusdhaynes.github.io/Somniel/somniel-login/v1/provider-readiness.mjs';
+export async function hostedProviders(identity,{hosted,loadReadiness=()=>import(READINESS_URL)}={}){
+ if(!hosted)return {};
+ const providers=await identity.providers().catch(()=>({}));
+ // Older hosted settings responses omit custom OIDC providers. Until the
+ // canonical readiness module exists and explicitly enables Telegram, fail closed.
+ let timer;
+ try{
+  const readiness=await Promise.race([loadReadiness(),new Promise(resolve=>{timer=setTimeout(resolve,2500);})]);
+  return {...providers,[TELEGRAM_PROVIDER]:Array.isArray(readiness?.PROVISIONED_CUSTOM_PROVIDERS)&&readiness.PROVISIONED_CUSTOM_PROVIDERS.includes(TELEGRAM_PROVIDER)};
+ }catch{return {...providers,[TELEGRAM_PROVIDER]:false};}
+ finally{clearTimeout(timer);}
+}
 export function oauthURL(provider,redirectTo,challenge){
  if(!SOCIAL_PROVIDERS.includes(provider))throw Error('Unsupported sign-in provider.');
  if(typeof challenge!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(challenge))throw Error('Invalid authentication challenge.');
