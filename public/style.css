@@ -768,3 +768,13 @@ html main,html[data-preview-control=visible] main{padding-bottom:78px}
 .fitness-discovery .fit-filter-result .fit-leaf-name strong{font-size:12px}
 .fitness-discovery .fit-filter-result .fit-leaf-add{min-height:25px;font-size:10px;padding:3px 8px}
 @media(max-width:480px){.fitness-discovery .fit-global-field{flex-basis:91px;width:91px}.fitness-discovery .fit-filter-arrow,.fitness-discovery .fit-global-reset{flex-basis:20px;width:20px}.fitness-discovery .fit-core-table .fit-filter-result>td{padding-left:14px}}
+
+
+/* Contain the global filter rail, including absolutely positioned accessible
+   equipment labels, inside its own scrollport at every viewport width. */
+.fitness-discovery .fit-catalog-toolbar.fit-global-toolbar{position:relative;isolation:isolate;contain:inline-size layout paint;width:100%;box-sizing:border-box;overflow:hidden}
+.fitness-discovery .fit-global-filter-scroll{position:relative;contain:inline-size layout paint;width:0;flex:1 1 0;min-width:0;overflow-x:auto;overflow-y:hidden}
+.fitness-discovery .fit-global-filter-line{position:relative;min-width:100%;width:max-content;max-width:none}
+.fitness-discovery .fit-global-filter-line .fit-matrix-equipment button{position:relative;overflow:hidden;min-width:0}
+.fitness-discovery .fit-global-filter-line .sr-only{top:0;left:0;margin:0}
+.fitness-discovery .fit-filter-arrow,.fitness-discovery .fit-global-reset{min-width:0}
