@@ -102,7 +102,7 @@ const bent=()=>F([69,21],[60,27],[42,34],[[58,28],[59,41],[56,47]],[[62,28],[65,
 function bench(x1,y1,x2,y2){return rod(x1+3,y1+3,x1+3,57,3.6)+rod(x2-3,y2+3,x2-3,57,3.6)+rod(x1-2,57,x1+8,57,3)+rod(x2-8,57,x2+2,57,3)+rod(x1+3,50,x2-3,50,2)+rod(x1,y1,x2,y2,7)}
 const seated=(lean=false)=>bench(25,39,50,39)+(lean?F([67,18],[59,25],[42,35],[[58,26],[60,38],[67,41]],[[62,25],[67,36],[70,41]],[[40,35],[58,39],[60,54],[66,57]],[[44,35],[65,39],[65,55],[73,57]]):F([41,8],[39,18],[38,34],[[37,19],[39,29],[51,34]],[[41,19],[45,29],[56,34]],[[36,34],[57,39],[58,55],[65,57]],[[40,34],[64,39],[64,55],[72,57]]));
 const plank=()=>F([76,21],[66,25],[45,35],[[65,26],[66,41],[68,56]],[[68,26],[73,41],[75,56]],[[44,34],[29,43],[15,54],[14,58]],[[46,36],[32,46],[20,54],[19,58]]);
-const lying=(kind)=>{const support=kind==='floor'?ground(7,89,50):bench(8,43,88,43);if(kind==='side')return ground(6,90,51)+F([75,30],[64,35],[43,43],[[63,36],[75,40],[81,33]],[[66,36],[73,49],[86,49]],[[42,43],[27,44],[12,45],[8,42]],[[44,42],[32,35],[20,45],[15,48]]);if(kind==='down')return support+F([82,35],[71,31],[46,33],[[70,32],[74,44],[77,54]],[[72,32],[81,43],[84,53]],[[45,32],[29,33],[14,34],[10,38]],[[46,35],[30,36],[15,37],[11,40]]);return support+F([15,kind==='floor'?41:34],[26,kind==='floor'?41:34],[48,kind==='floor'?42:34],[[26,34],[39,31],[48,31]],[[26,37],[40,38],[49,38]],[[48,32],[66,32],[83,33],[87,28]],[[48,36],[65,37],[82,37],[87,32]])};
+const lying=(kind)=>{if(kind==='floor')return ground(7,89,50)+transform(lying('up').replace(bench(8,43,88,43),''),0,8);const support=bench(8,43,88,43);if(kind==='side')return ground(6,90,51)+F([75,30],[64,35],[43,43],[[63,36],[75,40],[81,33]],[[66,36],[73,49],[86,49]],[[42,43],[27,44],[12,45],[8,42]],[[44,42],[32,35],[20,45],[15,48]]);if(kind==='down')return support+F([82,35],[71,31],[46,33],[[70,32],[74,44],[77,54]],[[72,32],[81,43],[84,53]],[[45,32],[29,33],[14,34],[10,38]],[[46,35],[30,36],[15,37],[11,40]]);return support+F([15,kind==='floor'?41:34],[26,kind==='floor'?41:34],[48,kind==='floor'?42:34],[[26,34],[39,31],[48,31]],[[26,37],[40,38],[49,38]],[[48,32],[66,32],[83,33],[87,28]],[[48,36],[65,37],[82,37],[87,32]])};
 const hang=()=>rod(17,4,79,4,4)+F([48,18],[48,27],[48,42],[[43,27],[37,17],[35,5]],[[53,27],[59,17],[61,5]],[[45,42],[44,51],[44,59],[41,60]],[[51,42],[52,51],[52,59],[55,60]],true);
 const inverted=()=>ground()+F([48,46],[48,36],[48,21],[[43,36],[36,46],[32,57]],[[53,36],[60,46],[64,57]],[[45,21],[45,12],[44,4],[42,2]],[[51,21],[51,12],[52,4],[54,2]],true);
 const transform=(s,x=0,y=0,k=1)=>'<g transform="translate('+x+' '+y+') scale('+k+')">'+s+'</g>';
@@ -178,14 +178,13 @@ const equipShapes={
  others:()=>P('M14 21H82L88 55H8Z')+L('M32 21V12Q32 6 40 6H56Q64 6 64 12V21','#263743',8)+L('M32 21V12Q32 6 40 6H56Q64 6 64 12V21','url(#metal)',4)+L('M16 28H80M20 49H76','#e2edf4',1.5)
 };
 const all=()=>R(25,5,46,54,7)+[17,32,47].map(y=>L('M32 '+y+'l4 4 7-8','#f5fbff',3)+L('M49 '+y+'H63','#354955',3)).join('');
-const unknown=()=>C(48,32,25)+L('M40 20Q40 10 49 10T59 20Q59 25 49 32V39M49 47V49','#f6fbff',4.5);
-const defaults={position:'Standing',angle:'Incline',direction:'Lateral',placement:'Front',grip:'Neutral',gripWidth:'Medium',stance:'Wide',category:'Strength',equipment:'Other'};
+const unknownArt=()=>C(48,32,25)+L('M40 20Q40 10 49 10T59 20Q59 25 49 32V39M49 47V49','#f6fbff',4.5);
 function iconSVG(id,body){
  const defs='<defs><linearGradient id="'+id+'-metal" x1="0%" y1="0%" x2="82%" y2="100%"><stop stop-color="#f6fbff"/><stop offset=".25" stop-color="#c6d3de"/><stop offset=".57" stop-color="#93a6b5"/><stop offset="1" stop-color="#4d6476"/></linearGradient><linearGradient id="'+id+'-shade" x2="100%" y2="100%"><stop stop-color="#b7cad7"/><stop offset="1" stop-color="#536b7d"/></linearGradient><linearGradient id="'+id+'-bright" x2="0%" y2="100%"><stop stop-color="#ffffff"/><stop offset="1" stop-color="#afc8db"/></linearGradient></defs>';
  return '<svg class="fit-filter-pictogram" viewBox="-4 -4 104 72" preserveAspectRatio="xMidYMid meet" aria-hidden="true">'+defs+'<g stroke-linecap="round" stroke-linejoin="round">'+body.replace(/url\(#(metal|shade|bright)\)/g,(_,k)=>'url(#'+id+'-'+k+')')+'</g></svg>';
 }
 export function filterPictogram(key,value){
- const map=pictos[key]||{},f=map[value],body=!value?all():/^not (specified|recorded)$/i.test(value)?unknown():f?f():unknown();
+ const map=pictos[key]||{},f=map[value],body=!value?all():/^not (specified|recorded)$/i.test(value)?unknownArt():f?f():unknownArt();
  return iconSVG('steel-'+String(key+'-'+(value||'any')).replace(/[^a-zA-Z0-9_-]/g,'-'),body);
 }
 export function equipmentPictogram(key){
