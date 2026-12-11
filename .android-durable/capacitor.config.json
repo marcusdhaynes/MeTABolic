@@ -1,0 +1,9 @@
+{
+  "appId": "com.somniel.metabolic.android",
+  "appName": "MeTABolic",
+  "webDir": "public",
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  }
+}
