@@ -51,7 +51,39 @@ const knee='M86 476 Q95 466 106 476 L109 491 96 519 87 491Z';
 const shin='M89 581 L96 612 100 598 107 575 107 632 89 628Z';
 const outline='M124 8 C101 8 89 26 90 48 L92 69 Q97 83 112 91 Q124 100 136 91 Q151 83 156 69 L158 48 C159 26 147 8 124 8Z';
 const name=s=>s.replace(/\b\w/g,c=>c.toUpperCase());
+
+export const ANATOMY_GROUPS=Object.freeze({
+ 'Chest':['chest'],'Shoulders':['shoulders'],'Back':['lats','middle back','lower back','traps'],
+ 'Arms':['biceps','triceps','forearms'],'Core':['abdominals'],'Glutes':['glutes'],
+ 'Legs':['quadriceps','hamstrings','abductors','adductors'],'Calves':['calves'],'Neck':['neck']
+});
+const sideNames=['left','right'];
+export const muscleGroup=muscle=>Object.keys(ANATOMY_GROUPS).find(g=>ANATOMY_GROUPS[g].includes(muscle))||muscle;
+export function muscleSide(view,mirror){return (view==='Front'?!mirror:mirror)?'right':'left'}
+export function anatomySelectionKeys(muscle,side,scope='pairs'){
+ if(!sideNames.includes(side)||!Object.values(ANATOMY_GROUPS).flat().includes(muscle))return [];
+ if(scope==='singles')return [muscle+'|'+side];
+ const muscles=scope==='groups'?ANATOMY_GROUPS[muscleGroup(muscle)]||[muscle]:[muscle];
+ return muscles.flatMap(m=>sideNames.map(s=>m+'|'+s));
+}
+// Source catalog records muscle groups, not anatomical laterality. Never assume
+// unilateral source exercises spare the other side. Avoid and Light take priority.
+export function projectAnatomySelection(selection={}){
+ const result={},priority={target:1,light:2,avoid:3};
+ for(const [id,mode] of Object.entries(selection)){
+  const muscle=id.split('|')[0];
+  if(!Object.values(ANATOMY_GROUPS).flat().includes(muscle)||!priority[mode])continue;
+  if(!result[muscle]||priority[mode]>priority[result[muscle]])result[muscle]=mode;
+ }
+ return result;
+}
+export function applyAnatomySelection(selection,keys,mode,{paint=false}={}){
+ const next={...selection},clear=!paint&&keys.every(k=>next[k]===mode);
+ for(const k of keys){if(clear)delete next[k];else next[k]=mode}
+ return next;
+}
+
 export function anatomyMap(selected={}){
- const body=(regions,offset,view)=>'<g transform="translate('+offset+' 0)"><ellipse class="anatomy-platform" cx="124" cy="687" rx="83" ry="13"/><ellipse class="anatomy-platform inner" cx="124" cy="687" rx="57" ry="7"/><path class="anatomy-neutral" d="'+outline+'"/>'+[false,true].map(mirror=>'<g '+(mirror?'transform="translate(248 0) scale(-1 1)"':'')+'>'+regions.map(([k,d])=>'<path d="'+d+'" class="muscle-region '+(selected[k]||'')+'" data-muscle="'+k+'" role="button" tabindex="0" aria-label="'+view+' '+name(k)+'" aria-pressed="'+!!selected[k]+'"><title>'+name(k)+'</title></path>').join('')+[hand,foot,knee,shin].map(d=>'<path class="anatomy-neutral" d="'+d+'"/>').join('')+'</g>').join('')+'</g>';
+ const body=(regions,offset,view)=>'<g transform="translate('+offset+' 0)"><ellipse class="anatomy-platform" cx="124" cy="687" rx="83" ry="13"/><ellipse class="anatomy-platform inner" cx="124" cy="687" rx="57" ry="7"/><path class="anatomy-neutral" d="'+outline+'"/>'+[false,true].map(mirror=>'<g '+(mirror?'transform="translate(248 0) scale(-1 1)"':'')+'>'+regions.map(([k,d],i)=>{const side=muscleSide(view,mirror),id=k+'|'+side,state=selected[id]||selected[k]||'',first=regions.findIndex(([m])=>m===k)===i;return '<path d="'+d+'" class="muscle-region '+state+'" data-muscle="'+k+'" data-muscle-id="'+id+'" data-muscle-side="'+side+'" data-muscle-group="'+muscleGroup(k)+'" data-anatomy-view="'+view+'" role="button" tabindex="'+(first?'0':'-1')+'" aria-label="'+view+' '+name(side)+' '+name(k)+'" aria-pressed="'+!!state+'"></path>'}).join('')+[hand,foot,knee,shin].map(d=>'<path class="anatomy-neutral" d="'+d+'"/>').join('')+'</g>').join('')+'</g>';
  return '<svg class="fitness-anatomy" viewBox="0 0 504 722" aria-label="Interactive front and back muscle map"><defs><linearGradient id="anatomy-line" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#9cf8ff"/><stop offset=".45" stop-color="#66bbff"/><stop offset="1" stop-color="#b0a2ff"/></linearGradient><radialGradient id="anatomy-mist"><stop stop-color="#79d8f5" stop-opacity=".22"/><stop offset="1" stop-color="#7264ff" stop-opacity="0"/></radialGradient></defs><ellipse class="anatomy-aura" cx="124" cy="340" rx="124" ry="340" fill="url(#anatomy-mist)"/><ellipse class="anatomy-aura" cx="380" cy="340" rx="124" ry="340" fill="url(#anatomy-mist)"/>'+body(front,0,'Front')+body(back,256,'Back')+'<text x="124" y="715" text-anchor="middle">FRONT</text><text x="380" y="715" text-anchor="middle">BACK</text></svg>'
 }

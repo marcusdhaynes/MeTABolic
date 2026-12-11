@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {familyName,groupExercises,filterExercises,deviationName,hierarchyFor,equipmentToggleKey,EQUIPMENT_TOGGLES,exerciseMatrix,documentedDifferences} from '../public/fitness-search.mjs';import {anatomyMap} from '../public/fitness-anatomy.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import {familyName,groupExercises,filterExercises,deviationName,hierarchyFor,equipmentToggleKey,EQUIPMENT_TOGGLES,exerciseMatrix,documentedDifferences} from '../public/fitness-search.mjs';import {anatomyMap,anatomySelectionKeys,applyAnatomySelection,projectAnatomySelection,muscleSide} from '../public/fitness-anatomy.mjs';
 const rows=[{id:'a',name:'Barbell Row',equipment:'barbell',category:'strength',level:'beginner',primaryMuscles:['middle back'],secondaryMuscles:['biceps','lower back']},{id:'b',name:'Cable Row',equipment:'cable',category:'strength',primaryMuscles:['middle back'],secondaryMuscles:['biceps']},{id:'c',name:'Biceps Stretch',equipment:'body only',category:'stretching',primaryMuscles:['biceps'],secondaryMuscles:[]}];
 test('group equipment variants with actual muscle counts and unknown support',()=>{const g=groupExercises(rows).find(x=>x.name==='Row');assert.equal(g.variants.length,2);assert.equal(g.primary.length,1);assert.equal(g.secondary.length,2);assert.equal(g.support,null);assert.equal(familyName({name:'Upright Row'}),'Row')});
 test('avoid excludes documented secondary as well as primary involvement',()=>{assert.deepEqual(filterExercises(rows,{muscles:{'lower back':'avoid'}}).map(x=>x.id),['b','c']);assert.equal(filterExercises(rows,{muscles:{biceps:'avoid'}}).length,0)});
@@ -16,3 +16,18 @@ test('specialty bars are distinguished even when the catalog uses a generic labe
 
 test('matrix covers every source row once and preserves actual muscle counts',()=>{const all=[...rows,{id:'d',name:'Machine Row',equipment:'machine',primaryMuscles:['middle back'],secondaryMuscles:[],supportMuscles:['abdominals']}];const groups=exerciseMatrix(all);assert.equal(EQUIPMENT_TOGGLES[0][0],'bodyweight');assert.equal(EQUIPMENT_TOGGLES[11][0],'others');assert.equal(groups.flatMap(g=>g.deviations.flatMap(d=>d.variants)).length,all.length);const row=groups.find(g=>g.name==='Row');assert.equal(row.cells.others[0].roles.support.length,1);assert.equal(row.cells.barbell[0].roles.secondary.length,2);assert.equal(row.cells.cable[0].roles.secondary.length,1);assert.equal(exerciseMatrix(all,{disabledEquipment:['bodyweight','others']}).flatMap(g=>g.variants).length,2)});
 test('comparison distinguishes recorded role changes from missing data',()=>{const d=documentedDifferences(rows[0],rows[1]);assert.deepEqual(d[1].onlyHere,['lower back']);assert.equal(d[2].known,false);assert.deepEqual(d[2].onlyHere,[])});
+
+test('anatomy scopes maintain independent sides across front and back and conservative catalog projection',()=>{
+ assert.equal(muscleSide('Front',false),'right');assert.equal(muscleSide('Back',true),'right');
+ assert.equal(muscleSide('Front',true),'left');assert.equal(muscleSide('Back',false),'left');
+ assert.deepEqual(anatomySelectionKeys('biceps','left','singles'),['biceps|left']);
+ assert.deepEqual(anatomySelectionKeys('biceps','left','pairs'),['biceps|left','biceps|right']);
+ assert.equal(anatomySelectionKeys('biceps','left','groups').length,6);
+ let s=applyAnatomySelection({},anatomySelectionKeys('biceps','left','singles'),'target');
+ assert.deepEqual(s,{'biceps|left':'target'});
+ s=applyAnatomySelection(s,anatomySelectionKeys('biceps','right','singles'),'avoid');
+ assert.deepEqual(projectAnatomySelection(s),{biceps:'avoid'});
+ s=applyAnatomySelection(s,anatomySelectionKeys('biceps','right','singles'),'avoid');
+ assert.deepEqual(projectAnatomySelection(s),{biceps:'target'});
+ const svg=anatomyMap(s);assert.match(svg,/muscle-region target" data-muscle="biceps" data-muscle-id="biceps\|left"/);assert.doesNotMatch(svg,/muscle-region target" data-muscle="biceps" data-muscle-id="biceps\|right"/);
+});

@@ -778,3 +778,35 @@ html main,html[data-preview-control=visible] main{padding-bottom:78px}
 .fitness-discovery .fit-global-filter-line .fit-matrix-equipment button{position:relative;overflow:hidden;min-width:0}
 .fitness-discovery .fit-global-filter-line .sr-only{top:0;left:0;margin:0}
 .fitness-discovery .fit-filter-arrow,.fitness-discovery .fit-global-reset{min-width:0}
+
+
+/* Integrated anatomy controls: compact blue scope selector and tinted glass orbs. */
+.fitness-discovery .fit-query-panel{grid-template-columns:minmax(0,1fr)!important;gap:0}
+.fitness-discovery .fit-map-panel{grid-template-columns:52px minmax(0,1fr) 28px;grid-template-rows:minmax(0,1fr) auto;min-height:0;gap:4px;padding:8px}
+.fitness-discovery .fit-anatomy-rail{align-items:flex-start;gap:8px;position:relative;z-index:5}
+.fitness-discovery .fit-scope-pill{display:grid;gap:2px;width:49px;padding:2px;border:1px solid #a9d8ff75;border-radius:14px;background:linear-gradient(155deg,#6ca9e859,#2759928c);box-shadow:inset 0 1px 5px #dcf1ff25}
+.fitness-discovery .fit-scope-pill button,.fitness-discovery .fit-scope-pill button:first-child{display:block;width:100%;height:24px;min-height:24px;padding:0 2px;border:1px solid transparent;border-radius:10px;color:#d4eaff;font-size:9px;font-weight:600;background:transparent;box-shadow:none;white-space:nowrap}
+.fitness-discovery .fit-scope-pill button[aria-pressed=true]{color:#f0fbff;background:linear-gradient(140deg,#8bc9ff8c,#387dbbc9);border-color:#aee1ffb0;box-shadow:inset 0 1px 6px #c9efff45,0 0 6px #84d3ff4d}
+.fitness-discovery .fit-target-stack{display:grid;gap:7px;width:32px;margin-left:8px}
+.fitness-discovery .fit-target-slot{display:block;position:relative;width:30px;height:30px}
+.fitness-discovery .fit-target-slot .fit-target-orb,.fitness-discovery .fit-target-slot .fit-target-orb:first-child{position:absolute;left:0;top:0;display:flex;align-items:center;justify-content:flex-start;gap:0;width:30px;height:30px;min-height:30px;padding:0;border-radius:999px;overflow:hidden;color:var(--orb-ink);border:1px solid var(--orb-edge);background:linear-gradient(150deg,var(--orb-top),var(--orb-bottom));box-shadow:inset 0 1px 6px #d8eeff29;transition:width .2s ease,background .2s,box-shadow .2s;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;white-space:nowrap}
+.fitness-discovery .fit-target-orb.target{--orb-ink:#cbffed;--orb-edge:#92e4d8ac;--orb-top:#4bafae65;--orb-bottom:#2e747f98}
+.fitness-discovery .fit-target-orb.light{--orb-ink:#fff0c9;--orb-edge:#dfcf9eb0;--orb-top:#b8aa7b70;--orb-bottom:#797b8199}
+.fitness-discovery .fit-target-orb.avoid{--orb-ink:#ffe1eb;--orb-edge:#e5a7c4a8;--orb-top:#b980a66b;--orb-bottom:#765d919c}
+.fitness-discovery .fit-target-orb[aria-pressed=true]{box-shadow:inset 0 0 8px var(--orb-edge),0 0 7px var(--orb-edge)}
+.fitness-discovery .fit-target-orb .fit-glyph{width:16px;height:16px;margin:0 6px;flex:none}
+.fitness-discovery .fit-target-label{opacity:0;transform:translateX(-5px);transition:opacity .16s,transform .2s;font-size:11px;font-weight:650;padding-right:11px;pointer-events:none}
+.fitness-discovery .fit-target-orb.is-held,.fitness-discovery .fit-target-orb:focus-visible{width:90px}
+.fitness-discovery .fit-target-orb.is-held .fit-target-label,.fitness-discovery .fit-target-orb:focus-visible .fit-target-label{opacity:1;transform:none}
+@media(hover:hover){.fitness-discovery .fit-target-orb:hover:not(.hold-released){width:90px}.fitness-discovery .fit-target-orb:hover:not(.hold-released) .fit-target-label{opacity:1;transform:none}}
+.fitness-discovery .fit-anatomy-caption{grid-column:1/-1;display:flex;justify-content:center;align-items:center;gap:8px;min-height:15px;font-size:10px;color:#dceeff;pointer-events:none}
+.fitness-discovery .fit-anatomy-caption small{font-size:9px;color:var(--muted)}
+.fitness-discovery #fitness-map{min-width:0}
+.fitness-discovery .fitness-anatomy{max-height:365px;min-height:230px}
+.fitness-discovery #fitness-map .muscle-region.anatomy-preview{stroke-width:2.4!important;filter:drop-shadow(0 0 3px var(--preview-color))!important;stroke:var(--preview-color)!important}
+.fitness-discovery #fitness-map .muscle-region.anatomy-preview:not(.target):not(.light):not(.avoid){fill:color-mix(in srgb,var(--preview-color) 30%,transparent)}
+.fitness-discovery .preview-target{--preview-color:#a3ffe1}
+.fitness-discovery .preview-light{--preview-color:#fff0b5}
+.fitness-discovery .preview-avoid{--preview-color:#ffc2d6}
+@media(max-width:480px){.fitness-discovery .fit-map-panel{grid-template-columns:48px minmax(0,1fr) 26px;padding:6px;gap:2px}.fitness-discovery .fit-scope-pill{width:46px}.fitness-discovery .fit-target-stack{margin-left:6px}}
+@media(prefers-reduced-motion:reduce){.fitness-discovery .fit-target-orb,.fitness-discovery .fit-target-label{transition:none!important}}
