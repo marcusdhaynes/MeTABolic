@@ -891,3 +891,24 @@ html main,html[data-preview-control=visible] main{padding-bottom:78px}
 .fitness-discovery .fit-menu-grid .fit-menu-option small{position:absolute;top:3px;left:4px;font-size:9px;line-height:1;color:#cce3f7;background:#29466d9c;border-radius:4px;padding:1px 2px}
 .fitness-discovery .fit-menu-grid .fit-menu-check{position:absolute;top:3px;right:4px;font-size:11px;line-height:1;color:#c2ffea}
 .fitness-discovery .fit-menu-grid:focus-visible{outline:1px solid #aee8ff;outline-offset:-1px}
+
+
+/* Compact four-high menu columns, no scroll snapping or per-icon filters. */
+.fitness-discovery .fit-menu-grid{grid-template-rows:repeat(4,53px);grid-auto-columns:70px;gap:3px;padding:2px 2px 4px;scroll-snap-type:none;scroll-behavior:auto}
+.fitness-discovery .fit-menu-grid .fit-menu-option{width:70px;min-width:70px;max-width:70px;height:53px;min-height:53px;max-height:53px;grid-template-rows:27px 20px;padding:1px 2px;gap:0;border-radius:6px;scroll-snap-align:none;contain:layout paint}
+.fitness-discovery .fit-menu-grid .fit-menu-art{width:60px;height:27px;padding:1px}
+.fitness-discovery .fit-menu-grid .fit-menu-art>img,.fitness-discovery .fit-menu-grid .fit-menu-art>svg,.fitness-discovery .fit-trigger-art>svg{filter:none}
+.fitness-discovery .fit-menu-grid .fit-menu-label{height:20px;font-size:9px;line-height:10px;letter-spacing:-.1px}
+.fitness-discovery .fit-menu-grid .fit-menu-option small{font-size:7px;top:2px;left:2px;padding:0 1px}
+.fitness-discovery .fit-menu-grid .fit-menu-check{font-size:9px;top:2px;right:2px}
+.fitness-discovery .fit-menu-body{max-height:calc(min(600px,100dvh - 16px) - 38px)}
+.fitness-discovery .fit-facet-popover{animation:none}
+.fitness-discovery .fit-menu-option,.fitness-discovery .fit-facet-trigger{transition:none}
+.fitness-discovery .fit-target-orb,.fitness-discovery .fit-target-label{transition-duration:90ms}
+#fitness-map:before,#fitness-map:after{animation:none}
+html,body{scroll-behavior:auto}
+.horizon-header nav{backdrop-filter:none;-webkit-backdrop-filter:none;background-color:#325687eb}
+dialog::backdrop{backdrop-filter:none;-webkit-backdrop-filter:none}
+dialog{animation-duration:85ms}
+.motion-reveal{animation-delay:0ms!important;animation-duration:95ms!important}
+.motion-ripple{animation-duration:130ms!important}
