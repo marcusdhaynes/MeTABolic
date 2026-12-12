@@ -22,7 +22,7 @@ export function createFitness(){
   try{meshImport??=import('./anatomy-engine.mjs');const engine=await meshImport;if(token!==meshToken||!map.isConnected)return;
    const v=await engine.createAnatomyView(map,{model:anatomyModel,rotation:anatomyRotation,onSelect(hit){const keys=anatomySelectionKeys(hit.muscle,hit.side,scope);if(keys.length){sideSelected=applyAnatomySelection(sideSelected,keys,mode);refreshMap()}},onHover(hit){if(meshView)meshView.setSelection(sideSelected,hit?anatomySelectionKeys(hit.muscle,hit.side,scope):[],mode)}});
    if(token!==meshToken||!map.isConnected){v?.dispose();return}if(!v)throw Error('Mesh unavailable');meshView=v;map.dataset.meshStatus='ready';syncMesh()
-  }catch(e){if(token===meshToken&&map.isConnected){map.dataset.meshStatus='unavailable';map.title='Detailed anatomy unavailable; simplified selection map retained.'}}
+  }catch(e){if(token===meshToken&&map.isConnected){map.dataset.meshStatus='unavailable';map.dataset.meshError=String(e?.message||e);map.title='Detailed anatomy unavailable; simplified selection map retained.'}}
  }
  function redrawAnatomy(){const map=root()?.querySelector('#fitness-map');if(!map)return;if(meshView&&meshHost===map){if(meshModel!==anatomyModel)mountMesh();return}map.innerHTML=anatomyMap(sideSelected,anatomyModel,anatomyRotation);previewMuscle(null);mountMesh()}
 
