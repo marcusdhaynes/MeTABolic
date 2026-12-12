@@ -249,7 +249,7 @@ export function createFitness(){
   paint={id:e.pointerId,x:e.clientX,y:e.clientY,start:m,seen:new Set(),moved:false};previewMuscle(m)
  });
  document.addEventListener('pointermove',e=>{
-  if(orbit?.id===e.pointerId){const dx=e.clientX-orbit.x,dy=e.clientY-orbit.y;if(!orbit.moved&&Math.abs(dx)<7)return;if(!orbit.moved&&Math.abs(dy)>Math.abs(dx)*1.5){orbit=null;return}orbit.moved=true;anatomyRotation=(orbit.initial+dx*.9+3600)%360;if(!orbitFrame)orbitFrame=requestAnimationFrame(()=>{orbitFrame=0;redrawAnatomy()});return}
+  if(orbit?.id===e.pointerId){const dx=e.clientX-orbit.x,dy=e.clientY-orbit.y;if(!orbit.moved&&Math.abs(dx)<7)return;if(!orbit.moved&&Math.abs(dy)>Math.abs(dx)*1.5){orbit=null;return}orbit.moved=true;anatomyRotation=(orbit.initial-dx*.9+3600)%360;if(!orbitFrame)orbitFrame=requestAnimationFrame(()=>{orbitFrame=0;redrawAnatomy()});return}
   if(!paint||paint.id!==e.pointerId)return;if(!paint.moved&&Math.hypot(e.clientX-paint.x,e.clientY-paint.y)<7)return;
   paint.moved=true;const m=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-muscle-id]');const keys=[...new Set([...keysFor(paint.start),...keysFor(m)])].filter(k=>!paint.seen.has(k));if(keys.length){keys.forEach(k=>paint.seen.add(k));sideSelected=applyAnatomySelection(sideSelected,keys,mode,{paint:true});refreshMap(true)}previewMuscle(m)
  },{passive:true});

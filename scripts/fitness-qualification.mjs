@@ -50,7 +50,7 @@ try{
  // Rotation is drag-only; no on-screen rotation buttons.
  assert.equal(await root.locator('.fit-rotation-controls,[data-fit=rotate],[data-fit=rotation-reset]').count(),0);
  const svg=root.locator('.xray-anatomy'),initialModel=await svg.innerHTML();
- await svg.scrollIntoViewIfNeeded();const rot=await svg.boundingBox();await p.mouse.move(rot.x+rot.width*.47,rot.y+rot.height*.35);await p.mouse.down();await p.mouse.move(rot.x+rot.width*.47+45,rot.y+rot.height*.35,{steps:6});await p.mouse.up();assert.notEqual(await svg.getAttribute('data-rotation'),'0');assert.notEqual(await svg.innerHTML(),initialModel);
+ await svg.scrollIntoViewIfNeeded();const rot=await svg.boundingBox();await p.mouse.move(rot.x+rot.width*.47,rot.y+rot.height*.35);await p.mouse.down();await p.mouse.move(rot.x+rot.width*.47+45,rot.y+rot.height*.35,{steps:6});await p.mouse.up();assert.ok(Math.abs(Number(await svg.getAttribute('data-rotation'))-319.5)<2,'Fallback rightward drag must rotate negatively');assert.notEqual(await svg.innerHTML(),initialModel);
  // The split view is reversible, preserves selection and confines catalogue growth.
  for(const width of [320,390,768,1440]){
   await p.setViewportSize({width,height:844});
