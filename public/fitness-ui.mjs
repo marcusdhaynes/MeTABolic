@@ -125,7 +125,7 @@ export function createFitness(){
    const defaultArt={equipment:'Barbell',position:'Standing',angle:'Incline',direction:'Lateral',placement:'Front',grip:'Neutral',stance:'Wide',category:'Strength'};const artKey=(width&&!v?'gripWidth':k)+'|'+(v||width||defaultArt[k]);if(button.dataset.artKey!==artKey){button.dataset.artKey=artKey;button.querySelector('.fit-trigger-art').innerHTML=art(width&&!v?'gripWidth':k,v||width||defaultArt[k])}
    button.classList.toggle('is-active',active);button.title=defaultLabel+': '+(active?caption:'All');
   }
-  const reset=out.querySelector('.fit-global-reset');if(reset)reset.disabled=!Object.keys(movementFilters).length&&!disabledEquipment.size;
+
   if(menuKey==='equipment'){refreshEquipment();const all=root()?.querySelector('[data-fit=equipment-all]');if(all){all.setAttribute('aria-pressed',String(!disabledEquipment.size));all.querySelector('.fit-menu-check').textContent=disabledEquipment.size?'':'✓'}root()?.querySelectorAll('.fit-equipment-option').forEach(b=>{b.querySelector('.fit-menu-check').textContent=disabledEquipment.has(b.dataset.value)?'':'✓'})}else if(menuKey){renderMenu();positionMenu()}
  }
  let splitAnimations=[];
@@ -181,7 +181,7 @@ export function createFitness(){
   }
   const port=out.querySelector('.fit-table-scroll'),table=port.querySelector('table');
   const bindImages=el=>el.querySelectorAll('img').forEach(img=>img.addEventListener('error',()=>{const label=document.createElement('span');label.className='fitness-photo-empty';label.textContent='Image unavailable';img.replaceWith(label)},{once:true}));
-  if(!renderedHeader){table.tHead.innerHTML=headers;renderedHeader=headers;bindImages(table.tHead)}refreshEquipment();refreshGlobalToolbar(out);const headerStar=table.tHead.querySelector('.fit-exercise-star');headerStar.setAttribute('aria-pressed',String(savedOnly));headerStar.textContent=savedOnly?'★':'☆';
+  if(!renderedHeader){table.tHead.innerHTML=headers;renderedHeader=headers;bindImages(table.tHead)}refreshEquipment();refreshGlobalToolbar(out);refreshTags();
   const grid=table.querySelector('.fit-category-columns');
   const wanted=new Set(groups.filter(g=>!collapsedGroups.has(familyGroup(g.name))).map(g=>g.name));
   for(const [name,entry] of rowCache){if(!wanted.has(name)){entry.node.remove();rowCache.delete(name)}}
