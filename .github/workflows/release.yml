@@ -153,6 +153,10 @@ jobs:
                   assert 'class="aurora-home"' in app and 'four-dials' in app and 'workoutGallery' in app
                   fitness = get(re.search(r'fitness-ui-release-[a-f0-9]+\.mjs', app).group(0))
                   assert 'fit-anatomy-controls' in fitness and 'fit-mode-pill' in fitness and 'fit-target-segment' in fitness
+                  planner = get(re.search(r'planner-release-[a-f0-9]+\.mjs', app).group(0))
+                  assert 'exercise-detail-card' in fitness and 'exercise-tcg' in planner and 'exercisePool' in planner
+                  assert '#ffdf32' in css and 'dialog.exercise-detail-card::backdrop' in css
+                  assert 'Create Workout' not in planner
                   assert 'aspect-ratio:504/722' in css and 'max-height:none' in css
                   assert 'FRUITS' in get('metabolism.mjs') and 'shapePanel' in get('aurora.mjs')
                   assert 'id="header-quick"' in html and 'horizon-header' in html

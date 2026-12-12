@@ -1242,3 +1242,24 @@ dialog.exercise-detail-card::backdrop{background:#071325a6;backdrop-filter:blur(
 .planner-pool-cards.mode-list .exercise-tcg-main{display:grid!important;grid-template-columns:72px minmax(0,1fr);grid-template-rows:auto auto auto;align-items:center;text-align:left}
 .planner-pool-cards.mode-list .exercise-tcg-art{grid-column:1;grid-row:1/4}
 .planner-pool-cards.mode-list .exercise-tcg-type,.planner-pool-cards.mode-list .exercise-tcg-muscle,.planner-pool-cards.mode-list .exercise-tcg-main small{grid-column:2}
+
+/* Gold is the universal saved-exercise state. Keep the anatomy/filter palette intact. */
+.fitness-discovery .fit-core-table .fit-exercise-star[aria-pressed=true],
+.fitness-discovery .fit-top-actions .fit-exercise-star[aria-pressed=true],
+dialog.exercise-detail-card [data-card-star][aria-pressed=true],
+.workout-board .exercise-tcg-star{color:#ffdf32!important;text-shadow:0 0 5px #ffd22b55}
+dialog.exercise-detail-card{width:min(94vw,520px);max-height:90dvh}
+dialog.exercise-detail-card::backdrop{background:#08162e91!important;backdrop-filter:blur(12px)!important;-webkit-backdrop-filter:blur(12px)!important}
+.workout-board .planner-mini.exercise-tcg{border:1px solid #bcdfff;border-radius:11px;padding:5px;background:linear-gradient(145deg,#6d9bd3,#2f5186 45%,#233e6c);box-shadow:inset 0 0 0 2px #e4f5ff28,inset 0 -3px 9px #142f63a0,0 4px 9px #0b214d50;user-select:none;-webkit-user-select:none;touch-action:none}
+.workout-board .planner-pool-cards.mode-scroller .exercise-tcg{flex:0 0 126px;margin:0;transform:none!important}
+.workout-board .exercise-tcg-head{min-height:28px;background:#18385f60;border:1px solid #c3dfff55;border-radius:5px 5px 2px 2px;margin-bottom:4px;padding:3px}
+.workout-board .exercise-tcg-head b{font-size:11px;color:#f0f8ff}
+.workout-board .exercise-tcg-art{position:relative;aspect-ratio:5/4;border:2px solid #a7d4ef;box-shadow:inset 0 0 5px #10234260;background:radial-gradient(ellipse,#f3f8fc,#b7cde0);border-radius:3px}
+.workout-board .exercise-tcg-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#e7edf2}
+.workout-board .exercise-tcg-type{border-radius:3px;background:#17355680;color:#e2f2ff;font-weight:650}
+.workout-board .exercise-tcg-muscle{padding:4px 2px;min-height:28px;background:#a8c9f020;border:1px solid #c9e3ff30;border-radius:3px;color:#f1f8ff}
+.workout-board .exercise-tcg-main small{color:#c5dfff}
+.workout-board .exercise-tcg-star{background:#203e68;border:1px solid #aacbf585}
+.workout-board .exercise-tcg-main{cursor:grab}
+.workout-board .exercise-tcg-main:active{cursor:grabbing}
+.planner-drag-ghost{pointer-events:none!important}

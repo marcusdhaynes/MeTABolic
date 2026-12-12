@@ -6,7 +6,7 @@ await p.addInitScript(()=>{if(localStorage.getItem('metabolic-v1'))return;const 
 await p.goto(base);await p.locator('html[data-app-ready=true]').waitFor({state:'attached'});assert.equal(await p.locator('.water-strip').count(),0);
 const meal=p.locator('.meal-board'),work=p.locator('.workout-board');
 assert.deepEqual(await work.locator('.planner-pool .workout-pool-tabs button').allTextContents(),['All','Full','Upper','Lower','Arms','Chest','Legs','Light','Cardio','Stretch']);
-assert.equal(await work.locator('.planner-pool-head [data-board=create-template],.planner-pool-head .planner-add,.planner-tabs [data-board=tabs-edit]').count(),0);
+assert.equal(await work.locator('[data-board=create-template],.planner-pool-head .planner-add,.planner-tabs [data-board=tabs-edit]').count(),0);
 assert.equal(await work.locator('.planner-note').count(),0);
 await work.locator('[data-board=pool-info]').click();assert.ok(await p.locator('dialog.planner-pool-help').isVisible());assert.match(await p.locator('dialog.planner-pool-help').innerText(),/Drag using/);await p.locator('dialog.planner-pool-help [aria-label="Close instructions"]').click();
 await work.locator('[data-board=tab][data-value=Lower]').click();assert.ok(await work.locator('[data-board=pick]').count());await work.locator('[data-board=tab][data-value=All]').click();assert.equal(await work.locator('[data-board=pick]').count(),3);
