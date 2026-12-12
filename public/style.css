@@ -1353,7 +1353,7 @@ dialog.exercise-detail-card::backdrop{background:#08162e91!important;backdrop-fi
 }
 .workout-board .tcg-compact .tcg-muscle-column{
  box-sizing:border-box;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:8px auto;
- align-content:start;align-items:start;gap:1px;padding:2px 3px;
+ align-content:start;align-items:start;gap:1px;padding:2px 1px;
 }
 .workout-board .tcg-compact .exercise-tcg-muscle>.tcg-primary{grid-column:1;grid-row:1}
 .workout-board .tcg-compact .exercise-tcg-muscle>.tcg-secondary{grid-column:2;grid-row:1;border-left:1px solid #a8cee644}
@@ -1364,6 +1364,9 @@ dialog.exercise-detail-card::backdrop{background:#08162e91!important;backdrop-fi
  display:block;min-width:0;max-width:100%;margin:0;font-size:8.5px;line-height:9px;
  white-space:normal;overflow-wrap:anywhere;overflow:visible;text-overflow:clip;-webkit-line-clamp:unset;
 }
+/* Keep common secondary names such as Forearms on one line at 94.5px.
+   Longer names may wrap naturally; no truncation or fixed-height clipping. */
+.workout-board .tcg-compact .tcg-secondary>b{font-size:7px;line-height:9px}
 .workout-board .tcg-compact>.tcg-footer{
  grid-column:1;grid-row:3;display:grid;grid-template-columns:auto minmax(0,1fr) 15px;align-items:center;
  min-height:0;height:17px;padding:1px 0 0 2px;gap:2px;box-sizing:border-box;border-top:1px solid #b5d7f13b;overflow:hidden;
