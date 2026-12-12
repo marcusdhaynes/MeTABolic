@@ -76,8 +76,8 @@ const cardCtx=await browser.newContext({viewport:{width:360,height:740},reducedM
 try{
  const cp=await cardCtx.newPage();
  await cp.addInitScript(()=>{
-  const x={id:'layout-hammer',name:'Alternate Hammer Curl',category:'strength',equipment:'dumbbell',level:'beginner',mechanic:'isolation',primaryMuscles:['biceps']};
-  const y={...x,id:'layout-long',name:'Long Primary Fixture',primaryMuscles:['middle back','traps']};
+  const x={id:'layout-hammer',name:'Alternate Hammer Curl',category:'strength',equipment:'dumbbell',level:'beginner',mechanic:'isolation',primaryMuscles:['biceps'],secondaryMuscles:['forearms','shoulders']};
+  const y={...x,id:'layout-long',name:'Long Primary Fixture',primaryMuscles:['middle back','traps'],secondaryMuscles:['lower back']};
   const d=new Date(),date=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
   localStorage.setItem('metabolic-v1',JSON.stringify({uiRevision:7,exercisePool:[x,y],boardSlots:[{id:'layout-deck',kind:'workout',date,label:'Workout 1',plannedExercises:[{name:x.name,exerciseId:x.id,exercise:x,minutes:10,intensity:'moderate'},{name:y.name,exerciseId:y.id,exercise:y,minutes:10,intensity:'moderate'}]}],boardPrefs:{workoutView:'scroller'}}));
  });
@@ -86,23 +86,26 @@ try{
  const geometry=async card=>{
   await card.scrollIntoViewIfNeeded();
   const g=await card.evaluate(el=>{
-   const primary=el.querySelector('.exercise-tcg-muscle'),value=primary.querySelector('b'),footer=el.querySelector(':scope > .tcg-footer'),action=footer.querySelector('button'),range=document.createRange();range.selectNodeContents(value);
-   const rect=n=>n.getBoundingClientRect(),c=rect(el),p=rect(primary),f=rect(footer),a=rect(action),v=[...range.getClientRects()];
-   return {value:value.textContent,position:getComputedStyle(action).position,width:c.width,height:c.height,primary:p.toJSON(),footer:f.toJSON(),action:a.toJSON(),card:c.toJSON(),text:v.map(r=>r.toJSON())};
+   const panel=el.querySelector('.exercise-tcg-muscle'),footer=el.querySelector(':scope > .tcg-footer'),action=footer.querySelector('button'),art=el.querySelector('.exercise-tcg-art');
+   const rect=n=>n.getBoundingClientRect(),c=rect(el),p=rect(panel),f=rect(footer),a=rect(action);
+   const columns=[...panel.querySelectorAll('.tcg-muscle-column')].map(col=>{const label=col.querySelector('.tcg-micro-label'),value=col.querySelector('b');const text=[label,value].map(n=>{const range=document.createRange();range.selectNodeContents(n);return [...range.getClientRects()].map(r=>r.toJSON())});return {label:label.textContent,value:value.textContent,bounds:rect(col).toJSON(),text};});
+   return {value:columns[0].value,columns,position:getComputedStyle(action).position,width:c.width,height:c.height,primary:p.toJSON(),footer:f.toJSON(),action:a.toJSON(),card:c.toJSON(),art:rect(art).toJSON()};
   });
   const inside=(outer,inner)=>inner.left>=outer.left-.6&&inner.right<=outer.right+.6&&inner.top>=outer.top-.6&&inner.bottom<=outer.bottom+.6;
-  assert.ok(g.text.length&&g.text.every(t=>inside(g.primary,t)),JSON.stringify(g));
+  assert.equal(g.columns.length,2);assert.deepEqual(g.columns.map(c=>c.label),['Primary','Secondary']);
+  assert.ok(g.columns.every(c=>inside(g.primary,c.bounds)&&c.text.every(rs=>rs.length&&rs.every(t=>inside(c.bounds,t)))),JSON.stringify(g));
+  assert.ok(Math.abs(g.columns[0].bounds.top-g.columns[1].bounds.top)<1&&Math.abs(g.columns[0].bounds.right-g.columns[1].bounds.left)<1,JSON.stringify(g));
   assert.ok(g.primary.bottom<=g.footer.top+.6&&inside(g.footer,g.action)&&inside(g.card,g.footer)&&g.position==='static',JSON.stringify(g));
   return g;
  };
  for(const mode of ['scroller','grid','list']){
   await board.locator('[data-board=view][data-kind=workout][data-value='+mode+']').click();
   const hammer=board.locator('[data-exercise-card=layout-hammer]'),long=board.locator('[data-exercise-card=layout-long]');
-  await hammer.waitFor();const g=await geometry(hammer);assert.equal(g.value,'Biceps');assert.equal((await geometry(long)).value,'Middle Back +1');
-  if(mode!=='list'){assert.ok(Math.abs(g.width-94.5)<1,JSON.stringify(g));assert.ok(Math.abs(g.height-150)<1,JSON.stringify(g));}
+  await hammer.waitFor();const g=await geometry(hammer);assert.equal(g.value,'Biceps');assert.equal(g.columns[1].value,'Forearms');const l=await geometry(long);assert.equal(l.value,'Middle Back +1');assert.equal(l.columns[1].value,'Lower Back');
+  if(mode!=='list'){assert.ok(Math.abs(g.width-94.5)<1,JSON.stringify(g));assert.ok(Math.abs(g.height-150)<1,JSON.stringify(g));assert.ok(g.primary.height<33,JSON.stringify(g));assert.ok(l.primary.height>g.primary.height,JSON.stringify(l));assert.ok(Math.abs((g.art.height-l.art.height)-(l.primary.height-g.primary.height))<1,JSON.stringify({g,l}));}
  }
  await geometry(board.locator('[data-deck-card=layout-deck]'));
- ok(kind+' compact Primary text fully inside its box and star/return in separate footer across pool layouts and deck');
+ ok(kind+' compact Primary and Secondary columns fit; all recovered height goes to artwork; separate star/return footer across pool layouts and deck');
 }finally{await cardCtx.close()}
 
 const desktop=await browser.newContext({viewport:{width:1280,height:900},reducedMotion:'no-preference'});const dp=await desktop.newPage();await dp.goto(base);await dp.getByRole('button',{name:'Mobile view'}).click();assert.equal(await dp.locator('body>main').evaluate(el=>el.inert&&getComputedStyle(el).visibility==='hidden'),true);const fr=dp.frameLocator('.dev-preview-stage iframe');await fr.getByRole('heading',{name:'Make today count.'}).waitFor();await fr.locator('html[data-app-ready=true]').waitFor({state:'attached'});assert.equal(await fr.locator('html').evaluate(el=>el.ownerDocument.defaultView.innerWidth),390);assert.equal(await fr.locator('#dev-preview-toggle').count(),0);assert.equal(await fr.locator('html').evaluate(el=>getComputedStyle(el).scrollbarWidth==='none'||getComputedStyle(el,'::-webkit-scrollbar').display==='none'),true);await fr.getByRole('button',{name:'Quick log'}).click();await fr.getByRole('heading',{name:'What are you tracking?'}).waitFor();await fr.getByRole('button',{name:'Close quick log'}).click();await fr.locator('[data-water-open]').click();await fr.locator('[data-water="250"]').click();await fr.locator('[data-water-open]').getByText('0.25',{exact:true}).waitFor();await dp.reload();await dp.getByRole('button',{name:'Desktop view'}).waitFor();await fr.locator('[data-water-open]').getByText('0.25',{exact:true}).waitFor();await dp.setViewportSize({width:800,height:900});await dp.getByRole('button',{name:'Desktop view'}).waitFor();assert.equal(await dp.locator('.dev-preview-stage iframe').count(),1);await dp.setViewportSize({width:1280,height:900});await Promise.all([dp.waitForEvent('load'),dp.getByRole('button',{name:'Desktop view'}).click()]);await dp.getByRole('button',{name:'Mobile view'}).waitFor();await dp.locator('[data-water-open]').getByText('0.25',{exact:true}).waitFor();ok(kind+' real mobile preview and return');await desktop.close();
