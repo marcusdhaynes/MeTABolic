@@ -1135,3 +1135,10 @@ html,body,#main,.fit-table-scroll{overflow-anchor:none;scroll-behavior:auto}
 .fit-model-preferences button[aria-pressed=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 24%,transparent)}
 .fitness-discovery .fit-split .fit-core-scroll{scroll-padding-top:36px}
 .fitness-discovery .fit-split .fit-category-open,.fitness-discovery .fit-split .fit-core-open,.fitness-discovery .fit-split .fit-leaf-name{scroll-margin-top:40px}
+
+/* In the narrow split workspace keep the header in normal scroll flow so it
+   cannot cover a movement row. Full-width catalogue retains its sticky header. */
+.fitness-discovery .fit-split .fit-core-table>thead,.fitness-discovery .fit-split .fit-core-table>thead>tr,.fitness-discovery .fit-split .fit-core-table>thead>tr>th{position:static!important;top:auto!important}
+.fitness-discovery .fit-split .fit-core-scroll{scroll-padding-top:0}
+.fitness-discovery .fit-split .fit-category-open,.fitness-discovery .fit-split .fit-core-open,.fitness-discovery .fit-split .fit-leaf-name{scroll-margin-top:2px}
+.fitness-discovery #fitness-map .muscle-region{touch-action:pan-y}
