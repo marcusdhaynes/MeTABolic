@@ -84,6 +84,9 @@ export function cleanPlanner(data){
  const out=plannerDefaults();out.boardSlots=arr(data.boardSlots).filter(x=>x&&typeof x.id==='string'&&['meal','workout'].includes(x.kind)&&/^\d{4}-\d\d-\d\d$/.test(x.date)&&typeof x.label==='string');
  out.exercisePool=[...new Map(arr(data.exercisePool).map(exerciseSnapshot).filter(Boolean).map(x=>[x.id,x])).values()];
  out.boardSlots=out.boardSlots.map(x=>x.kind==='workout'&&Array.isArray(x.plannedExercises)?{...x,plannedExercises:x.plannedExercises.filter(activityOK)}:x);
+ // Migrate old secondary placeholders left behind by an emptied deck.
+ // Explicitly created, not-yet-used slots have no plannedExercises field.
+ const seenWorkoutDays=new Set();out.boardSlots=out.boardSlots.filter(x=>{if(x.kind!=='workout')return true;const first=!seenWorkoutDays.has(x.date);seenWorkoutDays.add(x.date);return first||!Array.isArray(x.plannedExercises)||x.plannedExercises.length>0;});
  out.workoutCards=arr(data.workoutCards).filter(x=>x&&typeof x.id==='string'&&typeof x.name==='string'&&arr(x.activities).length&&x.activities.every(activityOK));
  out.weekPlans=arr(data.weekPlans).filter(x=>x&&typeof x.id==='string'&&validCounts(x.counts));out.scheduleDays=arr(data.scheduleDays).filter(x=>x&&/^\d{4}-\d\d-\d\d$/.test(x.date)&&kinds.includes(x.type)&&typeof x.id==='string');
  out.boardTabs=Object.fromEntries(Object.keys(categories).filter(k=>Array.isArray(data.boardTabs?.[k])).map(k=>[k,[...new Set(data.boardTabs[k].filter(x=>typeof x==='string'&&x.trim()).map(x=>x.slice(0,40)))].slice(0,30)]));
