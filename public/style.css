@@ -1068,3 +1068,48 @@ html,body,#main,.fit-table-scroll{overflow-anchor:none;scroll-behavior:auto}
 .workout-board .workout-pool-footer{display:flex;justify-content:flex-end;min-width:0}
 .workout-board .workout-pool-footer .planner-create-workout{font-size:10px;line-height:1.1;min-height:23px;padding:3px 8px;white-space:nowrap}
 @media(max-width:360px){.workout-board .workout-pool-controls{gap:2px}.workout-board .workout-view-pill{grid-template-columns:repeat(3,22px);padding:1px}.workout-board .workout-view-pill button{width:22px;height:22px;min-height:22px}.workout-board .workout-view-pill .planner-icon{width:14px;height:14px}}
+
+
+/* Reversible fitness workspace: full-width artwork or a balanced split view. */
+.fitness-discovery .fit-map-panel{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;box-sizing:border-box;gap:3px;container-type:inline-size}
+.fitness-discovery .fit-anatomy-sidebar{grid-column:1;grid-row:2;display:flex;flex-direction:column;min-width:0;min-height:0;gap:3px}
+.fitness-discovery .fit-anatomy-sidebar .fit-anatomy-controls{flex:none}
+.fitness-discovery .fit-anatomy-sidebar .fit-integrated-results{flex:1 1 auto;min-height:0}
+.fitness-discovery .fit-layout-toggle{position:absolute;top:8px;right:8px;z-index:6;display:grid;place-items:center;width:27px;height:27px;min-height:27px;min-width:27px;padding:0;border-radius:8px;box-sizing:border-box;line-height:1;background:#315783c9;border:1px solid #b6dfff85;transform:none!important}
+.fitness-discovery .fit-layout-toggle .fit-glyph{display:block;width:16px;height:16px;margin:0;pointer-events:none}
+.fitness-discovery .fit-layout-toggle[aria-pressed=true]{background:#4b81a9}
+.fitness-discovery .fit-map-panel.fit-split{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto;column-gap:4px;align-items:start}
+.fitness-discovery .fit-split #fitness-map{grid-column:1;grid-row:1;align-self:start}
+.fitness-discovery .fit-split .fit-anatomy-sidebar{grid-column:2;grid-row:1;height:calc((100cqw - 4px)*722/1008);max-height:calc((100cqw - 4px)*722/1008);padding-top:31px;box-sizing:border-box;overflow:hidden;gap:4px}
+.fitness-discovery .fit-split .fit-anatomy-controls{grid-template-columns:minmax(0,1fr) 25px;grid-template-rows:auto auto;gap:3px}
+.fitness-discovery .fit-split .fit-scope-pill{grid-column:1;grid-row:1}
+.fitness-discovery .fit-split .fit-mode-pill{grid-column:1;grid-row:2}
+.fitness-discovery .fit-split .fit-anatomy-controls .fit-map-tools{grid-column:2;grid-row:1/3;align-self:center}
+.fitness-discovery .fit-split .fit-anatomy-controls .fit-map-tools button{width:25px;height:25px;min-height:25px}
+.fitness-discovery .fit-split .fit-anatomy-controls .fit-horizontal-pill button{font-size:clamp(8px,1.5vw,11px);height:21px;min-height:21px}
+.fitness-discovery .fit-split .fit-integrated-results{display:flex;flex-direction:column;overflow:hidden;min-height:0}
+.fitness-discovery .fit-split #exerciseResults{display:flex;flex-direction:column;flex:1 1 0;min-height:0}
+.fitness-discovery .fit-split .fit-core-scroll{flex:1 1 0;height:100%;min-height:0;max-height:none;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;contain:layout paint}
+.fitness-discovery .fit-split .fit-core-table .fit-count-col{width:25px}
+.fitness-discovery .fit-split .fit-core-table .fit-save-col{width:20px}
+.fitness-discovery .fit-split .fit-core-table thead th{padding:1px!important}
+.fitness-discovery .fit-split .fit-header-toolbar{gap:1px}
+.fitness-discovery .fit-split .fit-header-toolbar .fit-global-filter-line{gap:1px}
+.fitness-discovery .fit-split .fit-core-table thead .fit-facet-trigger{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1px;height:34px;min-height:34px;font-size:8px;line-height:1;padding:1px 0}
+.fitness-discovery .fit-split .fit-trigger-art{width:17px;height:15px;flex:0 0 15px}
+.fitness-discovery .fit-split .fit-trigger-label{width:100%;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:clip}
+.fitness-discovery .fit-split .fit-header-toolbar .fit-global-reset{width:17px;flex-basis:17px;height:26px;min-height:26px}
+.fitness-discovery .fit-split .fit-star-head .fit-exercise-star{width:19px;min-width:0;padding:0}
+.fitness-discovery .fit-split .fit-category-columns{grid-template-columns:minmax(0,1fr);grid-auto-rows:min-content;gap:3px}
+.fitness-discovery .fit-split .fit-category-card{grid-column:1!important;grid-row:auto!important}
+.fitness-discovery .fit-split .fit-category-open{font-size:10px;min-height:23px;padding:2px 3px}
+.fitness-discovery .fit-split .fit-category-table .fit-core-open{font-size:10px}
+@media(min-width:700px){.fitness-discovery .fit-split .fit-category-columns{grid-template-columns:repeat(2,minmax(0,1fr))}.fitness-discovery .fit-split .fit-core-table thead .fit-facet-trigger{flex-direction:row;font-size:10px;height:28px;min-height:28px}.fitness-discovery .fit-split .fit-trigger-art{width:22px;height:18px;flex:0 0 22px}.fitness-discovery .fit-split .fit-trigger-label{width:auto}.fitness-discovery .fit-split .fit-header-toolbar .fit-global-reset{width:22px;flex-basis:22px}}
+/* Match the pool's outside edges to the full-width exercise search area,
+   without the extra nesting inset from the separate workout board. */
+#fitness-workouts>.planner-page{width:100%;max-width:none;margin-inline:0}
+#fitness-workouts .workout-board{width:100%;box-sizing:border-box;padding-inline:0;border:0;background:transparent;box-shadow:none}
+#fitness-workouts .workout-board>.planner-head,#fitness-workouts .workout-board>.planner-slot-grid{margin-inline:5px}
+#fitness-workouts .workout-board>.planner-pool{width:100%;box-sizing:border-box;margin-inline:0}
+@media(max-width:360px){.fitness-discovery .fit-split .fit-anatomy-controls{grid-template-columns:minmax(0,1fr) 22px;gap:2px}.fitness-discovery .fit-split .fit-anatomy-controls .fit-map-tools button{width:22px;height:22px;min-height:22px}.fitness-discovery .fit-split .fit-core-table thead .fit-facet-trigger{font-size:7px}.fitness-discovery .fit-split .fit-header-toolbar .fit-global-reset{width:15px;flex-basis:15px}}
+@media(prefers-reduced-motion:reduce){.fitness-discovery .fit-map-panel,.fitness-discovery .fit-anatomy-sidebar{animation:none!important;transition:none!important}}
