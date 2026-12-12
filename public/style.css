@@ -1355,9 +1355,11 @@ dialog.exercise-detail-card::backdrop{background:#08162e91!important;backdrop-fi
  box-sizing:border-box;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:8px auto;
  align-content:start;align-items:start;gap:1px;padding:2px 3px;
 }
-.workout-board .tcg-compact .tcg-secondary{border-left:1px solid #a8cee644}
-.workout-board .tcg-compact .tcg-micro-label{display:block;line-height:8px;margin:0;white-space:nowrap;letter-spacing:0;font-size:6.4px}
-.workout-board .tcg-compact .tcg-secondary .tcg-micro-label{font-size:6.2px}
+.workout-board .tcg-compact .exercise-tcg-muscle>.tcg-primary{grid-column:1;grid-row:1}
+.workout-board .tcg-compact .exercise-tcg-muscle>.tcg-secondary{grid-column:2;grid-row:1;border-left:1px solid #a8cee644}
+.workout-board .tcg-compact .tcg-muscle-column>.tcg-micro-label{grid-column:1;grid-row:1;display:block;line-height:8px;margin:0;white-space:nowrap;letter-spacing:0;font-size:6.8px}
+.workout-board .tcg-compact .tcg-secondary>.tcg-micro-label{font-size:6.2px}
+.workout-board .tcg-compact .tcg-muscle-column>b{grid-column:1;grid-row:2}
 .workout-board .tcg-compact .exercise-tcg-muscle b{
  display:block;min-width:0;max-width:100%;margin:0;font-size:8.5px;line-height:9px;
  white-space:normal;overflow-wrap:anywhere;overflow:visible;text-overflow:clip;-webkit-line-clamp:unset;
