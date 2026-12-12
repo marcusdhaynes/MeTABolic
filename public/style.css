@@ -1142,3 +1142,18 @@ html,body,#main,.fit-table-scroll{overflow-anchor:none;scroll-behavior:auto}
 .fitness-discovery .fit-split .fit-core-scroll{scroll-padding-top:0}
 .fitness-discovery .fit-split .fit-category-open,.fitness-discovery .fit-split .fit-core-open,.fitness-discovery .fit-split .fit-leaf-name{scroll-margin-top:2px}
 .fitness-discovery #fitness-map .muscle-region{touch-action:pan-y}
+
+/* Minimized anatomy: each control pill occupies its own full-width row. */
+.fitness-discovery .fit-split .fit-anatomy-controls{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;gap:3px}
+.fitness-discovery .fit-split .fit-scope-pill{grid-column:1;grid-row:1}
+.fitness-discovery .fit-split .fit-mode-pill{grid-column:1;grid-row:2}
+.fitness-discovery .fit-split .fit-anatomy-controls .fit-map-tools{grid-column:1;grid-row:3;justify-self:end;align-self:center}
+.fitness-discovery .fit-split .fit-anatomy-controls .fit-map-tools button{height:20px;min-height:20px;width:23px}
+.fitness-discovery .fit-split .fit-header-toolbar .fit-global-filter-line{grid-template-columns:minmax(0,1fr)}
+.fitness-discovery .fit-split .fit-core-table thead .fit-facet-trigger{flex-direction:row;justify-content:flex-start;height:22px;min-height:22px;padding-inline:4px;gap:3px;font-size:10px}
+.fitness-discovery .fit-split .fit-trigger-label{text-align:left;width:auto}
+.fitness-discovery .fit-split .fit-trigger-art{height:16px;width:19px;flex:0 0 19px}
+.fitness-discovery .fit-split .fit-category-columns{grid-template-columns:minmax(0,1fr)}
+.fitness-discovery .fit-split .fit-category-card{grid-column:1!important;grid-row:auto!important}
+.fitness-discovery .fit-split .fit-anatomy-sidebar{padding-top:29px}
+.fitness-discovery .fit-split .fit-core-scroll{min-height:0}
