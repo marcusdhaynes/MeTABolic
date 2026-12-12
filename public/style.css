@@ -1016,3 +1016,23 @@ html,body,#main,.fit-table-scroll{overflow-anchor:none;scroll-behavior:auto}
 .fitness-discovery .fit-compact-nav .fit-nav-tabs button{box-sizing:border-box;width:100%;min-width:0;min-height:25px;height:25px;justify-content:center;padding:0 3px;font-size:11px}
 #fitness-exercises,#fitness-workouts{scroll-margin-top:12px}
 @media(max-width:340px){.fitness-discovery .fit-compact-nav .fit-nav-tabs button{font-size:10px}}
+
+
+/* Full-width anatomy artwork and a single lower control row. */
+.fitness-discovery .fit-map-panel{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;align-items:stretch;gap:3px}
+.fitness-discovery #fitness-map{grid-column:1;grid-row:1;align-self:start;width:100%;min-width:0;min-height:0}
+.fitness-discovery #fitness-map .fitness-anatomy{display:block;width:100%;height:auto;max-height:none;min-height:0;aspect-ratio:504/722;transform:none;transition:none}
+.fitness-discovery .fit-anatomy-controls{grid-column:1;grid-row:2;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 28px;gap:4px;align-items:center;min-width:0}
+.fitness-discovery .fit-anatomy-controls .fit-horizontal-pill{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;width:100%;min-width:0;box-sizing:border-box;border:1px solid #a9d8ff75;border-radius:999px;padding:2px;gap:1px;background:linear-gradient(155deg,#6ca9e859,#2759928c);box-shadow:inset 0 1px 5px #dcf1ff25}
+.fitness-discovery .fit-anatomy-controls .fit-mode-pill{border-color:#a5d4e283;background:linear-gradient(155deg,#729eb95c,#35536e91)}
+.fitness-discovery .fit-anatomy-controls .fit-horizontal-pill button,.fitness-discovery .fit-anatomy-controls .fit-horizontal-pill button:first-child{display:grid;place-items:center;position:static;box-sizing:border-box;min-width:0;width:100%;height:23px;min-height:23px;border-radius:999px;padding:0 1px;margin:0;font-size:clamp(8px,2.4vw,11px);line-height:1;font-weight:650;white-space:nowrap;box-shadow:none;transform:none;transition:none}
+.fitness-discovery .fit-anatomy-controls .fit-mode-pill button{border:1px solid transparent;background:transparent;opacity:.85;color:var(--mode-text)}
+.fitness-discovery .fit-mode-pill .target{--mode-text:#c8ffdf;--mode-edge:#7ce5ac;--mode-fill:#32866f}
+.fitness-discovery .fit-mode-pill .light{--mode-text:#fff1b6;--mode-edge:#e7cc77;--mode-fill:#9a8552}
+.fitness-discovery .fit-mode-pill .avoid{--mode-text:#ffd1d8;--mode-edge:#ee9fae;--mode-fill:#a75970}
+.fitness-discovery .fit-anatomy-controls .fit-mode-pill button[aria-pressed=true]{color:var(--mode-text);border-color:var(--mode-edge);background:linear-gradient(150deg,var(--mode-fill),#28475c);box-shadow:inset 0 1px 5px #ffffff20;opacity:1}
+.fitness-discovery .fit-anatomy-controls .fit-scope-pill button[aria-pressed=true]{background:linear-gradient(140deg,#8bc9ff8c,#387dbbc9);border-color:#aee1ffb0;box-shadow:inset 0 1px 4px #c9efff45}
+.fitness-discovery .fit-anatomy-controls .fit-map-tools{grid-column:3;grid-row:1;display:grid;place-items:center;align-self:center;justify-content:center;gap:0}
+.fitness-discovery .fit-anatomy-controls .fit-map-tools button{width:28px;height:28px;min-height:28px}
+.fitness-discovery .fit-integrated-results{grid-column:1;grid-row:3}
+@media(max-width:360px){.fitness-discovery .fit-anatomy-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 25px;gap:2px}.fitness-discovery .fit-anatomy-controls .fit-horizontal-pill{padding:1px;gap:0}.fitness-discovery .fit-anatomy-controls .fit-horizontal-pill button{font-size:8px;height:22px;min-height:22px}.fitness-discovery .fit-anatomy-controls .fit-map-tools button{width:25px;height:25px;min-height:25px}}
