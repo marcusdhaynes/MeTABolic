@@ -226,6 +226,14 @@ export function createPlanner({get,date,setDate,save,render,toast,uid,target,nav
   const exercise=exercisePool().find(x=>x.id===payload.id);if(!exercise)return;
   const slot=workoutDestination(id);appendPlannedExercise(state(),slot,exercise);deckFocus.set(slot.id,slot.plannedExercises.length-1);chosen=null;save();refreshWorkoutBoard();toast('Exercise added to '+slot.label);
  }
+ // Keep the first workout as the permanent empty drop target. Extra
+ // workouts disappear when their last planned card is removed; historical
+ // activity records remain intact, even when their planner slot disappears.
+ function collapseEmptiedWorkout(slot){
+  if(!slot||!Array.isArray(slot.plannedExercises)||slot.plannedExercises.length)return;
+  if(slots('workout')[0]?.id===slot.id)return;
+  state().boardSlots=state().boardSlots.filter(x=>x.id!==slot.id);deckFocus.delete(slot.id);
+ }
  function deckDrop(payload,destinationId){
   const source=slots('workout').find(x=>x.id===payload.slot),index=Number(payload.index),entry=source?.plannedExercises?.[index];
   if(!entry||String(entry.exerciseId||entry.name)!==String(payload.id))return;
@@ -233,7 +241,7 @@ export function createPlanner({get,date,setDate,save,render,toast,uid,target,nav
   const dest=destinationId===null?null:workoutDestination(destinationId);
   if(dest&&!Array.isArray(dest.plannedExercises))dest.plannedExercises=logs('workout',dest.id).map(a=>({name:a.name,minutes:a.minutes,intensity:a.intensity,sets:a.sets||0,reps:a.reps||0,exerciseId:a.exerciseId||''}));
   const removed=movePlannedExercise(source,index,dest);if(!removed)return;
-  deckFocus.set(source.id,Math.max(0,index-1));if(dest)deckFocus.set(dest.id,dest.plannedExercises.length-1);
+  deckFocus.set(source.id,Math.max(0,index-1));if(dest)deckFocus.set(dest.id,dest.plannedExercises.length-1);collapseEmptiedWorkout(source);
   if(!dest&&removed.exerciseId&&!exerciseIds().includes(removed.exerciseId)){const snapshot=deckExercise(removed);if(snapshot)state().exercisePool=[...exercisePool(),snapshot]}
   if(!dest)active.workout='All';chosen=null;save();refreshWorkoutBoard();document.dispatchEvent(new Event('metabolic:exercise-pool-changed'));toast(dest?'Exercise moved to '+dest.label:'Exercise returned to Workout Pool');
  }
@@ -241,7 +249,7 @@ export function createPlanner({get,date,setDate,save,render,toast,uid,target,nav
   const slot=slots('workout').find(x=>x.id===id);if(!slot||!arr(slot.plannedExercises).length)return;
   const rows=slot.plannedExercises.map((a,i)=>'<div class="planner-exercise-row" data-plan-index="'+i+'"><strong>'+esc(a.name)+'</strong><div class="fields"><label>Minutes<input name="minutes" type="number" min=".1" max="1440" step="any" required value="'+a.minutes+'"></label><label>Effort<select name="intensity">'+selectOptions(['light','moderate','vigorous'],a.intensity)+'</select></label><label>Sets<input name="sets" type="number" min="0" step="1" value="'+(a.sets||0)+'"></label><label>Reps<input name="reps" type="number" min="0" step="1" value="'+(a.reps||0)+'"></label></div><button type="button" data-remove-planned>Remove</button></div>').join('');
   const read=(v,d)=>[...d.querySelectorAll('[data-plan-index]')].map((el,i)=>({...slot.plannedExercises[Number(el.dataset.planIndex)],minutes:Number(v.getAll('minutes')[i]),intensity:v.getAll('intensity')[i],sets:Number(v.getAll('sets')[i]),reps:Number(v.getAll('reps')[i])}));
-  const d=dialog(slot.label,'<p class="muted">Planned exercises · nothing is logged until you mark the workout performed. Adjust the suggested durations and effort.</p>'+rows+'<div class="actions"><button type="button" data-save-planned>Save As Workout</button><button type="button" data-log-planned>Log As Performed</button></div>',(v,d)=>{const entries=read(v,d);if(entries.some(x=>!activityOK(x)))throw Error('Enter valid durations.');slot.plannedExercises=entries;save();refreshWorkoutBoard();toast('Workout updated')});
+  const d=dialog(slot.label,'<p class="muted">Planned exercises · nothing is logged until you mark the workout performed. Adjust the suggested durations and effort.</p>'+rows+'<div class="actions"><button type="button" data-save-planned>Save As Workout</button><button type="button" data-log-planned>Log As Performed</button></div>',(v,d)=>{const entries=read(v,d);if(entries.some(x=>!activityOK(x)))throw Error('Enter valid durations.');slot.plannedExercises=entries;collapseEmptiedWorkout(slot);save();refreshWorkoutBoard();toast('Workout updated')});
   d.querySelectorAll('[data-remove-planned]').forEach(b=>b.onclick=()=>b.closest('[data-plan-index]').remove());
   d.querySelector('[data-save-planned]').onclick=()=>{const f=d.querySelector('form');if(!f.reportValidity())return;const entries=read(new FormData(f),d);if(!entries.length)return toast('Add an exercise first.');slot.plannedExercises=entries;const card={id:uid(),name:slot.label,category:'Full',activities:clone(entries)};state().workoutCards.push(card);d.close();commit('Workout saved')};
   d.querySelector('[data-log-planned]').onclick=()=>{const f=d.querySelector('form');if(!f.reportValidity())return;const entries=read(new FormData(f),d);if(!entries.length)return toast('Add an exercise first.');if(logs('workout',slot.id).length&&!confirm('Replace the logged activities for this workout?'))return;slot.plannedExercises=entries;logShortcut(state(),'workout',{id:slot.id,name:slot.label,activities:entries},slot,date(),uid);d.close();commit('Workout logged as performed')};
