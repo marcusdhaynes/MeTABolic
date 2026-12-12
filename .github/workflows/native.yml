@@ -7,6 +7,8 @@ on:
       - 'public/**'
       - 'scripts/catalog.py'
       - 'scripts/vendor.mjs'
+      - 'scripts/build-anatomy.mjs'
+      - 'scripts/anatomy-engine.mjs'
       - 'scripts/version-shell.mjs'
       - '.github/workflows/native.yml'
   workflow_dispatch:
@@ -27,6 +29,8 @@ jobs:
           node-version: '24'
       - run: python3 scripts/catalog.py
       - run: npm install --no-save --package-lock=false @zxing/browser@0.1.5 && node scripts/vendor.mjs
+      - name: Bundle detailed anatomical meshes
+        run: npm install --no-save --package-lock=false three@0.180.0 esbuild@0.25.10 && node scripts/build-anatomy.mjs
       - run: node scripts/check-data.mjs
       - run: node scripts/version-shell.mjs public
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f

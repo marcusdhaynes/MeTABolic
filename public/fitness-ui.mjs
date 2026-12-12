@@ -12,9 +12,20 @@ export function createFitness(){
  const resetCategories=()=>{collapsedGroups.clear();categoryOrder.forEach(g=>collapsedGroups.add(g))};
  let mode='target',scope='pairs',sideSelected={},selected={},opts={sort:'name',dir:'asc',q:'',match:'any'},view='table',items=[],loaded=false,pending=null,limit=24,open=new Set(),openDeviations=new Set(),openVariants=new Set(),activeFamily='',tag='',savedOnly=false,splitAnatomy=false;let saved=[];try{saved=JSON.parse((localStorage.getItem('metabolic-fitness-saved-exercises')??localStorage.getItem('metabolic-fitness-saved'))||'[]');if(!Array.isArray(saved))saved=[]}catch{}
  let movementFilters={},anatomyRotation=0,anatomyModel='androgynous';try{anatomyModel=normalizeAnatomyModel(localStorage.getItem('metabolic-anatomy-model'))}catch{}
- function modelSettings(){return '<div class="fit-model-preferences" role="group" aria-label="Anatomy model">'+ANATOMY_MODELS.map(k=>'<button type="button" data-anatomy-model="'+k+'" aria-pressed="'+(anatomyModel===k)+'">'+title(k)+'</button>').join('')+'</div><p class="muted">Choose the anatomical visualization. The default is androgynous.</p>'}
+ function modelSettings(){return '<div class="fit-model-preferences" role="group" aria-label="Anatomy model">'+ANATOMY_MODELS.map(k=>'<button type="button" data-anatomy-model="'+k+'" aria-pressed="'+(anatomyModel===k)+'">'+title(k)+'</button>').join('')+'</div><p class="muted">Choose the anatomical visualization. The default blends paired geometry. <a href="anatomy-licenses.txt" target="_blank" rel="noopener">Anatomy asset credits</a>.</p>'}
  function setModel(k){anatomyModel=normalizeAnatomyModel(k);try{localStorage.setItem('metabolic-anatomy-model',anatomyModel)}catch{}document.querySelectorAll('[data-anatomy-model]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.anatomyModel===anatomyModel)));redrawAnatomy()}
- function redrawAnatomy(){const map=root()?.querySelector('#fitness-map');if(!map)return;map.innerHTML=anatomyMap(sideSelected,anatomyModel,anatomyRotation);previewMuscle(null)}
+ let meshView=null,meshHost=null,meshModel='',meshToken=0,meshImport=null;
+ function syncMesh(){if(meshView)meshView.setSelection(sideSelected,[...keysFor(hoveredMuscle)],mode)}
+ async function mountMesh(){const map=root()?.querySelector('#fitness-map');if(!map||meshHost===map&&meshModel===anatomyModel)return;
+  if(meshView){anatomyRotation=meshView.getRotation();meshView.dispose();meshView=null}
+  meshHost=map;meshModel=anatomyModel;const token=++meshToken;map.dataset.meshStatus='loading';
+  try{meshImport??=import('./anatomy-engine.mjs');const engine=await meshImport;if(token!==meshToken||!map.isConnected)return;
+   const v=await engine.createAnatomyView(map,{model:anatomyModel,rotation:anatomyRotation,onSelect(hit){const keys=anatomySelectionKeys(hit.muscle,hit.side,scope);if(keys.length){sideSelected=applyAnatomySelection(sideSelected,keys,mode);refreshMap()}},onHover(hit){if(meshView)meshView.setSelection(sideSelected,hit?anatomySelectionKeys(hit.muscle,hit.side,scope):[],mode)}});
+   if(token!==meshToken||!map.isConnected){v?.dispose();return}if(!v)throw Error('Mesh unavailable');meshView=v;map.dataset.meshStatus='ready';syncMesh()
+  }catch(e){if(token===meshToken&&map.isConnected){map.dataset.meshStatus='unavailable';map.title='Detailed anatomy unavailable; simplified selection map retained.'}}
+ }
+ function redrawAnatomy(){const map=root()?.querySelector('#fitness-map');if(!map)return;if(meshView&&meshHost===map){if(meshModel!==anatomyModel)mountMesh();return}map.innerHTML=anatomyMap(sideSelected,anatomyModel,anatomyRotation);previewMuscle(null);mountMesh()}
+
  document.addEventListener('click',e=>{const b=e.target.closest?.('[data-anatomy-model]');if(b)setModel(b.dataset.anatomyModel)});
 
  const facetFields=[['equipment','Equipment'],['position','Position'],['angle','Angle'],['direction','Direction'],['placement','Placement'],['grip','Grip'],['stance','Stance'],['category','Training Type']].map(([key,label])=>({key,label}));
@@ -204,12 +215,12 @@ export function createFitness(){
   if(focus&&!out.contains(document.activeElement)){const buttons=out.querySelectorAll('[data-fit]');for(const button of buttons){if(button.dataset.fit===focus[0]&&button.dataset.value===focus[1]){button.focus({preventScroll:true});break}}}
 
  }
- async function mount(){if(!root())return;observeAnatomy();if(loaded){if(opts.q){const matches=currentMatrix();for(const g of matches)collapsedGroups.delete(familyGroup(g.name));if(matches.length===1)open.add(matches[0].name)}result();return}if(!pending)pending=loadExerciseCatalog().then(d=>{items=d.items;const known=new Set(items.map(e=>String(e.id)));let legacy=false;try{legacy=localStorage.getItem('metabolic-fitness-saved-exercises')===null}catch{}saved=[...new Set(saved.flatMap(id=>legacy?items.filter(e=>familyName(e)===id||legacyFamilyName(e)===id).map(e=>String(e.id)):known.has(String(id))?[String(id)]:[]))];try{localStorage.setItem('metabolic-fitness-saved-exercises',JSON.stringify(saved))}catch{}loaded=true;matrixCache=null}).catch(()=>{}).finally(()=>{pending=null});await pending;const r=root();if(!r)return;for(const [k] of [...controls,...extras]){const el=r.querySelector('[data-fit-filter="'+k+'"]');if(el)el.innerHTML=options(k)}if(opts.q){const matches=currentMatrix();for(const g of matches)collapsedGroups.delete(familyGroup(g.name));if(matches.length===1)open.add(matches[0].name)}result()}
+ async function mount(){if(!root())return;observeAnatomy();mountMesh();if(loaded){if(opts.q){const matches=currentMatrix();for(const g of matches)collapsedGroups.delete(familyGroup(g.name));if(matches.length===1)open.add(matches[0].name)}result();return}if(!pending)pending=loadExerciseCatalog().then(d=>{items=d.items;const known=new Set(items.map(e=>String(e.id)));let legacy=false;try{legacy=localStorage.getItem('metabolic-fitness-saved-exercises')===null}catch{}saved=[...new Set(saved.flatMap(id=>legacy?items.filter(e=>familyName(e)===id||legacyFamilyName(e)===id).map(e=>String(e.id)):known.has(String(id))?[String(id)]:[]))];try{localStorage.setItem('metabolic-fitness-saved-exercises',JSON.stringify(saved))}catch{}loaded=true;matrixCache=null}).catch(()=>{}).finally(()=>{pending=null});await pending;const r=root();if(!r)return;for(const [k] of [...controls,...extras]){const el=r.querySelector('[data-fit-filter="'+k+'"]');if(el)el.innerHTML=options(k)}if(opts.q){const matches=currentMatrix();for(const g of matches)collapsedGroups.delete(familyGroup(g.name));if(matches.length===1)open.add(matches[0].name)}result()}
  function jumpToSection(id){closeMenu();document.getElementById(id)?.scrollIntoView({block:'start',inline:'nearest',behavior:'instant'})}
  function refreshTags(){root()?.querySelectorAll('[data-fit=tag]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.value==='Saved'?savedOnly:!savedOnly&&(tag||'All')===x.dataset.value)));root()?.querySelectorAll('[data-fit=library]').forEach(x=>x.setAttribute('aria-pressed',String(savedOnly)))}
  let anatomyFrame=0;
  function refreshMap(defer=false){
-  const r=root();if(!r)return;selected=projectAnatomySelection(sideSelected);
+  const r=root();if(!r)return;selected=projectAnatomySelection(sideSelected);syncMesh();
   r.querySelectorAll('[data-muscle-id]').forEach(el=>{const k=el.dataset.muscleId;el.classList.remove('target','light','avoid');if(sideSelected[k])el.classList.add(sideSelected[k]);const keys=anatomySelectionKeys(el.dataset.muscle,el.dataset.muscleSide,scope);el.setAttribute('aria-pressed',String(keys.length>0&&keys.every(id=>sideSelected[id]===mode)))});
   limit=24;if(defer){if(!anatomyFrame)anatomyFrame=requestAnimationFrame(()=>{anatomyFrame=0;result()})}else{if(anatomyFrame){cancelAnimationFrame(anatomyFrame);anatomyFrame=0}result()}
  }
@@ -232,7 +243,7 @@ export function createFitness(){
  document.addEventListener('pointerdown',e=>{
   if(menuKey&&!e.target.closest?.('.fit-facet-popover,[data-fit=facet-menu]'))closeMenu();
   const b=e.target.closest?.('[data-fit=mode]');if(b&&root()?.contains(b)&&e.button===0){suppressModeClick=null;heldMode={button:b,id:e.pointerId,at:performance.now()};b.classList.remove('hold-released');b.classList.add('is-held');return}
-  const map=e.target.closest?.('#fitness-map');if(map&&root()?.contains(map)&&e.button===0&&!e.shiftKey){orbit={id:e.pointerId,x:e.clientX,y:e.clientY,initial:anatomyRotation,moved:false};return}
+  const map=e.target.closest?.('#fitness-map');if(e.target.closest?.('.anatomy-mesh-canvas'))return;if(map&&root()?.contains(map)&&e.button===0&&!e.shiftKey){orbit={id:e.pointerId,x:e.clientX,y:e.clientY,initial:anatomyRotation,moved:false};return}
   const m=e.target.closest?.('[data-muscle-id]');if(!m||!root()?.contains(m)||e.button!==0)return;
   paint={id:e.pointerId,x:e.clientX,y:e.clientY,start:m,seen:new Set(),moved:false};previewMuscle(m)
  });
@@ -251,7 +262,7 @@ export function createFitness(){
  document.addEventListener('contextmenu',e=>{if(e.target.closest?.('[data-fit=mode]')&&root()?.contains(e.target))e.preventDefault()});
  document.addEventListener('keydown',e=>{const m=e.target.closest?.('[data-muscle-id]');if(m&&root()?.contains(m)&&['Enter',' '].includes(e.key)){e.preventDefault();setMuscle(m)}});
  document.addEventListener('keydown',e=>{if(!menuKey)return;if(e.key==='Escape'){e.preventDefault();closeMenu(true);return}if(!['ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Home','End'].includes(e.key)||!e.target.closest?.('.fit-facet-popover'))return;const grid=e.target.closest('.fit-menu-grid');if(!grid)return;e.preventDefault();const buttons=[...grid.querySelectorAll('.fit-menu-option')],i=buttons.indexOf(document.activeElement),delta={ArrowDown:1,ArrowUp:-1,ArrowLeft:-4,ArrowRight:4}[e.key]||0;buttons[e.key==='Home'?0:e.key==='End'?buttons.length-1:Math.max(0,Math.min(buttons.length-1,i+delta))]?.focus()});
- window.addEventListener('hashchange',()=>closeMenu(),{capture:true});
+ window.addEventListener('hashchange',()=>{closeMenu();if(meshView){anatomyRotation=meshView.getRotation();meshView.dispose();meshView=null}meshHost=null;meshToken++},{capture:true});
  window.addEventListener('resize',()=>{if(menuKey)positionMenu()});
  let menuPositionFrame=0;document.addEventListener('scroll',e=>{if(menuKey&&!e.target.closest?.('.fit-facet-popover')&&!menuPositionFrame)menuPositionFrame=requestAnimationFrame(()=>{menuPositionFrame=0;if(menuKey){if(!menuAnchor?.isConnected)closeMenu();else positionMenu()}})},{capture:true,passive:true});
  return {panel,mount,query,modelSettings}
