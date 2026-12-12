@@ -23,3 +23,10 @@ test('compact secondary muscle uses recorded catalogue order and never fabricate
 });
 
 test('deck moves preserve configured exercise data and do not log activity',()=>{const d=fresh(),a={id:'a',kind:'workout',date,label:'A'},b={id:'b',kind:'workout',date,label:'B'};appendPlannedExercise(d,a,{id:'row',name:'Row'});appendPlannedExercise(d,a,{id:'squat',name:'Squat'});a.plannedExercises[0].sets=4;assert.equal(movePlannedExercise(a,0,a),null);const entry=movePlannedExercise(a,0,b);assert.equal(entry.sets,4);assert.equal(b.plannedExercises[0].exercise.id,'row');assert.equal(a.plannedExercises.length,1);assert.equal(movePlannedExercise(b,0).exerciseId,'row');assert.equal(b.plannedExercises.length,0);assert.equal(d.moves.length,0)});
+
+test('old emptied secondary workout decks are removed without removing the first or untouched slots',()=>{
+ const slot=(id,label,plannedExercises)=>({id,kind:'workout',date,label,...(plannedExercises===undefined?{}:{plannedExercises})});
+ const active={name:'Curl',minutes:10,intensity:'moderate'};
+ const p=cleanPlanner({boardSlots:[slot('first','Workout 01',[]),slot('stale','Workout 02',[]),slot('unused','Workout 03'),slot('active','Workout 04',[active]),{...slot('other-date','Workout 01',[]),date:'2026-12-10'}]});
+ assert.deepEqual(p.boardSlots.map(x=>x.id),['first','unused','active','other-date']);
+});
