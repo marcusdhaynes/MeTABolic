@@ -63,8 +63,11 @@ export function exerciseCardFacts(x){
  const level=String(x.level||'').toLowerCase(),rank={beginner:1,intermediate:2,expert:3,advanced:3}[level]||0;
  const muscleNames=arr(x.primaryMuscles).filter(Boolean).map(label);
  const target=muscleNames.length?muscleNames[0]+(muscleNames.length>1?' +'+(muscleNames.length-1):''):'Not Recorded';
+ // The catalogue supplies secondary muscles in source order, not measured activation rankings.
+ const secondaryNames=[...new Set(arr(x.secondaryMuscles).filter(v=>typeof v==='string'&&v.trim()).map(v=>label(v.trim())))];
+ const secondaryTarget=secondaryNames[0]||'—';
  const equipment=x.equipment==='body only'?'Bodyweight':label(x.equipment)||'Not Recorded';
- return {kind,category:label(x.category)||'Exercise',rank,level:label(x.level)||'Not Recorded',target,muscles:muscleNames.join(', ')||'Not Recorded',equipment,mechanic:label(x.mechanic),force:label(x.force)};
+ return {kind,category:label(x.category)||'Exercise',rank,level:label(x.level)||'Not Recorded',target,muscles:muscleNames.join(', ')||'Not Recorded',secondaryTarget,secondaryMuscles:secondaryNames.join(', ')||'Not Recorded',equipment,mechanic:label(x.mechanic),force:label(x.force)};
 }
 function exerciseCategories(x){
  const muscle=[...arr(x.primaryMuscles),...arr(x.secondaryMuscles)].join(' ').toLowerCase(),found=new Set(workoutPoolCategories({name:x.name,category:x.category,activities:[{name:x.name}]}));
@@ -165,14 +168,14 @@ export function createPlanner({get,date,setDate,save,render,toast,uid,target,nav
   const mark={strength:'<path d="M2 7v6m3-8v10m10-10v10m3-8v6M5 10h10"/>',cardio:'<path d="M2 10h4l2-5 4 10 2-5h4"/>',mobility:'<circle cx="10" cy="4" r="2"/><path d="m3 10 7-4 7 4m-7-4v6l-5 5m5-5 5 5"/>',power:'<path d="m11 2-8 10h6l-1 6 9-10h-6z"/>'}[f.kind];
   const emblem='<svg class="tcg-type-emblem" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">'+mark+'</svg>';
   const levelDots=Array.from({length:3},(_,n)=>'<i class="'+(n<f.rank?'lit':'')+'"></i>').join('');
-  const summary=[x.name,f.category,f.equipment,'Primary: '+f.muscles,'Difficulty: '+f.level,f.mechanic,f.force].filter(Boolean).join(' · ');
+  const summary=[x.name,f.category,f.equipment,'Primary: '+f.muscles,'Secondary: '+f.secondaryMuscles,'Difficulty: '+f.level,f.mechanic,f.force].filter(Boolean).join(' · ');
   return '<article class="planner-mini exercise-tcg tcg-compact'+(selected?' picked':'')+'" '+(deck?'data-deck-card="'+esc(deck.slot)+'" data-deck-index="'+deck.index+'" data-drag-kind="deck-exercise" data-drag-slot="'+esc(deck.slot)+'" data-drag-index="'+deck.index+'"':'data-exercise-card="'+esc(x.id)+'" data-drag-kind="exercise"')+' data-tcg-kind="'+f.kind+'" draggable="false" data-drag-id="'+esc(x.id)+'" title="'+esc(summary)+'">'+
   '<div class="exercise-tcg-head"><b>'+esc(x.name)+'</b><button type="button" class="tcg-inspect" data-board="'+(deck?'deck-detail':'exercise-detail')+'" data-kind="exercise" data-id="'+esc(deck?deck.slot:x.id)+'" data-value="'+(deck?deck.index:'')+'" aria-label="View '+esc(x.name)+'" title="View Exercise"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="6.5" cy="6.5" r="3.7"/><path d="m9.3 9.3 4 4"/></svg></button></div>'+
   '<button class="planner-card-main exercise-tcg-main" data-board="'+(deck?'deck-main':'exercise-pick')+'" data-kind="'+(deck?'workout':'exercise')+'" data-id="'+esc(deck?deck.slot:x.id)+'" aria-pressed="'+selected+'" aria-label="'+esc((deck?'Edit workout: ':'Select ')+summary)+'">'+
   '<span class="exercise-tcg-art">'+icon('workout')+(src?'<img draggable="false" loading="lazy" decoding="async" alt="'+esc(x.name)+'" src="'+esc(src)+'">':'')+'<span class="tcg-art-emblem">'+emblem+'</span></span>'+
   '<span class="tcg-classline"><span>'+esc(f.category)+'</span><span>'+esc(f.mechanic||f.force||'')+'</span></span>'+
   '<span class="exercise-tcg-type" title="'+esc(f.equipment)+'">'+esc(f.equipment)+'</span>'+
-  '<span class="exercise-tcg-muscle" title="'+esc(f.muscles)+'"><span class="tcg-micro-label">Primary</span><b>'+esc(f.target)+'</b></span>'+
+  '<span class="exercise-tcg-muscle"><span class="tcg-muscle-column tcg-primary" title="'+esc(f.muscles)+'"><span class="tcg-micro-label">Primary</span><b>'+esc(f.target)+'</b></span><span class="tcg-muscle-column tcg-secondary" title="'+esc(f.secondaryMuscles)+'"><span class="tcg-micro-label">Secondary</span><b>'+esc(f.secondaryTarget)+'</b></span></span>'+
   '</button><div class="tcg-footer" aria-label="'+esc('Difficulty: '+f.level)+'"><span class="tcg-difficulty" title="'+esc(f.level)+'">'+levelDots+'</span><span class="tcg-level">'+esc(f.level==='Not Recorded'?'—':f.level)+'</span>'+
   (deck?'<button type="button" class="tcg-return" data-board="deck-return" data-kind="workout" data-id="'+esc(deck.slot)+'" data-value="'+deck.index+'" aria-label="Return '+esc(x.name)+' to pool" title="Return To Pool">↩</button>':'<button type="button" class="exercise-tcg-star" data-board="exercise-unstar" data-kind="exercise" data-id="'+esc(x.id)+'" aria-label="Remove '+esc(x.name)+' from pool" title="Remove From Pool">★</button>')+'</div></article>'
  }
