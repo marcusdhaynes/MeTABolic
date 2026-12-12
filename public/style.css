@@ -1055,3 +1055,16 @@ html,body,#main,.fit-table-scroll{overflow-anchor:none;scroll-behavior:auto}
 .planner-pool-help p{font-size:13px;line-height:1.5}
 @media(max-width:590px){.workout-board .workout-pool-tabs{gap:2px}.workout-board .workout-pool-tabs button{font-size:9px;padding:3px 4px;min-height:22px}.workout-board .planner-view-switch .planner-create-workout{padding-inline:6px;font-size:10px}}
 @media(max-width:360px){.workout-board .workout-pool-tabs button{font-size:8px;padding-inline:3px}}
+
+
+/* One compact category rail, with an independent fixed layout selector. */
+.workout-board .workout-pool-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px;min-width:0;width:100%;direction:ltr}
+.workout-board .workout-pool-controls .workout-pool-tabs{grid-column:1;grid-row:1;min-width:0;width:100%;box-sizing:border-box;overflow-x:auto;overflow-y:hidden;flex-wrap:nowrap;align-items:center;padding:2px 1px;scroll-behavior:auto;scroll-snap-type:none;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+.workout-board .workout-pool-controls .workout-pool-tabs button{flex:0 0 auto}
+.workout-board .workout-view-pill{grid-column:2;grid-row:1;display:grid;grid-template-columns:repeat(3,24px);align-items:center;gap:1px;padding:2px;margin:0;box-sizing:border-box;flex:none;border:1px solid #a9d8ff75;border-radius:999px;background:linear-gradient(155deg,#6ca9e859,#2759928c);box-shadow:inset 0 1px 5px #dcf1ff25}
+.workout-board .workout-view-pill button{display:grid;place-items:center;box-sizing:border-box;width:24px;height:24px;min-height:24px;padding:0;margin:0;border-radius:999px;border:1px solid transparent;background:transparent;box-shadow:none;line-height:1;transform:none!important;transition:none}
+.workout-board .workout-view-pill button[aria-pressed=true]{background:linear-gradient(140deg,#51dcdd70,#285d9670);border-color:#a9fff5;box-shadow:inset 0 0 5px #9bf9ef44;color:var(--text)}
+.workout-board .workout-view-pill .planner-icon{display:block;width:15px;height:15px;margin:0;stroke-width:1.8;pointer-events:none}
+.workout-board .workout-pool-footer{display:flex;justify-content:flex-end;min-width:0}
+.workout-board .workout-pool-footer .planner-create-workout{font-size:10px;line-height:1.1;min-height:23px;padding:3px 8px;white-space:nowrap}
+@media(max-width:360px){.workout-board .workout-pool-controls{gap:2px}.workout-board .workout-view-pill{grid-template-columns:repeat(3,22px);padding:1px}.workout-board .workout-view-pill button{width:22px;height:22px;min-height:22px}.workout-board .workout-view-pill .planner-icon{width:14px;height:14px}}

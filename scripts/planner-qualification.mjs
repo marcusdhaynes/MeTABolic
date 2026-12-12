@@ -12,6 +12,18 @@ await work.locator('[data-board=pool-info]').click();assert.ok(await p.locator('
 await work.locator('[data-board=tab][data-value=Lower]').click();assert.ok(await work.locator('[data-board=pick]').count());await work.locator('[data-board=tab][data-value=All]').click();assert.equal(await work.locator('[data-board=pick]').count(),3);
 const workoutGeometry=await work.evaluate(el=>{const grid=el.querySelector('.planner-slot-grid').getBoundingClientRect(),slot=el.querySelector('.planner-slot').getBoundingClientRect(),bubble=el.querySelector('.planner-bubble').getBoundingClientRect(),bs=[...el.querySelectorAll('.workout-pool-tabs button')].map(b=>b.getBoundingClientRect());return {center:Math.abs(slot.x+slot.width/2-grid.x-grid.width/2)<1,adjacent:bubble.left>slot.right,oneRow:bs.every(b=>Math.abs(b.top-bs[0].top)<1)}});
 assert.ok(Object.values(workoutGeometry).every(Boolean),JSON.stringify(workoutGeometry));
+for(const width of [320,390,768,1280]){
+ await p.setViewportSize({width,height:844});
+ const layout=await work.evaluate(el=>{const rail=el.querySelector('.workout-pool-tabs'),pill=el.querySelector('.workout-view-pill'),a=rail.getBoundingClientRect(),b=pill.getBoundingClientRect(),buttons=[...pill.querySelectorAll('button')];return {left:a.right<=b.left+1,center:Math.abs(a.y+a.height/2-b.y-b.height/2)<1,icons:buttons.length===3&&buttons.every(x=>{const r=x.getBoundingClientRect(),i=x.querySelector('svg').getBoundingClientRect();return !x.textContent.trim()&&!!x.getAttribute('aria-label')&&Math.abs(r.x+r.width/2-i.x-i.width/2)<1&&Math.abs(r.y+r.height/2-i.y-i.height/2)<1}),overflow:widthSafe(rail),functionality:buttons.filter(x=>x.getAttribute('aria-pressed')==='true').length===1};function widthSafe(x){return getComputedStyle(x).overflowX==='auto'}});
+ assert.ok(Object.values(layout).every(Boolean),'pool control geometry '+width+': '+JSON.stringify(layout));
+}
+await p.setViewportSize({width:390,height:844});
+const rail=work.locator('.workout-pool-tabs'),pill=work.locator('.workout-view-pill');
+const scrollBefore=await rail.evaluate(el=>{el.scrollLeft=el.scrollWidth;return el.scrollLeft});assert.ok(scrollBefore>0,'category rail must scroll on mobile');
+const pillBefore=await pill.boundingBox();await work.locator('[data-board=view][data-value=grid]').click();assert.equal(await work.locator('.mode-grid').count(),1);assert.ok(Math.abs(await rail.evaluate(el=>el.scrollLeft)-scrollBefore)<1,'view change retains category scroll');
+const pillAfter=await pill.boundingBox();assert.ok(Math.abs(pillAfter.x-pillBefore.x)<1,'view selector stays fixed horizontally');
+await work.locator('[data-board=view][data-value=scroller]').click();await rail.evaluate(el=>el.scrollLeft=0);
+
 assert.equal(await p.getByText('Nutrient compass',{exact:true}).count(),0);
 assert.equal(await p.locator('.aurora-home .planner-balance-chart,.aurora-home .schedule-disclaimer').count(),0);
 for(const board of [meal,work]){
