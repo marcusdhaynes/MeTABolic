@@ -1164,3 +1164,7 @@ html,body,#main,.fit-table-scroll{overflow-anchor:none;scroll-behavior:auto}
 .fitness-discovery #fitness-map[data-mesh-status=ready]>.fitness-anatomy,.fitness-discovery #fitness-map[data-mesh-status=loading]>.fitness-anatomy{opacity:0;pointer-events:none}
 .fitness-discovery #fitness-map[data-mesh-status=loading]::after{content:"Loading Anatomy";position:absolute;inset:0;display:grid;place-items:center;color:#9bc6ff;font-size:12px;pointer-events:none}
 .fitness-discovery #fitness-map[data-mesh-status=unavailable]::after{content:"Simplified Fallback";position:absolute;bottom:12px;left:0;right:0;text-align:center;color:#9bc6ff;font-size:9px;pointer-events:none}
+
+/* Single opaque muscle model, without X-ray or duplicate figures. */
+.fitness-discovery #fitness-map[data-mesh-status=ready]{background:#071327}
+.fitness-discovery #fitness-map[data-mesh-status=ready]>.fitness-anatomy{visibility:hidden}

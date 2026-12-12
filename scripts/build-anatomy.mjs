@@ -1,11 +1,15 @@
 import {build} from 'esbuild';
 import {writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
-const root=new URL('../public/',import.meta.url),upstream='https://raw.githubusercontent.com/slfresh/fitmitwith-anatomy-atlas/4120ee68b6604b8f2f69105d6de6166fad4734c4/';
-async function download(path){let last;for(let i=0;i<3;i++){try{const r=await fetch(upstream+path,{signal:AbortSignal.timeout(90000)});if(!r.ok)throw Error('HTTP '+r.status+' '+path);return Buffer.from(await r.arrayBuffer())}catch(e){last=e}}throw last}
-function verify(b){if(b.length<100000||b.toString('ascii',0,4)!=='glTF'||b.readUInt32LE(4)!==2||b.readUInt32LE(8)!==b.length)throw Error('Invalid GLB');const j=JSON.parse(b.toString('utf8',20,20+b.readUInt32LE(12)));if((j.meshes?.length||0)<100)throw Error('Expected detailed named anatomy');return j}
-// Exact published SHA-256 and mesh counts from the pinned atlas metadata.
-const expected={male:{bytes:2545068,meshes:221,sha256:'d80bebc4045069b660ca8e7afe599d76d15ccc7d96410b3727c600ef01d24e54'},female:{bytes:2590800,meshes:223,sha256:'cf5350b62fdb42702b9227a4e8ec4fc1a7bffffef2601cc1c7cc57a72b3bfc99'}};
-for(const sex of ['male','female']){const b=await download('models/full-body-'+sex+'-mobile.glb');const j=verify(b),e=expected[sex];if(b.length!==e.bytes||j.meshes.length!==e.meshes||createHash('sha256').update(b).digest('hex')!==e.sha256)throw Error('Pinned anatomy asset integrity mismatch: '+sex);await writeFile(new URL('anatomy-'+sex+'.glb',root),b);console.log(sex+' anatomy: '+j.meshes.length+' meshes, '+b.length+' bytes')}
-const credits=await download('ATTRIBUTION.txt'),license=await download('LICENSE'),upstreamLicense=await download('upstream/Z-Anatomy-LICENSE.txt');await writeFile(new URL('anatomy-licenses.txt',root),Buffer.concat([credits,Buffer.from('\nMeTABolic adaptation: blue X-ray shading and paired mesh midpoint. CC BY-SA 4.0. https://creativecommons.org/licenses/by-sa/4.0/\n'),license,Buffer.from('\n\nUpstream license:\n'),upstreamLicense]));
+const root=new URL('../public/',import.meta.url),upstream='https://raw.githubusercontent.com/heatsy-app/heatsy-body-model/6cf6a0ae7c63bcffca1137ddcec14a31b7254a6d/';
+async function download(path,sha,bytes){let last;for(let i=0;i<3;i++){try{const r=await fetch(upstream+path,{signal:AbortSignal.timeout(90000)});if(!r.ok)throw Error('HTTP '+r.status+' '+path);const b=Buffer.from(await r.arrayBuffer());if((bytes&&b.length!==bytes)||(sha&&createHash('sha256').update(b).digest('hex')!==sha))throw Error('Integrity mismatch '+path);return b}catch(e){last=e}}throw last}
+const b=await download('model/body_superficial.app5m.glb','ce9859de013c2ee9713dbe3158275208b57be1b4ff31957eca87195b991c0ab1',4357304);
+if(b.toString('ascii',0,4)!=='glTF'||b.readUInt32LE(4)!==2||b.readUInt32LE(8)!==b.length)throw Error('Invalid GLB');
+const j=JSON.parse(b.toString('utf8',20,20+b.readUInt32LE(12)));if(!j.meshes?.some(m=>m.primitives.some(p=>p.attributes._PART_ID!==undefined)))throw Error('Missing muscle IDs');
+await writeFile(new URL('anatomy-surface.glb',root),b);
+const vocab=await download('data/muscles.json','da930e89dd70ac65b2a960df3bf20321898a5171716400a14dc620e6dedc9883',51635);
+await writeFile(new URL('anatomy-vocabulary.json',root),vocab);
+const notice=await download('NOTICE.md'),license=await download('LICENSE','28a9529c7d0bb4dc51f4bf5c116a3d16ef247a052f7591466768ddf563fd1cf5',20138);
+await writeFile(new URL('anatomy-licenses.txt',root),Buffer.concat([notice,Buffer.from('\nMeTABolic adaptation: opaque blue muscle shading, muscle selection mapping, optional illustrative body proportions. Derived model CC BY-SA 4.0. https://creativecommons.org/licenses/by-sa/4.0/\n'),license]));
 await build({entryPoints:['scripts/anatomy-engine.mjs'],bundle:true,format:'esm',outfile:'public/anatomy-engine.mjs',minify:true,legalComments:'inline',target:'es2022'});
+console.log('Verified single superficial anatomy GLB and muscle vocabulary');
