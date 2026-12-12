@@ -1402,3 +1402,37 @@ dialog.exercise-detail-card::backdrop{background:#08162e91!important;backdrop-fi
 .planner-drag-ghost.tcg-drag-preview{padding:0;border:0;background:none;box-shadow:none;border-radius:0;width:auto;max-width:none;will-change:transform;filter:drop-shadow(0 6px 12px #07172f80);pointer-events:none}
 .tcg-drag-preview .tcg-compact{margin:0!important;transform:none!important;pointer-events:none!important}
 @media(prefers-reduced-motion:no-preference){.workout-deck-stack .tcg-compact:not(.tcg-lifted){animation:deck-settle .15s ease-out both}@keyframes deck-settle{from{transform:translateY(-3px);opacity:.85}to{transform:translateY(0);opacity:1}}}
+
+/* Compact Fitness workspace: model and catalogue share the first row. */
+.fitness-discovery .fit-map-panel>.fit-map-maximize{
+ grid-column:1;grid-row:1;align-self:start;justify-self:end;position:relative;z-index:8;
+ width:24px;height:24px;min-width:24px;min-height:24px;padding:0;margin:4px;display:grid;place-items:center;border-radius:6px;
+}
+.fitness-discovery .fit-map-maximize svg{width:15px;height:15px;pointer-events:none}
+.fitness-discovery .fit-map-panel .fit-anatomy-sidebar>.fit-top-actions{
+ position:relative;inset:auto;display:grid;grid-template-columns:23px minmax(0,1fr) 23px;gap:2px;align-items:center;width:100%;flex:0 0 auto;min-height:23px;
+}
+.fitness-discovery .fit-top-actions>[data-fit=library]{grid-column:1;grid-row:1}
+.fitness-discovery .fit-top-actions>.fit-searchform{grid-column:2;grid-row:1;height:23px;min-height:23px;min-width:0}
+.fitness-discovery .fit-top-actions>[data-fit=clear]{grid-column:3;grid-row:1}
+.fitness-discovery .fit-map-panel .fit-top-actions>button{width:23px;height:23px;min-width:23px;min-height:23px}
+.fitness-discovery .fit-map-panel .fit-top-actions .fit-searchform button{width:17px;height:17px;min-width:17px;min-height:17px;flex:0 0 17px}
+.fitness-discovery .fit-map-panel .fit-split .fit-anatomy-sidebar,.fitness-discovery .fit-map-panel.fit-split>.fit-anatomy-sidebar{padding-top:0;gap:3px}
+.fitness-discovery .fit-map-panel{padding:3px;gap:3px}
+.fitness-discovery .fit-map-panel.fit-split{column-gap:4px}
+.fitness-discovery{gap:0;margin-bottom:0}
+#fitness-workouts>.planner-page{margin-block:0;gap:0}
+#fitness-workouts .workout-board{padding-block:0;gap:3px;margin-block:0}
+#fitness-workouts .workout-board>.planner-head{gap:4px;margin-block:0}
+#fitness-workouts .workout-board>.planner-head .planner-emblem{width:26px;height:26px}
+#fitness-workouts .workout-board>.planner-head small{margin-top:0}
+#fitness-workouts .workout-board>.planner-slot-grid{padding-block:1px;row-gap:3px;--slot-tools-height:19px;--slot-tools-gap:2px}
+#fitness-workouts .workout-board .planner-slot-wrap{gap:2px}
+#fitness-workouts .workout-board .workout-slot-label{height:19px;min-height:19px;padding-block:0}
+#fitness-workouts .workout-board>.planner-pool{padding:4px;gap:3px;margin-block:0}
+#fitness-workouts .planner-pool-cards.mode-scroller{padding-block:3px 2px}
+#fitness-workouts .planner-pool-cards.mode-grid,#fitness-workouts .planner-pool-cards.mode-list{padding-block:0;gap:3px}
+#fitness-workouts .planner-pool-head .planner-emblem{width:23px;height:23px}
+#fitness-workouts .planner-pool-head .planner-head small{margin-top:0}
+#fitness-workouts .planner-empty{padding-block:4px}
+html[data-page=move] main,html[data-page=move][data-preview-control=visible] main{gap:4px;padding-bottom:calc(52px + env(safe-area-inset-bottom,0px))}
