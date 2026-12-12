@@ -1187,3 +1187,15 @@ html,body,#main,.fit-table-scroll{overflow-anchor:none;scroll-behavior:auto}
 .fitness-discovery .fit-split .fit-anatomy-sidebar{padding-top:31px}
 @media(max-width:360px){.fitness-discovery .fit-map-panel .fit-top-actions button{width:23px;height:23px;min-width:23px;min-height:23px;flex-basis:23px}.fitness-discovery .fit-map-panel .fit-anatomy-controls .fit-horizontal-pill button{font-size:9px;height:18px;min-height:18px}.fitness-discovery .fit-split .fit-core-table thead .fit-facet-trigger{font-size:7px}}
 @media(min-width:700px){.fitness-discovery .fit-split .fit-core-table thead .fit-facet-trigger{flex-direction:row;font-size:10px}.fitness-discovery .fit-split .fit-trigger-label{width:auto}}
+
+/* Explicitly reserve the anatomy's aspect-ratio box. Its SVG/canvas must
+   never extend over the following controls, including after a reset. */
+.fitness-discovery .fit-map-panel{grid-template-rows:max-content max-content;align-content:start}
+.fitness-discovery .fit-map-panel>#fitness-map{position:relative;display:block;aspect-ratio:504/722;width:100%;height:auto;min-height:0;max-height:none;align-self:start;overflow:hidden;contain:layout paint}
+.fitness-discovery .fit-map-panel>#fitness-map>.fitness-anatomy{position:absolute;inset:0;width:100%;height:100%;max-height:none;min-height:0;display:block}
+.fitness-discovery .fit-map-panel>.fit-anatomy-sidebar{position:relative;z-index:4;align-self:start;width:100%;min-width:0}
+.fitness-discovery .fit-map-panel:not(.fit-split)>.fit-anatomy-sidebar{height:auto;max-height:none;overflow:visible}
+.fitness-discovery .fit-map-panel.fit-split{grid-template-rows:max-content}
+.fitness-discovery .fit-map-panel .fit-anatomy-sidebar>.fit-anatomy-controls{position:relative;flex:0 0 auto;min-height:max-content;align-content:start;align-items:start}
+.fitness-discovery .fit-map-panel .fit-anatomy-controls .fit-horizontal-pill{position:relative;inset:auto;min-height:max-content;align-self:start}
+.fitness-discovery .fit-map-panel .fit-anatomy-controls .fit-horizontal-pill button{position:relative;inset:auto;align-self:center}
