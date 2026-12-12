@@ -1168,3 +1168,22 @@ html,body,#main,.fit-table-scroll{overflow-anchor:none;scroll-behavior:auto}
 /* Single opaque muscle model, without X-ray or duplicate figures. */
 .fitness-discovery #fitness-map[data-mesh-status=ready]{background:#071327}
 .fitness-discovery #fitness-map[data-mesh-status=ready]>.fitness-anatomy{visibility:hidden}
+
+/* Two vertical segmented controls; one shared action group. */
+.fitness-discovery .fit-map-panel .fit-top-actions{position:absolute;top:7px;right:7px;z-index:7;display:flex;flex-direction:row;align-items:center;justify-content:flex-end;gap:3px;padding:0;margin:0;grid-column:auto;grid-row:auto}
+.fitness-discovery .fit-map-panel .fit-top-actions button{position:relative;inset:auto;display:grid;place-items:center;width:26px;height:26px;min-width:26px;min-height:26px;flex:0 0 26px;box-sizing:border-box;padding:0;margin:0;border:1px solid #b6dfff85;border-radius:7px;background:#315783c9;color:#deefff;line-height:1;transform:none!important}
+.fitness-discovery .fit-map-panel .fit-top-actions button[aria-pressed=true]{background:#4b81a9;border-color:#b0f5ff}
+.fitness-discovery .fit-top-actions .fit-exercise-star{font-size:17px;font-weight:400}
+.fitness-discovery .fit-top-actions button svg{display:block;width:15px;height:15px;margin:0;pointer-events:none}
+.fitness-discovery .fit-map-panel .fit-anatomy-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto;gap:4px;align-items:start}
+.fitness-discovery .fit-map-panel .fit-anatomy-controls .fit-scope-pill,.fitness-discovery .fit-map-panel .fit-anatomy-controls .fit-mode-pill{grid-row:1;grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(3,auto);border-radius:13px;width:100%;gap:1px;padding:2px}
+.fitness-discovery .fit-map-panel .fit-anatomy-controls .fit-scope-pill{grid-column:1}
+.fitness-discovery .fit-map-panel .fit-anatomy-controls .fit-mode-pill{grid-column:2}
+.fitness-discovery .fit-map-panel .fit-anatomy-controls .fit-horizontal-pill button{height:20px;min-height:20px;font-size:10px;border-radius:10px}
+.fitness-discovery .fit-map-panel .fit-header-toolbar .fit-global-filter-line{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}
+.fitness-discovery .fit-split .fit-core-table thead .fit-facet-trigger{flex-direction:column;justify-content:center;align-items:center;gap:1px;padding:1px 0;height:29px;min-height:29px;font-size:8px}
+.fitness-discovery .fit-split .fit-trigger-label{width:100%;text-align:center}
+.fitness-discovery .fit-split .fit-trigger-art{width:16px;height:13px;flex:0 0 13px}
+.fitness-discovery .fit-split .fit-anatomy-sidebar{padding-top:31px}
+@media(max-width:360px){.fitness-discovery .fit-map-panel .fit-top-actions button{width:23px;height:23px;min-width:23px;min-height:23px;flex-basis:23px}.fitness-discovery .fit-map-panel .fit-anatomy-controls .fit-horizontal-pill button{font-size:9px;height:18px;min-height:18px}.fitness-discovery .fit-split .fit-core-table thead .fit-facet-trigger{font-size:7px}}
+@media(min-width:700px){.fitness-discovery .fit-split .fit-core-table thead .fit-facet-trigger{flex-direction:row;font-size:10px}.fitness-discovery .fit-split .fit-trigger-label{width:auto}}
