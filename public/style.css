@@ -1263,3 +1263,73 @@ dialog.exercise-detail-card::backdrop{background:#08162e91!important;backdrop-fi
 .workout-board .exercise-tcg-main{cursor:grab}
 .workout-board .exercise-tcg-main:active{cursor:grabbing}
 .planner-drag-ghost{pointer-events:none!important}
+
+/* Compact Aurora collectible cards: 20 deliberate design refinements.
+   01 size 02 silhouette 03 frame 04 foil 05 hierarchy 06 title
+   07 image crop 08 image frame 09 emblem 10 type stripe 11 equipment
+   12 muscle label 13 target text 14 rank 15 footer 16 star
+   17 inspect 18 selected state 19 responsive layouts 20 accessibility. */
+.workout-board{--tcg-width:94.5px;--tcg-height:150px}
+.workout-board .planner-mini.exercise-tcg.tcg-compact{
+ --tcg-edge:#a4dbf4;--tcg-type:#9ae4f5;--tcg-dark:#193656;
+ box-sizing:border-box;width:var(--tcg-width);height:var(--tcg-height);
+ min-width:0;max-width:100%;padding:3px;display:flex;flex-direction:column;gap:2px;
+ border:1px solid var(--tcg-edge);border-radius:8px;
+ background:linear-gradient(132deg,#e5f5ff44 0%,transparent 20%,#abcfff18 43%,transparent 57%,#a1c8ff22 79%,#e5f5ff30 100%),linear-gradient(155deg,#4775a9 0%,#274c7b 37%,#152c51 100%);
+ box-shadow:inset 0 0 0 1px #d8efff31,inset 0 -2px 5px #081a3f7a,0 2px 6px #091b373d;
+ color:#eefaff;overflow:hidden;isolation:isolate;
+}
+.workout-board .tcg-compact[data-tcg-kind=cardio]{--tcg-edge:#9ce9dd;--tcg-type:#91f2d8}
+.workout-board .tcg-compact[data-tcg-kind=mobility]{--tcg-edge:#c4bbf7;--tcg-type:#ddd0ff}
+.workout-board .tcg-compact[data-tcg-kind=power]{--tcg-edge:#e1ce9c;--tcg-type:#f2deb0}
+.workout-board .planner-pool-cards.mode-scroller .tcg-compact{flex:0 0 var(--tcg-width);width:var(--tcg-width);margin:0;transform:none!important;scroll-snap-align:start}
+.workout-board .planner-pool-cards.mode-grid:has(.tcg-compact){grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--tcg-width)),1fr));align-items:start;justify-items:center;gap:5px}
+.workout-board .tcg-compact .exercise-tcg-head{
+ box-sizing:border-box;flex:0 0 23px;min-height:23px;margin:0;padding:1px 2px 1px 3px;gap:2px;
+ background:linear-gradient(110deg,#133254b8,#41699375);border:1px solid #c4def64d;border-radius:4px 4px 2px 2px;
+}
+.workout-board .tcg-compact .exercise-tcg-head b{font-size:9px;line-height:1.05;letter-spacing:-.06px;font-weight:750;color:#f3faff;overflow-wrap:anywhere;-webkit-line-clamp:2}
+.workout-board .tcg-compact .tcg-inspect{flex:0 0 15px;width:15px;min-width:15px;height:17px;min-height:17px;border-radius:3px;background:#132d4e70;border:1px solid #c2dfff44;color:#e0f1ff;box-shadow:none}
+.workout-board .tcg-compact .tcg-inspect svg{width:11px;height:11px;pointer-events:none}
+.workout-board .tcg-compact .exercise-tcg-main{flex:1 1 auto;display:grid!important;grid-template-columns:minmax(0,1fr);grid-template-rows:61px 10px 12px minmax(17px,1fr) 12px;gap:2px;min-height:0;max-height:none;height:auto;padding:0!important;border-radius:0;text-align:left;align-items:stretch;justify-content:stretch}
+.workout-board .tcg-compact .exercise-tcg-art{
+ grid-column:1;grid-row:1;position:relative;display:block;width:100%;height:100%;aspect-ratio:auto;box-sizing:border-box;
+ border:1px solid var(--tcg-edge);border-radius:3px;overflow:hidden;background:radial-gradient(ellipse at 50% 38%,#527aab,#1c395b);
+ box-shadow:0 1px 3px #071b3b70;
+}
+.workout-board .tcg-compact .exercise-tcg-art>img{
+ position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;display:block;object-fit:cover;object-position:center center;background:transparent;border:0;border-radius:0;pointer-events:none;
+}
+.workout-board .tcg-compact .exercise-tcg-art>.planner-icon{position:absolute;inset:0;margin:auto;width:28px;height:28px;color:#a8c7e4}
+.workout-board .tcg-compact .tcg-art-emblem{
+ position:absolute;left:2px;bottom:2px;display:grid;place-items:center;width:17px;height:17px;
+ border:1px solid var(--tcg-type);border-radius:50%;background:#132e51ec;color:var(--tcg-type);box-shadow:0 1px 3px #07162b60
+}
+.workout-board .tcg-compact .tcg-type-emblem{width:12px;height:12px}
+.workout-board .tcg-compact .tcg-classline{
+ grid-column:1;grid-row:2;display:flex;align-items:center;justify-content:space-between;gap:2px;min-width:0;
+ background:linear-gradient(90deg,#74bce229,#b2dfff12);border-left:2px solid var(--tcg-type);padding:0 2px;color:var(--tcg-type)
+}
+.workout-board .tcg-compact .tcg-classline>span{min-width:0;font-size:7px;line-height:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-weight:700}
+.workout-board .tcg-compact .exercise-tcg-type{grid-column:1;grid-row:3;box-sizing:border-box;display:block;min-width:0;padding:1px 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:8px;line-height:1.15;color:#e4f5ff;background:#102b4b80;border:1px solid #c8e6ff38;border-radius:2px}
+.workout-board .tcg-compact .exercise-tcg-muscle{grid-column:1;grid-row:4;display:flex;flex-direction:column;justify-content:center;gap:1px;box-sizing:border-box;min-width:0;min-height:0;padding:1px 3px;border:1px solid #a8cee644;border-radius:2px;background:#7cb5da18;text-align:left;overflow:hidden}
+.workout-board .tcg-compact .tcg-micro-label{color:#a8cfe9;font-size:6.8px;line-height:1;letter-spacing:.2px;text-transform:uppercase}
+.workout-board .tcg-compact .exercise-tcg-muscle b{display:block;max-width:100%;font-size:8.5px;line-height:1.05;font-weight:700;color:#effaff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.workout-board .tcg-compact .tcg-footer{grid-column:1;grid-row:5;display:flex;align-items:center;gap:3px;min-width:0;padding:0 16px 0 2px;background:transparent}
+.workout-board .tcg-compact .tcg-difficulty{display:flex;gap:2px;flex:0 0 auto;align-items:center}
+.workout-board .tcg-compact .tcg-difficulty i{width:4px;height:4px;display:block;transform:rotate(45deg);border:1px solid #b9dbf17a;background:transparent;border-radius:0}
+.workout-board .tcg-compact .tcg-difficulty i.lit{background:var(--tcg-type);border-color:var(--tcg-type)}
+.workout-board .tcg-compact .tcg-level{display:block;min-width:0;font-size:7px;line-height:1;color:#c5dcef;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.workout-board .tcg-compact .exercise-tcg-star{position:absolute;right:3px;bottom:3px;width:15px;height:15px;min-width:15px;min-height:15px;font-size:11px;line-height:1;padding:0;border-radius:3px;background:#183356;border:1px solid #96c4e76b;color:#ffdf32!important}
+.workout-board .tcg-compact.picked{border-color:#a5fff0;box-shadow:inset 0 0 0 1px #a5fff0,0 0 7px #7effdd65}
+.workout-board .tcg-compact :focus-visible{outline:1px solid #a5fff0;outline-offset:-1px}
+.workout-board .planner-pool-cards.mode-list .tcg-compact{width:100%;height:85px;display:grid;grid-template-columns:1fr;grid-template-rows:19px minmax(0,1fr);padding:3px;gap:2px}
+.workout-board .planner-pool-cards.mode-list .tcg-compact .exercise-tcg-head{min-height:19px;grid-column:1;grid-row:1}
+.workout-board .planner-pool-cards.mode-list .tcg-compact .exercise-tcg-main{grid-column:1;grid-row:2;grid-template-columns:73px minmax(0,1fr);grid-template-rows:10px 12px minmax(14px,1fr) 10px;gap:1px 4px}
+.workout-board .planner-pool-cards.mode-list .tcg-compact .exercise-tcg-art{grid-column:1;grid-row:1/5}
+.workout-board .planner-pool-cards.mode-list .tcg-compact .tcg-classline{grid-column:2;grid-row:1}
+.workout-board .planner-pool-cards.mode-list .tcg-compact .exercise-tcg-type{grid-column:2;grid-row:2}
+.workout-board .planner-pool-cards.mode-list .tcg-compact .exercise-tcg-muscle{grid-column:2;grid-row:3}
+.workout-board .planner-pool-cards.mode-list .tcg-compact .tcg-footer{grid-column:2;grid-row:4}
+
+.exercise-detail-card .exercise-detail-art img{object-fit:cover;background:transparent}
