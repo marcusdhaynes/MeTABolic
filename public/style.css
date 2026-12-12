@@ -1342,14 +1342,22 @@ dialog.exercise-detail-card::backdrop{background:#08162e91!important;backdrop-fi
 .workout-board .tcg-compact>.exercise-tcg-head{grid-column:1;grid-row:1;min-height:0;height:100%;margin:0}
 .workout-board .tcg-compact>.exercise-tcg-main{
  grid-column:1;grid-row:2;box-sizing:border-box;min-width:0;min-height:0!important;height:100%;max-height:none;
- grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 10px 12px 33px;gap:2px;
+ grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 10px 12px auto;gap:2px;
  padding:0!important;margin:0;border:0!important;overflow:hidden;
 }
 .workout-board .tcg-compact .exercise-tcg-muscle{
- box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:8px minmax(0,1fr);
- align-content:center;align-items:start;gap:1px;min-height:33px;height:100%;padding:2px 3px;overflow:hidden;
+ /* Intrinsic height: only the label and the actual value lines. All
+    recovered height belongs to the artwork's flexible track above. */
+ box-sizing:border-box;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto;
+ align-content:start;align-items:stretch;gap:0;min-height:0;height:auto;padding:0;overflow:hidden;
 }
-.workout-board .tcg-compact .tcg-micro-label{display:block;line-height:8px;margin:0}
+.workout-board .tcg-compact .tcg-muscle-column{
+ box-sizing:border-box;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:8px auto;
+ align-content:start;align-items:start;gap:1px;padding:2px 3px;
+}
+.workout-board .tcg-compact .tcg-secondary{border-left:1px solid #a8cee644}
+.workout-board .tcg-compact .tcg-micro-label{display:block;line-height:8px;margin:0;white-space:nowrap;letter-spacing:0;font-size:6.4px}
+.workout-board .tcg-compact .tcg-secondary .tcg-micro-label{font-size:6.2px}
 .workout-board .tcg-compact .exercise-tcg-muscle b{
  display:block;min-width:0;max-width:100%;margin:0;font-size:8.5px;line-height:9px;
  white-space:normal;overflow-wrap:anywhere;overflow:visible;text-overflow:clip;-webkit-line-clamp:unset;
@@ -1366,9 +1374,9 @@ dialog.exercise-detail-card::backdrop{background:#08162e91!important;backdrop-fi
 .workout-board .tcg-compact>.tcg-footer .tcg-return{color:#c6fff4}
 .workout-board .planner-pool-cards.mode-list .planner-mini.exercise-tcg.tcg-compact{height:112px;grid-template-rows:19px minmax(0,1fr) 17px}
 .workout-board .planner-pool-cards.mode-list .tcg-compact>.exercise-tcg-head{min-height:0;grid-row:1}
-.workout-board .planner-pool-cards.mode-list .tcg-compact>.exercise-tcg-main{grid-template-columns:73px minmax(0,1fr);grid-template-rows:10px 12px minmax(33px,1fr);gap:1px 4px}
+.workout-board .planner-pool-cards.mode-list .tcg-compact>.exercise-tcg-main{grid-template-columns:73px minmax(0,1fr);grid-template-rows:10px 12px minmax(0,1fr);gap:1px 4px}
 .workout-board .planner-pool-cards.mode-list .tcg-compact .exercise-tcg-art{grid-row:1/4}
-.workout-board .planner-pool-cards.mode-list .tcg-compact .exercise-tcg-muscle{height:100%;min-height:33px}
+.workout-board .planner-pool-cards.mode-list .tcg-compact .exercise-tcg-muscle{height:auto;min-height:0;align-self:start}
 .workout-board .planner-pool-cards.mode-list .tcg-compact>.tcg-footer{grid-column:1;grid-row:3}
 .workout-board .planner-slot.has-workout-deck{aspect-ratio:auto;min-height:195px;padding:4px 2px;box-sizing:border-box;display:flex;align-items:center;justify-content:center}
 .workout-board .planner-slot.has-workout-deck .slot-outline{opacity:.4}
