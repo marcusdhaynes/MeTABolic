@@ -24,9 +24,8 @@ jobs:
       - run: npm install --no-save --package-lock=false playwright@1.56.1
       - name: Install browser system dependencies without competing package managers
         run: |
-          # The hosted runner includes optional Microsoft APT feeds that are
-          # unrelated to Playwright and can return HTTP 403. Disable only these
-          # feeds on this ephemeral runner; retain Ubuntu signature verification.
+          # Disable the optional Microsoft feed only on this disposable runner.
+          # Browser libraries come from signed Ubuntu archives.
           sudo python3 - <<'PY'
           from pathlib import Path
           import re
@@ -42,120 +41,7 @@ jobs:
                   stanzas = re.split(r'\n\s*\n', old.strip())
                   for i, stanza in enumerate(stanzas):
                       if re.search(r'^URIs:.*packages\.microsoft\.com', stanza, re.M):
-                          stanza = re.sub(r'^Enabled:.*
-          # Never kill apt mid-install: a timed-out sudo child can retain dpkg's lock.
-          for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
-            if [ -f "$source" ]; then
-              sudo sed -i -E 's@https?://[a-z0-9.-]+\.ec2\.archive\.ubuntu\.com/ubuntu@https://archive.ubuntu.com/ubuntu@g' "$source"
-            fi
-          done
-          printf 'Acquire::Retries "4";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\nDPkg::Lock::Timeout "300";\n' | sudo tee /etc/apt/apt.conf.d/99-metabolic-ci-retries
-          for attempt in 1 2 3; do
-            if npx playwright install-deps chromium firefox webkit; then exit 0; fi
-            if [ "$attempt" = 3 ]; then exit 1; fi
-            sleep $((attempt * 15))
-          done
-      - name: Install all three Playwright browser engines
-        run: |
-          for attempt in 1 2 3; do
-            if npx playwright install chromium firefox webkit; then exit 0; fi
-            if [ "$attempt" = 3 ]; then exit 1; fi
-            sleep $((attempt * 5))
-          done
-      - run: node scripts/browser.mjs
-      - run: node scripts/aurora-qualification.mjs
-      - run: node scripts/planner-qualification.mjs
-      - run: node scripts/fitness-qualification.mjs
-      - run: node scripts/shell-upgrade-qualification.mjs
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: aurora-design-screenshots
-          path: artifacts/aurora
-      - name: Verify live catalog providers
-        run: node scripts/live.mjs
-  package:
-    needs: browser
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pages: read
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          persist-credentials: false
-      - name: Ingest official USDA food composition archives
-        run: python3 scripts/catalog.py
-      - name: Bundle camera and image barcode decoder
-        run: npm install --no-save --package-lock=false @zxing/browser@0.1.5 && node scripts/vendor.mjs
-      - name: Verify bundled food and exercise catalogs
-        run: node scripts/check-data.mjs
-      - name: Version the complete Aurora application shell
-        run: node scripts/version-shell.mjs public && node --check public/sw.js
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v4
-        with:
-          path: public
-  deploy:
-    needs: package
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Publish
-        id: deployment
-        uses: actions/deploy-pages@v4
-
-      - name: Verify published redesign and commit
-        env:
-          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
-        run: |
-          python3 - <<'PY'
-          import os, time, urllib.request
-          base = os.environ['PAGE_URL'].rstrip('/') + '/'
-          sha = os.environ['GITHUB_SHA']
-          for attempt in range(24):
-              try:
-                  def get(path):
-                      req = urllib.request.Request(base + path + '?verify=' + sha + '-' + str(attempt), headers={'Cache-Control':'no-cache'})
-                      with urllib.request.urlopen(req, timeout=15) as response:
-                          return response.read().decode()
-                  html = get('')
-                  import re
-                  css = get(re.search(r'href="(style-release-[a-f0-9]+\.css)"',html).group(1))
-                  app = get(re.search(r'src="(app-release-[a-f0-9]+\.mjs)"',html).group(1))
-                  assert 'class="brand-light"' not in html
-                  assert 'metabolic-aurora-shell-v10:' in get('sw.js')
-                  assert 'name="metabolic-build" content="' + sha + '"' in html
-                  assert 'name="metabolic-ui" content="aurora-r7"' in html
-                  assert 'data-theme=calm' in css and 'AURORA r7' in css
-                  assert '--dashboard-card-gap:8px' in css and '--dashboard-panel-width:360px' not in css
-                  assert 'scrollbar-width:none !important' in css and '::-webkit-scrollbar' in css
-                  assert 'id="metabolic-scrollbar-policy"' in html
-                  assert 'motionAfter' in get('motion.mjs') and 'mobile-preview' in get('dev-preview.mjs')
-                  assert 'class="aurora-home"' in app and 'four-dials' in app and 'workoutGallery' in app
-                  fitness = get(re.search(r'fitness-ui-release-[a-f0-9]+\.mjs', app).group(0))
-                  assert 'fit-anatomy-controls' in fitness and 'fit-mode-pill' in fitness and 'fit-target-segment' in fitness
-                  assert 'aspect-ratio:504/722' in css and 'max-height:none' in css
-                  assert 'FRUITS' in get('metabolism.mjs') and 'shapePanel' in get('aurora.mjs')
-                  assert 'id="header-quick"' in html and 'horizon-header' in html
-                  for name in ('strength','bodyweight','cardio','lower-body'):
-                      with urllib.request.urlopen(base + 'media/' + name + '.jpg?verify=' + sha, timeout=15) as photo:
-                          assert photo.status == 200 and photo.headers.get_content_type() == 'image/jpeg'
-                          assert photo.read(3) == bytes([255,216,255])
-                  print('Verified live redesign at ' + base + ' (' + sha + ')')
-                  break
-              except Exception as exc:
-                  print('Publication verification:', repr(exc))
-                  if attempt == 23:
-                      raise
-                  time.sleep(5)
-          PY
-, '', stanza, flags=re.M).strip()
+                          stanza = re.sub(r'^Enabled:.*$', '', stanza, flags=re.M).strip()
                           stanzas[i] = stanza + '\nEnabled: no'
                   new = '\n\n'.join(stanzas) + '\n'
               else:
@@ -260,6 +146,9 @@ jobs:
                   assert 'id="metabolic-scrollbar-policy"' in html
                   assert 'motionAfter' in get('motion.mjs') and 'mobile-preview' in get('dev-preview.mjs')
                   assert 'class="aurora-home"' in app and 'four-dials' in app and 'workoutGallery' in app
+                  fitness = get(re.search(r'fitness-ui-release-[a-f0-9]+\.mjs', app).group(0))
+                  assert 'fit-anatomy-controls' in fitness and 'fit-mode-pill' in fitness and 'fit-target-segment' in fitness
+                  assert 'aspect-ratio:504/722' in css and 'max-height:none' in css
                   assert 'FRUITS' in get('metabolism.mjs') and 'shapePanel' in get('aurora.mjs')
                   assert 'id="header-quick"' in html and 'horizon-header' in html
                   for name in ('strength','bodyweight','cardio','lower-body'):
