@@ -1113,3 +1113,25 @@ html,body,#main,.fit-table-scroll{overflow-anchor:none;scroll-behavior:auto}
 #fitness-workouts .workout-board>.planner-pool{width:100%;box-sizing:border-box;margin-inline:0}
 @media(max-width:360px){.fitness-discovery .fit-split .fit-anatomy-controls{grid-template-columns:minmax(0,1fr) 22px;gap:2px}.fitness-discovery .fit-split .fit-anatomy-controls .fit-map-tools button{width:22px;height:22px;min-height:22px}.fitness-discovery .fit-split .fit-core-table thead .fit-facet-trigger{font-size:7px}.fitness-discovery .fit-split .fit-header-toolbar .fit-global-reset{width:15px;flex-basis:15px}}
 @media(prefers-reduced-motion:reduce){.fitness-discovery .fit-map-panel,.fitness-discovery .fit-anatomy-sidebar{animation:none!important;transition:none!important}}
+
+
+/* True 3D-coordinate projection: translucent X-ray anatomy, shared bilateral selection. */
+.fitness-discovery #fitness-map{background:radial-gradient(ellipse at 50% 45%,#142e5d,#030817 75%);touch-action:pan-y;cursor:grab}
+.fitness-discovery #fitness-map:active{cursor:grabbing}
+.fitness-discovery .xray-anatomy .xray-shell{fill:url(#xray-surface);stroke:#669df8;stroke-width:.7;opacity:.76;pointer-events:none}
+.fitness-discovery .xray-anatomy .xray-bone{fill:url(#xray-bone);stroke:#a7d8ff;stroke-width:.65;opacity:.66;pointer-events:none}
+.fitness-discovery .xray-anatomy .xray-rib{fill:none;stroke:#b0ddff;stroke-width:4;opacity:.38;stroke-linecap:round;pointer-events:none}
+.fitness-discovery .xray-anatomy .muscle-region{fill:url(#xray-muscle);stroke:#77b7ff;stroke-width:.75;filter:none;opacity:.84;touch-action:pan-y;cursor:pointer;transition:none}
+.fitness-discovery .xray-anatomy .muscle-region.target{fill:#37da8c80;stroke:#a2ffbc;opacity:1}
+.fitness-discovery .xray-anatomy .muscle-region.light{fill:#eac25c80;stroke:#ffe9a2;opacity:1}
+.fitness-discovery .xray-anatomy .muscle-region.avoid{fill:#ef577c80;stroke:#ffb1c5;opacity:1}
+.fitness-discovery .xray-anatomy .xray-fiber{fill:none;stroke:#c1e3ff;stroke-width:.55;opacity:.34;pointer-events:none}
+.fitness-discovery .xray-anatomy .xray-face{fill:#030c20a0;stroke:#a6d6ff;stroke-width:1.1;pointer-events:none}
+.fitness-discovery .fit-rotation-controls{position:absolute;z-index:5;left:9px;top:9px;display:flex;gap:2px;border:1px solid #a9d8ff75;border-radius:999px;padding:2px;background:#18365dbb}
+.fitness-discovery .fit-rotation-controls button{display:grid;place-items:center;width:23px;height:23px;min-height:23px;padding:0;border-radius:50%;font-size:9px}
+.fitness-discovery .fit-rotation-controls .fit-glyph{width:15px;height:15px}
+.fit-model-preferences{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.fit-model-preferences button{padding:6px 2px;font-size:11px;min-width:0}
+.fit-model-preferences button[aria-pressed=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 24%,transparent)}
+.fitness-discovery .fit-split .fit-core-scroll{scroll-padding-top:36px}
+.fitness-discovery .fit-split .fit-category-open,.fitness-discovery .fit-split .fit-core-open,.fitness-discovery .fit-split .fit-leaf-name{scroll-margin-top:40px}

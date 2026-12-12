@@ -83,7 +83,102 @@ export function applyAnatomySelection(selection,keys,mode,{paint=false}={}){
  return next;
 }
 
-export function anatomyMap(selected={}){
- const body=(regions,offset,view)=>'<g transform="translate('+offset+' 0)"><ellipse class="anatomy-platform" cx="124" cy="687" rx="83" ry="13"/><ellipse class="anatomy-platform inner" cx="124" cy="687" rx="57" ry="7"/><path class="anatomy-neutral" d="'+outline+'"/>'+[false,true].map(mirror=>'<g '+(mirror?'transform="translate(248 0) scale(-1 1)"':'')+'>'+regions.map(([k,d],i)=>{const side=muscleSide(view,mirror),id=k+'|'+side,state=selected[id]||selected[k]||'',first=regions.findIndex(([m])=>m===k)===i;return '<path d="'+d+'" class="muscle-region '+state+'" data-muscle="'+k+'" data-muscle-id="'+id+'" data-muscle-side="'+side+'" data-muscle-group="'+muscleGroup(k)+'" data-anatomy-view="'+view+'" role="button" tabindex="'+(first?'0':'-1')+'" aria-label="'+view+' '+name(side)+' '+name(k)+'" aria-pressed="'+!!state+'"></path>'}).join('')+[hand,foot,knee,shin].map(d=>'<path class="anatomy-neutral" d="'+d+'"/>').join('')+'</g>').join('')+'</g>';
- return '<svg class="fitness-anatomy" viewBox="0 0 504 722" aria-label="Interactive front and back muscle map"><defs><linearGradient id="anatomy-line" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#9cf8ff"/><stop offset=".45" stop-color="#66bbff"/><stop offset="1" stop-color="#b0a2ff"/></linearGradient><radialGradient id="anatomy-mist"><stop stop-color="#79d8f5" stop-opacity=".22"/><stop offset="1" stop-color="#7264ff" stop-opacity="0"/></radialGradient></defs><ellipse class="anatomy-aura" cx="124" cy="340" rx="124" ry="340" fill="url(#anatomy-mist)"/><ellipse class="anatomy-aura" cx="380" cy="340" rx="124" ry="340" fill="url(#anatomy-mist)"/>'+body(front,0,'Front')+body(back,256,'Back')+'<text x="124" y="715" text-anchor="middle">FRONT</text><text x="380" y="715" text-anchor="middle">BACK</text></svg>'
+
+// Reference-informed 3D reconstruction. Coordinates are actual x/y/z points,
+// y increases downward, positive z faces the front. Every muscle is an
+// independent oriented ellipsoid; bone geometry and surface striations share
+// the same projection. This is an illustrative model, not clinical imaging.
+const rad=Math.PI/180,clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const plus=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,s)=>a.map(v=>v*s),dot=(a,b)=>a.reduce((n,v,i)=>n+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>mul(a,1/(Math.hypot(...a)||1));
+const profiles={androgynous:{shoulder:1,hip:1,waist:1,limb:1,depth:1},male:{shoulder:1.09,hip:.92,waist:1.04,limb:1.06,depth:1.04},female:{shoulder:.91,hip:1.09,waist:.92,limb:.96,depth:.97}};
+export const ANATOMY_MODELS=Object.freeze(Object.keys(profiles));
+export function normalizeAnatomyModel(s){return ANATOMY_MODELS.includes(s)?s:'androgynous'}
+// Average normalized blue silhouette measurements from the two supplied figures.
+// These are visible silhouette widths only, not validation of hidden anatomy.
+export const REFERENCE_PROFILE=Object.freeze([[.05,.081659],[.12,.059700],[.18,.226035],[.24,.252080],[.32,.290973],[.40,.329894],[.48,.356572],[.56,.333364],[.64,.166434],[.72,.138663],[.80,.150484],[.90,.110371],[.97,.117252]]);
+const baseBody=[];
+function add(name,side,a,b,w,d,kind='muscle',facing=0){baseBody.push({name,side,a,b,w,d,kind,facing})}
+function mid(name,a,b,w,d,kind='body'){add(name,'',a,b,w,d,kind)}
+mid('cranium',[0,13,0],[0,76,1],30,27,'bone');mid('head',[0,8,0],[0,96,1],34,31,'body');
+mid('jaw',[0,58,9],[0,91,12],24,19,'bone');mid('throat',[0,76,0],[0,120,0],19,17,'body');
+mid('thorax',[0,105,0],[0,265,0],69,39,'body');mid('abdomen',[0,220,0],[0,337,0],48,30,'body');mid('pelvis',[0,282,0],[0,367,0],62,36,'body');
+mid('sternum',[0,121,34],[0,213,27],5,4,'bone');
+for(let i=0;i<17;i++){const y=91+i*12;mid('vertebra',[0,y,-20],[0,y+10,-21],8,8,'bone')}
+for(const s of [-1,1]){
+ const side=s<0?'right':'left',P=(x,y,z)=>[s*x,y,z];
+ const m=(name,a,b,w,d,face=0)=>add(name,side,P(...a),P(...b),w,d,'muscle',face);
+ const b=(name,a,b,w,d)=>add(name,side,P(...a),P(...b),w,d,'bone');
+ const shell=(name,a,b,w,d)=>add(name,side,P(...a),P(...b),w,d,'body');
+ m('neck',[10,77,11],[19,113,5],7,8,1);m('traps',[9,83,-12],[59,122,-18],14,12,-1);
+ b('clavicle',[6,118,25],[64,119,10],4,4);
+ m('shoulders',[55,115,0],[79,177,0],23,25,0);
+ m('chest',[9,130,26],[60,173,17],25,16,1);
+ m('middle back',[10,128,-25],[56,183,-22],23,13,-1);
+ m('lats',[53,169,-20],[23,266,-22],22,16,-1);
+ m('lower back',[13,198,-29],[18,305,-25],13,10,-1);
+ for(let i=0;i<4;i++)m('abdominals',[11,188+i*25,26],[14,216+i*25,26],12,9,1);
+ m('abdominals',[44,203,13],[35,301,13],16,15,1);
+ shell('upper arm',[77,158,0],[91,258,0],21,21);b('humerus',[77,159,0],[91,254,0],6,6);
+ m('biceps',[76,164,15],[90,244,13],15,12,1);m('triceps',[78,165,-13],[91,246,-13],17,13,-1);
+ shell('forearm',[92,248,0],[115,351,1],18,18);
+ b('radius',[88,251,4],[111,348,4],4,4);b('ulna',[98,252,-4],[118,348,-4],4,4);
+ m('forearms',[95,252,10],[113,350,9],14,12,1);m('forearms',[96,252,-10],[114,350,-9],14,12,-1);
+ shell('palm',[116,348,1],[121,380,3],11,8);b('wrist',[116,347,0],[120,365,0],5,5);
+ for(let i=0;i<4;i++){let x=114+i*5,y=375+(i===1?3:0);shell('finger',[x,y,3],[x+2,y+22-i*2,4],2.6,3);b('finger',[x,y,3],[x+2,y+19-i*2,4],1.1,1.4)}
+ shell('thumb',[111,363,6],[105,384,9],3.7,4);
+ b('ilium',[15,296,0],[48,335,0],15,11);b('pubis',[6,344,12],[29,358,12],7,6);
+ m('glutes',[21,301,-22],[43,358,-22],26,18,-1);
+ m('abductors',[49,308,0],[49,391,0],18,19);
+ shell('thigh',[37,338,0],[32,491,0],29,30);
+ b('femur',[36,347,0],[32,485,0],8,8);
+ m('quadriceps',[39,342,19],[33,480,15],23,19,1);
+ m('quadriceps',[19,362,15],[21,464,17],13,13,1);
+ m('adductors',[12,350,0],[17,443,0],13,15);
+ m('hamstrings',[37,350,-19],[32,483,-17],24,17,-1);
+ b('patella',[32,477,15],[32,501,15],10,8);
+ shell('lower leg',[32,490,0],[34,654,0],19,20);b('tibia',[31,493,2],[33,653,2],6,7);b('fibula',[43,500,-1],[40,645,-1],3,4);
+ m('calves',[32,494,-12],[35,622,-10],19,17,-1);m('calves',[28,501,9],[30,627,6],13,10,1);
+ shell('foot',[34,646,0],[36,677,19],15,19);b('ankle',[34,646,0],[35,669,10],7,8);
+ for(let i=0;i<5;i++){const x=24+i*6;shell('toe',[x,668,22],[x,681,34-i*2],3.4,5);b('toe',[x,669,20],[x,680,31-i*2],1.6,2)}
+}
+// Rib arcs are actual 3D curves; both front and back use the same skeleton.
+const ribs=[];
+for(let i=0;i<11;i++)for(const s of [-1,1]){
+ const y=123+i*10,w=18+47*Math.sin((i+1)/12*Math.PI*.83);
+ const points=Array.from({length:23},(_,j)=>{const a=j/22*Math.PI;return [s*w*Math.sin(a),y+15*Math.sin(a)+5*j/22,-29*Math.cos(a)]});
+ ribs.push(points)
+}
+const bonesLines=[...ribs];
+function profilePoint(v,model){const p=profiles[model],y=v[1],blend=(a,b,t)=>a+(b-a)*t,shoulder=clamp(1-Math.abs(y-150)/150,0,1),hip=clamp(1-Math.abs(y-340)/110,0,1),waist=clamp(1-Math.abs(y-255)/65,0,1),f=1+(p.shoulder-1)*shoulder+(p.hip-1)*hip+(p.waist-1)*waist;return [v[0]*f,y,v[2]*p.depth]}
+function geometry(model){return baseBody.map(o=>{const a=profilePoint(o.a,model),b=profilePoint(o.b,model),center=mul(plus(a,b),.5),axis=unit(sub(b,a)),u=unit(cross(axis,[0,0,1])),v=unit(cross(axis,u)),length=Math.hypot(...sub(b,a))/2+2;return {...o,center,axis:mul(axis,length),u:mul(u,o.w*profiles[model].limb),v:mul(v,o.d*profiles[model].depth)}})}
+// Projected ellipsoid silhouette from its 3D covariance. Principal axes of
+// the projected surface yield a smooth exact conic at every rotation angle.
+function project(o,angle){const c=Math.cos(angle),s=Math.sin(angle),rot=p=>[p[0]*c+p[2]*s,p[1],-p[0]*s+p[2]*c],p=rot(o.center),axes=[o.axis,o.u,o.v].map(rot),xx=axes.reduce((n,a)=>n+a[0]*a[0],0),yy=axes.reduce((n,a)=>n+a[1]*a[1],0),xy=axes.reduce((n,a)=>n+a[0]*a[1],0),r=Math.sqrt((xx-yy)**2+4*xy*xy),rx=Math.sqrt(Math.max(0,(xx+yy+r)/2)),ry=Math.sqrt(Math.max(0,(xx+yy-r)/2)),theta=Math.atan2(2*xy,xx-yy)/2;return {x:p[0],y:p[1],z:p[2],rx,ry,theta,depth:Math.sqrt(axes.reduce((n,a)=>n+a[2]*a[2],0))}}
+const f=n=>Number(n.toFixed(2));
+// Twenty deterministic profile-refinement passes, using the visible reference
+// silhouette. The y-dependent width corrections are applied in 3D, not to a
+// flattened screenshot. The reported score is profile agreement, not identity.
+function rawWidths(g){return REFERENCE_PROFILE.map(([y])=>{const at=8+y*673;let min=Infinity,max=-Infinity;for(const o of g){const p=project(o,0),r=Math.sqrt((p.rx*Math.sin(p.theta))**2+(p.ry*Math.cos(p.theta))**2);if(Math.abs(at-p.y)>r)continue;const k=(at-p.y)/r,x=Math.sqrt((p.rx*Math.cos(p.theta))**2+(p.ry*Math.sin(p.theta))**2)*Math.sqrt(Math.max(0,1-k*k));min=Math.min(min,p.x-x);max=Math.max(max,p.x+x)}return Number.isFinite(min)?(max-min)/673:0})}
+export function fitAnatomyProfile(model='androgynous'){model=normalizeAnatomyModel(model);const raw=rawWidths(geometry(model)),factors=raw.map(()=>1),history=[];for(let pass=0;pass<20;pass++){for(let i=0;i<factors.length;i++){const target=REFERENCE_PROFILE[i][1],actual=raw[i]*factors[i];if(actual>0)factors[i]=clamp(factors[i]+.22*(target-actual)/raw[i],.65,1.35)}const error=raw.reduce((n,x,i)=>n+Math.abs(x*factors[i]-REFERENCE_PROFILE[i][1])/REFERENCE_PROFILE[i][1],0)/raw.length;history.push(100*(1-error))}return {factors,history,profileAgreement:history.at(-1)}}
+const cached=new Map();
+function fitted(model){if(cached.has(model))return cached.get(model);const g=geometry(model);const {factors}=fitAnatomyProfile(model);const widthAt=y=>{const t=(y-8)/673;let i=REFERENCE_PROFILE.findIndex(r=>r[0]>=t);if(i<=0)return factors[i===0?0:factors.length-1];const a=REFERENCE_PROFILE[i-1][0],b=REFERENCE_PROFILE[i][0];return factors[i-1]+(factors[i]-factors[i-1])*clamp((t-a)/(b-a),0,1)};const out=g.map(o=>{const k=widthAt(o.center[1]);return {...o,center:[o.center[0]*k,o.center[1],o.center[2]],axis:[o.axis[0]*k,o.axis[1],o.axis[2]],u:[o.u[0]*k,o.u[1],o.u[2]],v:[o.v[0]*k,o.v[1],o.v[2]]}});cached.set(model,out);return out}
+export function anatomyMap(selected={},model='androgynous',rotation=0){
+ model=normalizeAnatomyModel(model);rotation=Number.isFinite(rotation)?rotation:0;
+ const g=fitted(model);
+ const body=(offset,angle,view)=>{
+  const cos=Math.cos(angle),sin=Math.sin(angle),shapes=g.map(o=>({o,p:project(o,angle)})).sort((a,b)=>a.p.z-b.p.z);
+  const ellipse=(p,cls,attrs='')=>'<ellipse class="'+cls+'" '+attrs+' cx="'+f(p.x)+'" cy="'+f(p.y)+'" rx="'+f(p.rx)+'" ry="'+f(p.ry)+'" transform="rotate('+f(p.theta/rad)+' '+f(p.x)+' '+f(p.y)+')"/>';
+  const curve=ps=>'<polyline class="xray-rib" points="'+ps.map(v=>{const p=profilePoint(v,model);return f(p[0]*cos+p[2]*sin)+','+f(p[1])}).join(' ')+'"/>';
+  const shell=shapes.filter(({o})=>o.kind==='body').map(({p})=>ellipse(p,'xray-shell')).join('');
+  const bones=shapes.filter(({o})=>o.kind==='bone').map(({p})=>ellipse(p,'xray-bone')).join('')+bonesLines.map(curve).join('');
+  const muscles=shapes.filter(({o})=>o.kind==='muscle'&&(!o.facing||o.facing*cos>-.22)).map(({o,p})=>{
+   const id=o.name+'|'+o.side,state=selected[id]||selected[o.name]||'',attrs='data-muscle="'+o.name+'" data-muscle-id="'+id+'" data-muscle-side="'+o.side+'" data-muscle-group="'+muscleGroup(o.name)+'" data-anatomy-view="'+view+'" role="button" tabindex="0" aria-label="'+view+' '+name(o.side)+' '+name(o.name)+'" aria-pressed="'+!!state+'"';
+   const streaks=[-.46,-.23,0,.23,.46].map(n=>{const x=p.x+Math.sin(p.theta)*p.ry*n,y=p.y-Math.cos(p.theta)*p.ry*n,dx=Math.cos(p.theta)*p.rx*.83,dy=Math.sin(p.theta)*p.rx*.83;return '<path class="xray-fiber" d="M'+f(x-dx)+' '+f(y-dy)+' Q'+f(x+p.ry*.1)+' '+f(y)+' '+f(x+dx)+' '+f(y+dy)+'"/>'}).join('');
+   return ellipse(p,'muscle-region '+state,attrs)+streaks;
+  }).join('');
+  const skull=cos>.35?'<g class="xray-face" transform="translate('+f(8*sin)+' 0)"><ellipse cx="-12" cy="43" rx="8" ry="6"/><ellipse cx="12" cy="43" rx="8" ry="6"/><path d="M0 45l-5 13 10 0ZM-13 71Q0 76 13 71M-11 77h22M-6 69v10M0 69v10M6 69v10"/></g>':'';
+  return '<g transform="translate('+offset+' 6)"><ellipse class="anatomy-platform" cx="0" cy="687" rx="80" ry="9"/>'+shell+bones+muscles+skull+'</g>';
+ };
+ const a=rotation*rad,b=a+Math.PI;
+ return '<svg class="fitness-anatomy xray-anatomy" data-model="'+model+'" data-rotation="'+f(rotation)+'" viewBox="0 0 504 722" aria-label="Rotatable 3D anatomical muscle model"><defs><radialGradient id="xray-surface"><stop stop-color="#0a1934" stop-opacity=".16"/><stop offset=".67" stop-color="#214e9a" stop-opacity=".25"/><stop offset="1" stop-color="#90c8ff" stop-opacity=".78"/></radialGradient><radialGradient id="xray-bone"><stop stop-color="#d1efff" stop-opacity=".75"/><stop offset="1" stop-color="#568ed6" stop-opacity=".19"/></radialGradient><radialGradient id="xray-muscle"><stop stop-color="#08142d" stop-opacity=".2"/><stop offset=".76" stop-color="#2f64b0" stop-opacity=".35"/><stop offset="1" stop-color="#a3d6ff" stop-opacity=".75"/></radialGradient></defs>'+body(126,a,'Front')+body(378,b,'Back')+'<text x="126" y="715" text-anchor="middle">'+(Math.abs(rotation%360)<.1?'FRONT':Math.round((rotation%360+360)%360)+'°')+'</text><text x="378" y="715" text-anchor="middle">'+(Math.abs(rotation%360)<.1?'BACK':Math.round(((rotation+180)%360+360)%360)+'°')+'</text></svg>'
 }
