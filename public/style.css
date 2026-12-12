@@ -1199,3 +1199,46 @@ html,body,#main,.fit-table-scroll{overflow-anchor:none;scroll-behavior:auto}
 .fitness-discovery .fit-map-panel .fit-anatomy-sidebar>.fit-anatomy-controls{position:relative;flex:0 0 auto;min-height:max-content;align-content:start;align-items:start}
 .fitness-discovery .fit-map-panel .fit-anatomy-controls .fit-horizontal-pill{position:relative;inset:auto;min-height:max-content;align-self:start}
 .fitness-discovery .fit-map-panel .fit-anatomy-controls .fit-horizontal-pill button{position:relative;inset:auto;align-self:center}
+
+/* Exercise detail and collectible workout-pool cards, using the existing theme. */
+dialog.exercise-detail-card{width:min(92vw,480px);max-height:min(88dvh,820px);padding:12px;overflow:auto;border:1px solid color-mix(in srgb,var(--accent) 65%,transparent);border-radius:20px;background:linear-gradient(155deg,color-mix(in srgb,var(--accent) 13%,var(--surface,#294972)),var(--surface,#203b65));box-shadow:0 20px 70px #06102388,inset 0 0 0 3px #b6d7ff18;color:var(--text);margin:auto}
+dialog.exercise-detail-card::backdrop{background:#071325a6;backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px)}
+.exercise-detail-heading{position:relative;padding:2px 72px 6px 4px}
+.exercise-detail-kicker{text-transform:uppercase;font-size:9px;letter-spacing:.14em;color:var(--accent2)}
+.exercise-detail-heading h2{font-size:clamp(17px,4vw,23px);line-height:1.15;margin:5px 0 0;overflow-wrap:anywhere}
+.exercise-detail-actions{position:absolute;right:0;top:0;display:flex;gap:5px}
+.exercise-detail-actions button{display:grid;place-items:center;width:31px;height:31px;min-height:31px;padding:0;border-radius:9px;font-size:19px}
+.exercise-detail-actions [aria-pressed=true]{color:#ffe29a;border-color:#ffe29a}
+.exercise-detail-art{display:flex;gap:5px;padding:5px;border:1px solid #b8d7ff6e;border-radius:12px;background:#07172c55;overflow-x:auto}
+.exercise-detail-art figure{flex:1 0 46%;min-width:0;margin:0;text-align:center}
+.exercise-detail-art img{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:#e7edf2;border-radius:7px}
+.exercise-detail-art figcaption{font-size:9px;padding:3px;color:var(--muted)}
+.exercise-detail-art.no-art{min-height:90px;align-items:center;justify-content:center;color:var(--muted)}
+.exercise-detail-type{display:flex;flex-wrap:wrap;gap:4px;margin:9px 0}
+.exercise-detail-type span{font-size:10px;border:1px solid #b6d7ff55;border-radius:999px;padding:3px 8px;background:#8ab4ff18}
+.exercise-detail-muscles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:8px 0}
+.exercise-detail-muscles .fit-leaf-role{display:flex;flex-direction:column;gap:3px;padding:6px;border:1px solid #b7d8ff55;border-radius:8px;overflow-wrap:anywhere;text-align:center}
+.exercise-detail-muscles .fit-leaf-role b{font-size:17px}
+.exercise-detail-muscles .fit-leaf-role small{font-size:10px;line-height:1.3}
+.exercise-detail-card h3{font-size:13px;margin:12px 0 5px}
+.exercise-detail-instructions ol{margin:0;padding-left:21px;font-size:12px;line-height:1.5}
+.exercise-detail-instructions li{padding:3px 0}
+.exercise-detail-notes p{font-size:11px;margin:4px 0}
+.exercise-detail-source{display:block;font-size:9px;margin-top:10px;color:var(--muted)}
+.planner-mini.exercise-tcg{padding:5px;border-radius:10px;border:1px solid #b2d8ffc0;box-shadow:inset 0 0 0 2px #b9d8ff25,0 4px 12px #102b5f44;cursor:grab;touch-action:none;min-width:0;background:linear-gradient(155deg,#88b8f354,#294c80b5 58%,#7a91c34d)}
+.exercise-tcg:active{cursor:grabbing}
+.exercise-tcg-head{display:flex;align-items:center;gap:3px;min-height:24px;padding:1px 3px}
+.exercise-tcg-head b{flex:1;min-width:0;font-size:10px;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.exercise-tcg-head button,.exercise-tcg-star{font-size:12px;width:20px;height:20px;min-height:20px;min-width:20px;padding:0;display:grid;place-items:center;border-radius:6px}
+.exercise-tcg .exercise-tcg-main{padding:0!important;display:flex!important;flex-direction:column;align-items:stretch;justify-content:flex-start;min-height:0;gap:4px;text-align:center}
+.exercise-tcg-art{display:grid;place-items:center;aspect-ratio:4/3;overflow:hidden;border:1px solid #b3d8ff9c;border-radius:5px;background:#e7edf2;color:#45617d}
+.exercise-tcg-art img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none}
+.exercise-tcg-art .planner-icon{width:38px;height:38px;color:#45617d}
+.exercise-tcg-type{background:#b7d7ff20;border:1px solid #b9dfff55;border-radius:4px;padding:3px 2px;overflow-wrap:anywhere;text-transform:capitalize}
+.exercise-tcg-muscle{min-height:23px;font-size:9px!important;line-height:1.2;text-transform:capitalize;overflow-wrap:anywhere}
+.exercise-tcg-main small{text-transform:capitalize;padding-right:20px;min-height:13px}
+.exercise-tcg-star{position:absolute;bottom:4px;right:4px;color:#ffe8a7;background:#294b83}
+.planner-pool-cards.mode-scroller .exercise-tcg{flex-basis:116px;transform:none!important}
+.planner-pool-cards.mode-list .exercise-tcg-main{display:grid!important;grid-template-columns:72px minmax(0,1fr);grid-template-rows:auto auto auto;align-items:center;text-align:left}
+.planner-pool-cards.mode-list .exercise-tcg-art{grid-column:1;grid-row:1/4}
+.planner-pool-cards.mode-list .exercise-tcg-type,.planner-pool-cards.mode-list .exercise-tcg-muscle,.planner-pool-cards.mode-list .exercise-tcg-main small{grid-column:2}
