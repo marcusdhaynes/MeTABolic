@@ -1383,17 +1383,20 @@ dialog.exercise-detail-card::backdrop{background:#08162e91!important;backdrop-fi
 .workout-board .planner-pool-cards.mode-list .tcg-compact .exercise-tcg-art{grid-row:1/4}
 .workout-board .planner-pool-cards.mode-list .tcg-compact .exercise-tcg-muscle{height:auto;min-height:0;align-self:start}
 .workout-board .planner-pool-cards.mode-list .tcg-compact>.tcg-footer{grid-column:1;grid-row:3}
-.workout-board .planner-slot.has-workout-deck{aspect-ratio:auto;min-height:195px;padding:4px 2px;box-sizing:border-box;display:flex;align-items:center;justify-content:center}
-.workout-board .planner-slot.has-workout-deck .slot-outline{opacity:.4}
-.workout-deck{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:3px;width:100%;min-width:0;touch-action:pan-y}
-.workout-deck-label{display:flex;flex-direction:column;align-items:center;gap:1px;font-size:10px;line-height:1.1;text-align:center}
-.workout-deck-label span{font-size:8px;color:var(--muted)}
-.workout-deck-stack{position:relative;width:min(var(--tcg-width),calc(100% - 9px));height:var(--tcg-height);margin-right:5px;isolation:isolate}
+/* A filled workout is the card stack itself, never an oversized slot. */
+.workout-board .planner-slot-grid .planner-slot-wrap.deck-slot-wrap{width:var(--tcg-width);min-width:var(--tcg-width);flex:0 0 var(--tcg-width);max-width:var(--tcg-width)}
+.workout-board .planner-slot-grid .planner-slot-pair:has(.deck-slot-wrap){width:calc(var(--tcg-width) + var(--slot-add-size) + var(--slot-pair-gap));min-width:0}
+.workout-board .workout-single-slot .planner-slot-pair:has(.deck-slot-wrap){width:var(--tcg-width);min-width:var(--tcg-width)}
+.workout-board .planner-slot.has-workout-deck{width:var(--tcg-width);height:var(--tcg-height);min-height:0;aspect-ratio:auto;padding:0;box-sizing:border-box;display:block;border:0;border-radius:8px}
+.workout-board .slot-tools{width:100%;min-width:0;justify-content:center}
+.workout-board .workout-slot-label{box-sizing:border-box;max-width:100%;width:100%;min-width:0;height:24px;min-height:24px;padding:2px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);font-size:10px;font-weight:650;text-align:center}
+.workout-board .workout-slot-label:hover,.workout-board .workout-slot-label:focus-visible{text-decoration:underline}
+.workout-deck{position:relative;z-index:1;width:100%;height:100%;min-width:0;touch-action:pan-y}
+.workout-deck-stack{position:relative;width:100%;height:100%;margin:0;isolation:isolate}
 .workout-deck-back{position:absolute;inset:0;transform:translate(calc(var(--deck-layer)*2px),calc(var(--deck-layer)*-1px));border:1px solid #9ac4e8;border-radius:8px;background:linear-gradient(145deg,#466d9d,#1b345c);box-shadow:0 1px 2px #08172d70;pointer-events:none}
-.workout-board .workout-deck-stack .tcg-compact{position:relative;width:100%;height:var(--tcg-height);z-index:2;touch-action:none}
-.workout-deck-nav{display:flex;align-items:center;justify-content:center;gap:4px;width:100%;font-size:9px}
-.workout-deck-nav button{padding:0;width:22px;height:19px;min-height:19px;line-height:1;border-radius:5px}
-.workout-deck-nav button:disabled{opacity:.3}
+.workout-board .workout-deck-stack .tcg-compact{position:relative;width:100%;height:100%;z-index:2;touch-action:none}
+.workout-deck-nav{position:absolute;z-index:3;left:0;right:0;top:40%;display:flex;justify-content:space-between;pointer-events:none}
+.workout-deck-nav button{pointer-events:auto;box-sizing:border-box;padding:0;width:13px;min-width:13px;height:18px;min-height:18px;line-height:1;border-radius:4px;font-size:13px;color:#effaff;background:#173556dd;border:1px solid #a8cee688}
 .workout-board .planner-pool.planner-drop-hover{outline:2px solid #9cf8e1;outline-offset:-2px;border-radius:14px}
 .workout-board .tcg-lifted{opacity:.28}
 .planner-drag-ghost.tcg-drag-preview{padding:0;border:0;background:none;box-shadow:none;border-radius:0;width:auto;max-width:none;will-change:transform;filter:drop-shadow(0 6px 12px #07172f80);pointer-events:none}
