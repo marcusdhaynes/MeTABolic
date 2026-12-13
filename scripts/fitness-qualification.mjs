@@ -112,7 +112,10 @@ try{
  await p.waitForFunction(()=>{const el=document.querySelector('[data-auto-hold].auto-holding');const v=Number(el?.style.getPropertyValue('--auto-fill'));return v>.15&&v<.9});
  await p.mouse.up();assert.equal(await p.locator('dialog.auto-workout-picker').count(),0);
  await empty.scrollIntoViewIfNeeded();const hb2=await empty.boundingBox();await p.mouse.move(hb2.x+hb2.width/2,hb2.y+hb2.height/2);await p.mouse.down();
- await p.locator('[data-auto-hold].auto-filled').waitFor({state:'attached'});await p.mouse.up();
+ await p.locator('[data-auto-hold].auto-filled').waitFor({state:'attached'});
+ const liquidBounds=await empty.evaluate(el=>{const slot=el.closest('.planner-slot'),water=el.querySelector('.auto-liquid'),outline=slot.querySelector('.slot-outline'),r=slot.getBoundingClientRect(),w=water.getBoundingClientRect(),o=outline.getBoundingClientRect();return {full:[w,o].every(b=>Math.abs(b.left-r.left)<1&&Math.abs(b.top-r.top)<1&&Math.abs(b.width-r.width)<1&&Math.abs(b.height-r.height)<1),clip:getComputedStyle(water).clipPath,progress:Number(el.style.getPropertyValue('--auto-fill'))}});
+ assert.ok(liquidBounds.full&&liquidBounds.progress===1&&liquidBounds.clip.startsWith('inset(3%'),JSON.stringify(liquidBounds));
+ await p.mouse.up();
  const picker=p.locator('dialog.auto-workout-picker');await picker.waitFor();assert.equal(await picker.locator('[data-auto-type="Cardio"]').isDisabled(),true);
  await picker.locator('[data-auto-type="Upper Body"]').click();assert.equal(await picker.count(),0);
  assert.equal(await destination.locator('.workout-deck').getAttribute('data-deck-size'),'1');
@@ -173,4 +176,18 @@ try{
  await p.setViewportSize({width:390,height:844});
  const measured=await p.evaluate(async()=>{const port=document.querySelector('.fit-table-scroll'),table=port.querySelector('table'),header=table.tHead,first=table.querySelector('tbody'),last=table.querySelector('tbody:last-child');let mutations=0;const observer=new MutationObserver(records=>mutations+=records.length);observer.observe(table,{childList:true,subtree:true});const intervals=[];let lastTime=performance.now();for(let i=0;i<40;i++){port.scrollTop=(port.scrollHeight-port.clientHeight)*i/39;port.scrollLeft=(port.scrollWidth-port.clientWidth)*(i%10)/9;await new Promise(requestAnimationFrame);const now=performance.now();intervals.push(now-lastTime);lastTime=now}observer.disconnect();return {rows:table.querySelectorAll('.fit-matrix-core').length,mutations,portStable:port===document.querySelector('.fit-table-scroll'),headerStable:header===table.tHead,firstStable:first===table.querySelector('tbody'),lastStable:last===table.querySelector('tbody:last-child'),bottom:Math.abs(port.scrollTop-(port.scrollHeight-port.clientHeight))<2,bounded:port.clientHeight<=innerHeight*.69,horizontal:port.scrollWidth<=port.clientWidth+1,medianFrameMs:intervals.sort((a,b)=>a-b)[Math.floor(intervals.length/2)]}});
  assert.equal(measured.rows,32);assert.equal(measured.mutations,0);assert.ok(measured.portStable&&measured.headerStable&&measured.firstStable&&measured.lastStable&&measured.bottom&&measured.bounded&&measured.horizontal,JSON.stringify(measured));console.log('PASS native scrolling performance stress: '+JSON.stringify(measured));assert.deepEqual(errors,[]);console.log('PASS 12 equipment filters, persisted state, global filter rail, cross-movement filtering, selected-exercise roles, alphabetical order within restored groups, individual favorites, responsive dock, seven viewports and preserved Workouts');
+
+ // Real catalog entry with an intentionally oversized name, at the narrowest
+ // viewport, in both anatomy layouts and the actual saved-card renderer.
+ const longName='Cable Row With Extremely Long Alternating Single Arm Exercise Variation For Testing';
+ await p.unroute('**/exercises.json');await p.route('**/exercises.json',r=>r.fulfill({json:{source:'Long title fixture',items:[{...rows[1],id:'long-title',name:longName}]}}));
+ await p.setViewportSize({width:320,height:844});await p.reload();await p.waitForFunction(()=>document.querySelector('#fit-count')?.textContent.includes('1 core exercise'));
+ await expandGroups();await root.locator('[data-fit=expand]').first().click();
+ const name=root.locator('[data-variant=long-title] .fit-leaf-name'),textName=name.locator('strong');
+ const assertName=async locator=>{const result=await locator.evaluate(el=>{const c=getComputedStyle(el);const rect=el.getBoundingClientRect();return {nowrap:c.whiteSpace==='nowrap',ellipsis:c.textOverflow==='ellipsis',clipped:el.scrollWidth>el.clientWidth,inside:rect.left>=0&&rect.right<=innerWidth+1,name:el.textContent}});assert.ok(result.nowrap&&result.ellipsis&&result.clipped&&result.inside&&result.name===longName,JSON.stringify(result))};
+ await assertName(textName);assert.equal(await name.getAttribute('title'),longName);
+ await setLayout(false);await assertName(textName);
+ await name.click();const detail=p.locator('dialog.exercise-detail-card'),detailName=detail.locator('h2');assert.equal(await detailName.textContent(),longName);assert.ok(await detailName.evaluate(el=>getComputedStyle(el).whiteSpace==='nowrap'&&el.scrollWidth>el.clientWidth));await detailName.focus();await detailName.press('ArrowRight');assert.ok(await detailName.evaluate(el=>el.scrollLeft>0));await detail.locator('[data-card-star]').click();await detail.locator('[data-card-close]').click();
+ const cardName=p.locator('[data-exercise-card=long-title] .exercise-tcg-head b');await cardName.scrollIntoViewIfNeeded();await assertName(cardName);assert.equal(await cardName.getAttribute('title'),longName);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ assert.deepEqual(errors,[]);console.log('PASS full-slot liquid geometry and single-line long exercise titles with original font sizes and accessible full text');
 }finally{await browser?.close();server.kill()}
