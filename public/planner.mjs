@@ -101,6 +101,30 @@ export function autoWorkout(pool,type){
  }
  return {exercises:picked,complete:type!=='Full Body'||(covered.has('upper')&&covered.has('lower'))};
 }
+// Analytic, continuous wave surfaces. The amplitude vanishes at empty/full
+// so no layer can flash outside the glass or jump at completion.
+export function autoLiquidGeometry(progress,seconds,still=false){
+ const p=Math.max(0,Math.min(1,progress)),a=still?0:Math.pow(Math.sin(Math.PI*p),.7),t=seconds;
+ const layers=[{phase:1.6,depth:-2.1,amp:2.7,speed:2.2},{phase:.5,depth:-.7,amp:2.1,speed:1.8},{phase:0,depth:1.0,amp:1.8,speed:2.0}];
+ return layers.map(({phase,depth,amp,speed})=>{
+  const y=x=>100*(1-p)+a*(depth+amp*Math.sin(x*.074+t*speed+phase)+1.1*Math.sin(x*.13-t*1.45+phase)+2.4*(x/50-1)*Math.sin(t*1.7));
+  const dy=x=>a*(amp*.074*Math.cos(x*.074+t*speed+phase)+1.1*.13*Math.cos(x*.13-t*1.45+phase)+.048*Math.sin(t*1.7));
+  const f=n=>n.toFixed(3);let surface='M0 '+f(y(0));
+  for(let x=0;x<100;x+=10){const n=x+10;surface+=' C'+f(x+10/3)+' '+f(y(x)+dy(x)*10/3)+' '+f(n-10/3)+' '+f(y(n)-dy(n)*10/3)+' '+n+' '+f(y(n))}
+  return {surface,body:surface+' L100 101 L0 101 Z'};
+ });
+}
+let liquidSerial=0;
+function liquidMarkup(){
+ const key='liquid-'+(++liquidSerial);
+ return '<span class="auto-liquid" aria-hidden="true"><svg class="auto-liquid-level" viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false"><defs><linearGradient id="'+key+'-depth" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#80deee" stop-opacity=".85"/><stop offset=".23" stop-color="#269bd7" stop-opacity=".88"/><stop offset="1" stop-color="#164ea2" stop-opacity=".98"/></linearGradient><linearGradient id="'+key+'-glass"><stop stop-color="#d9ffff" stop-opacity=".25"/><stop offset=".12" stop-color="#d9ffff" stop-opacity=".03"/><stop offset=".8" stop-color="#d9ffff" stop-opacity="0"/><stop offset="1" stop-color="#c0efff" stop-opacity=".24"/></linearGradient></defs><path data-liquid-body="0" fill="#9defff" fill-opacity=".58"/><path data-liquid-body="1" fill="#298bd3" fill-opacity=".88"/><path data-liquid-body="2" fill="url(#'+key+'-depth)"/><path data-liquid-glass fill="url(#'+key+'-glass)"/><path data-liquid-surface="0" fill="none" stroke="#bdffff" stroke-opacity=".42" stroke-width=".55"/><path data-liquid-surface="2" fill="none" stroke="#e3ffff" stroke-opacity=".78" stroke-width=".85"/></svg></span>';
+}
+function drawLiquid(el,p,t,still=false){
+ const geometry=autoLiquidGeometry(p,t,still);
+ el.querySelectorAll('[data-liquid-body]').forEach(path=>path.setAttribute('d',geometry[Number(path.dataset.liquidBody)].body));
+ el.querySelector('[data-liquid-glass]')?.setAttribute('d',geometry[2].body);
+ el.querySelectorAll('[data-liquid-surface]').forEach(path=>path.setAttribute('d',geometry[Number(path.dataset.liquidSurface)].surface));
+}
 export function plannerDefaults(){return {boardSlots:[],workoutCards:[],exercisePool:[],weekPlans:[],scheduleDays:[],boardTabs:{},boardPrefs:{}}}
 export function cleanPlanner(data){
  const out=plannerDefaults();out.boardSlots=arr(data.boardSlots).filter(x=>x&&typeof x.id==='string'&&['meal','workout'].includes(x.kind)&&/^\d{4}-\d\d-\d\d$/.test(x.date)&&typeof x.label==='string');
@@ -213,7 +237,7 @@ export function createPlanner({get,date,setDate,save,render,toast,uid,target,nav
   const workout=k==='workout',planned=workout&&arr(x?.plannedExercises).length>0,filled=planned||x&&!(workout&&Array.isArray(x.plannedExercises))&&logs(k,x.id).length,shape=prefs()[k+'Shape']||shapes[k][0],id=x?.id||'first',name=x?.label||numLabel(k,i+1);
   const outline='<svg class="slot-outline" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">'+(shape==='circle'?'<circle cx="50" cy="50" r="47"/>':shape==='diamond'?'<polygon points="50,2 86,28 98,50 86,72 50,98 14,72 2,50 14,28"/>':shape==='weight'?'<polygon points="37,3 63,3 85,15 97,37 97,63 85,85 63,97 37,97 15,85 3,63 3,37 15,15"/>':'<rect x="3" y="3" width="94" height="94" rx="17"/>')+'</svg>';
   const rename='<button type="button" data-board="rename-slot" data-kind="'+k+'" data-id="'+esc(id)+'"'+(workout?' class="workout-slot-label" aria-label="Rename '+esc(name)+'" title="Rename Workout"':'')+'>'+(workout?esc(name):'Rename')+'</button>';
-  return '<div class="planner-slot-wrap'+(planned?' deck-slot-wrap':'')+'"><div class="planner-slot '+shape+(planned?' has-workout-deck':'')+(filled?' filled':' empty')+(justCreated===id?' born':'')+'" data-drop-kind="'+k+'" data-drop-id="'+esc(id)+'">'+(planned?deckHTML(x):outline+'<button class="planner-slot-main" data-board="drop" data-kind="'+k+'" data-id="'+esc(id)+'"'+(workout&&!filled?' data-auto-hold="true" aria-describedby="auto-hint-'+esc(id)+'"':'')+' aria-label="'+esc(name)+'">'+(workout&&!filled?'<span class="auto-liquid" aria-hidden="true"><span class="auto-liquid-level"><i></i><i></i><i></i><span class="auto-liquid-glint"></span></span></span>':'')+(workout?'':'<small>'+esc(name)+'</small>')+icon(filled?k:'plus')+(filled?'<b>'+esc(x.templateName||name)+'</b>'+stats(k,logs(k,id)):'<span>Drop or tap</span>'+(workout?'<small class="auto-hold-hint" id="auto-hint-'+esc(id)+'">Hold to auto-build</small>':''))+'</button>')+'</div><div class="slot-tools">'+rename+(!workout&&x?'<button data-board="remove-slot" data-kind="'+k+'" data-id="'+esc(id)+'">Remove</button>':'')+'</div></div>';
+  return '<div class="planner-slot-wrap'+(planned?' deck-slot-wrap':'')+'"><div class="planner-slot '+shape+(planned?' has-workout-deck':'')+(filled?' filled':' empty')+(justCreated===id?' born':'')+'" data-drop-kind="'+k+'" data-drop-id="'+esc(id)+'">'+(planned?deckHTML(x):outline+'<button class="planner-slot-main" data-board="drop" data-kind="'+k+'" data-id="'+esc(id)+'"'+(workout&&!filled?' data-auto-hold="true" aria-describedby="auto-hint-'+esc(id)+'"':'')+' aria-label="'+esc(name)+'">'+(workout&&!filled?liquidMarkup():'')+(workout?'':'<small>'+esc(name)+'</small>')+icon(filled?k:'plus')+(filled?'<b>'+esc(x.templateName||name)+'</b>'+stats(k,logs(k,id)):'<span>Drop or tap</span>'+(workout?'<small class="auto-hold-hint" id="auto-hint-'+esc(id)+'">Hold to auto-build</small>':''))+'</button>')+'</div><div class="slot-tools">'+rename+(!workout&&x?'<button data-board="remove-slot" data-kind="'+k+'" data-id="'+esc(id)+'">Remove</button>':'')+'</div></div>';
  }
  function board(k,full=false){
  const name=k==='meal'?'Meals':'Workouts',pool=list(k),ts=['All',...tabsFor(k)],tab=ts.includes(active[k])?active[k]:'All',shown=pool.filter(x=>tab==='All'||(k==='workout'?workoutPoolCategories(x).includes(tab):category(k,x)===tab)),current=slots(k),mode=prefs()[k+'View']||'scroller';
@@ -338,10 +362,10 @@ export function createPlanner({get,date,setDate,save,render,toast,uid,target,nav
  // This avoids the native draggable-button conflict that lost the second drop.
  let pointer=null,autoFrame=0,hold=null,holdFrame=0;
  const holdDuration=1100;
- function cancelHold(){if(holdFrame)cancelAnimationFrame(holdFrame);holdFrame=0;if(hold){hold.el.classList.remove('auto-holding');hold.el.style.removeProperty('--auto-fill');hold=null}}
- function holdTick(now){if(!hold||!hold.el.isConnected){cancelHold();return}const progress=Math.min(1,(now-hold.start)/holdDuration);hold.el.style.setProperty('--auto-fill',String(progress));if(progress<1){holdFrame=requestAnimationFrame(holdTick);return}holdFrame=0;hold.done=true;hold.el.classList.add('auto-filled')}
+ function cancelHold(){if(holdFrame)cancelAnimationFrame(holdFrame);holdFrame=0;if(hold){hold.el.classList.remove('auto-holding','auto-filled');hold.el.style.removeProperty('--auto-fill');hold=null}}
+ function holdTick(now){if(!hold||!hold.el.isConnected){cancelHold();return}const progress=Math.min(1,(now-hold.start)/holdDuration);hold.el.style.setProperty('--auto-fill',String(progress));drawLiquid(hold.el,progress,(now-hold.start)/1000,hold.still);if(progress<1){holdFrame=requestAnimationFrame(holdTick);return}holdFrame=0;hold.done=true;hold.el.classList.add('auto-filled')}
  function finishHold(){if(!hold)return;const {el,done,id}=hold;cancelHold();el.classList.remove('auto-filled');if(done){suppressClick=Date.now()+500;autoPicker(id)}}
- document.addEventListener('pointerdown',e=>{const el=e.target.closest?.('[data-auto-hold]');if(!el||e.button!==0||!e.isPrimary||chosen||drag)return;cancelHold();hold={el,id:el.dataset.id,pointer:e.pointerId,x:e.clientX,y:e.clientY,start:performance.now(),done:false};el.classList.add('auto-holding');holdFrame=requestAnimationFrame(holdTick)});
+ document.addEventListener('pointerdown',e=>{const el=e.target.closest?.('[data-auto-hold]');if(!el||e.button!==0||!e.isPrimary||chosen||drag)return;cancelHold();hold={el,id:el.dataset.id,pointer:e.pointerId,x:e.clientX,y:e.clientY,start:performance.now(),done:false,still:matchMedia('(prefers-reduced-motion: reduce)').matches};drawLiquid(el,0,0,hold.still);el.classList.add('auto-holding');holdFrame=requestAnimationFrame(holdTick)});
  document.addEventListener('pointermove',e=>{if(hold?.pointer===e.pointerId&&Math.hypot(e.clientX-hold.x,e.clientY-hold.y)>10){hold.el.classList.remove('auto-filled');cancelHold()}});
  document.addEventListener('pointerup',e=>{if(hold?.pointer===e.pointerId)finishHold()});
  document.addEventListener('pointercancel',()=>{hold?.el.classList.remove('auto-filled');cancelHold()});

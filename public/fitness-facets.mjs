@@ -38,7 +38,9 @@ export const FACET_GROUPS=[
  ['Variation',[['variation','Technique'],['category','Training type']]]
 ];
 export function filterMovement(rows,selections={},omit=''){
- return rows.filter(e=>Object.entries(selections).every(([k,v])=>k===omit||!v||movementAttributes(e)[k]?.includes(v)));
+ // OR within one facet, AND between facets. An explicit empty array
+ // means none selected, while an absent filter means unrestricted.
+ return rows.filter(e=>Object.entries(selections).every(([k,v])=>k===omit||v==null||v===''||(Array.isArray(v)?v.some(choice=>movementAttributes(e)[k]?.includes(choice)):movementAttributes(e)[k]?.includes(v))));
 }
 export function facetOptions(rows,selections,key){
  const counts=new Map();for(const e of filterMovement(rows,selections,key))for(const value of movementAttributes(e)[key]||[])counts.set(value,(counts.get(value)||0)+1);

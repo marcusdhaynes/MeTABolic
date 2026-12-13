@@ -46,3 +46,5 @@ test('every pose and direction shows a complete articulated figure with connecte
   assert.ok((svg.match(/<path /g)||[]).length>=13,value);
  }
 });
+
+test('multi-select OR within facets, AND across facets, and explicit none',()=>{const fixture=[{id:'1',name:'Standing Barbell Curl',equipment:'barbell',category:'strength'},{id:'2',name:'Seated Dumbbell Curl',equipment:'dumbbell',category:'strength'},{id:'3',name:'Standing Stretch',equipment:'body only',category:'stretching'}];assert.deepEqual(filterMovement(fixture,{position:['Standing','Seated'],category:['Strength']}).map(x=>x.id),['1','2']);assert.equal(filterMovement(fixture,{position:[]}).length,0);assert.equal(filterMovement(fixture,{}).length,3);assert.equal(facetOptions(fixture,{position:[]},'position').length,2);assert.equal(filterMovement(fixture,{position:'Standing'}).length,2)});

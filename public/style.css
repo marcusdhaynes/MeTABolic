@@ -1447,19 +1447,15 @@ html[data-page=move] main,html[data-page=move][data-preview-control=visible] mai
 .workout-board .weight .auto-liquid{clip-path:polygon(37% 3%,63% 3%,85% 15%,97% 37%,97% 63%,85% 85%,63% 97%,37% 97%,15% 85%,3% 63%,3% 37%,15% 15%)}
 .workout-board .planner-slot.empty:has([data-auto-hold])>.slot-outline{z-index:3;pointer-events:none}
 .workout-board .auto-holding .auto-liquid{opacity:1}
-.workout-board .auto-liquid-level{position:absolute;inset:0;transform:translateY(calc((1 - var(--auto-fill,0))*100%));background:linear-gradient(180deg,#5fd9f4a0,#127fbbb8 42%,#164fa9ee);box-shadow:inset 0 0 15px #6df6ff60}
-.workout-board .auto-liquid-level>i{position:absolute;left:-35%;width:170%;height:32%;top:-12%;border-radius:44% 49% 40% 46%;background:#85eaff80;transform-origin:center;animation:auto-water-rock 2.1s ease-in-out infinite alternate}
-.workout-board .auto-liquid-level>i:nth-child(2){top:-9%;background:#2397ddb8;animation:auto-water-rock 1.55s ease-in-out infinite alternate-reverse;animation-delay:-.75s;border-radius:48% 40% 51% 44%}
-.workout-board .auto-liquid-level>i:nth-child(3){top:-5%;background:linear-gradient(#c6ffffa0,#56cde84d 22%,#2c8bd000);animation:auto-water-rock 2.6s ease-in-out infinite alternate;animation-delay:-1.4s;border-radius:42% 50% 45% 48%}
-.workout-board .auto-liquid-glint{position:absolute;inset:0;background:linear-gradient(105deg,transparent 12%,#d4ffff32 18%,transparent 25%,transparent 75%,#b4eaff24 87%,transparent 95%)}
-.workout-board .auto-filled .auto-liquid-level{background:linear-gradient(180deg,#78e8f1d9,#248dd7e8);box-shadow:inset 0 0 20px #c2ffffa0}
-@keyframes auto-water-rock{0%{transform:translateX(-6%) rotate(-7deg) scaleY(.88)}100%{transform:translateX(6%) rotate(7deg) scaleY(1.12)}}
+.workout-board .auto-liquid-level{position:absolute;inset:0;width:100%;height:100%;display:block;overflow:hidden;pointer-events:none}
+.workout-board .auto-liquid-level path{pointer-events:none}
+.workout-board .auto-liquid{transition:opacity .14s ease-out}
 .auto-workout-picker{max-width:min(390px,calc(100vw - 24px));box-sizing:border-box}
 .auto-workout-types{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .auto-workout-types button{display:grid;gap:3px;text-align:left;padding:9px 10px;min-height:44px;border-radius:10px}
 .auto-workout-types button small{font-size:10px;opacity:.78}
 .auto-workout-types button:disabled{opacity:.42}
-@media(prefers-reduced-motion:reduce){.workout-board .auto-liquid-level>i{animation:none}.workout-board .auto-liquid{transition:none}}
+@media(prefers-reduced-motion:reduce){.workout-board .auto-liquid{transition:none}}
 
 /* Names keep their existing type sizes. Truncate only the visible name,
    not the disclosure/star controls or the accessible full title. */
@@ -1484,3 +1480,8 @@ dialog.exercise-detail-card .exercise-detail-heading h2{
 dialog.exercise-detail-card .exercise-detail-heading h2:focus-visible{outline:1px solid currentColor;outline-offset:2px}
 .planner-exercise-row{min-width:0}
 .planner-exercise-row>strong{min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Hold feedback without resizing a filter tile or changing its typography. */
+.fitness-discovery .fit-menu-option[data-facet-all]{position:relative;overflow:hidden;touch-action:pan-x pan-y}
+.fitness-discovery .fit-menu-option[data-facet-all].fit-all-holding::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:#b5faff;transform-origin:left;animation:fit-all-hold .65s linear both;pointer-events:none}
+@keyframes fit-all-hold{from{transform:scaleX(0)}to{transform:scaleX(1)}}
