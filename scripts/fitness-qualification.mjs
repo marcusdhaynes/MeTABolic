@@ -105,6 +105,21 @@ try{
  const second=p.locator('.workout-board .planner-slot').nth(1);await second.locator('[data-board=deck-return]').click();
  assert.equal(await p.locator('.workout-board .planner-slot').count(),1);
  assert.equal(await p.locator('.workout-board .planner-bubble').count(),1);
+ // Hold to fill, release to choose, and preserve the original custom workflow.
+ const empty=p.locator('.workout-board .planner-slot.empty [data-auto-hold]').first();
+ await empty.scrollIntoViewIfNeeded();
+ const hb=await empty.boundingBox();await p.mouse.move(hb.x+hb.width/2,hb.y+hb.height/2);await p.mouse.down();
+ await p.waitForFunction(()=>{const el=document.querySelector('[data-auto-hold].auto-holding');const v=Number(el?.style.getPropertyValue('--auto-fill'));return v>.15&&v<.9});
+ await p.mouse.up();assert.equal(await p.locator('dialog.auto-workout-picker').count(),0);
+ await empty.scrollIntoViewIfNeeded();const hb2=await empty.boundingBox();await p.mouse.move(hb2.x+hb2.width/2,hb2.y+hb2.height/2);await p.mouse.down();
+ await p.locator('[data-auto-hold].auto-filled').waitFor({state:'attached'});await p.mouse.up();
+ const picker=p.locator('dialog.auto-workout-picker');await picker.waitFor();assert.equal(await picker.locator('[data-auto-type="Cardio"]').isDisabled(),true);
+ await picker.locator('[data-auto-type="Upper Body"]').click();assert.equal(await picker.count(),0);
+ assert.equal(await destination.locator('.workout-deck').getAttribute('data-deck-size'),'1');
+ assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('metabolic-v1')).moves.length),0);
+ await destination.locator('[data-board=deck-return]').click();assert.equal(await destination.locator('.workout-deck').count(),0);
+ console.log('PASS liquid hold cancellation, completed hold, favorite-only draft, and unchanged manual deck controls');
+
  assert.equal(await p.locator('.workout-board .workout-slot-label').first().textContent(),'Pull Day');
  await p.setViewportSize({width:390,height:844});await p.locator('#fitness-exercises').scrollIntoViewIfNeeded();
  await setLayout(true);
