@@ -79,6 +79,28 @@ function exerciseCategories(x){
  if(found.size>1&&!(found.has('Upper')&&found.has('Lower')))found.delete('Full');
  return [...found];
 }
+export const AUTO_WORKOUT_TYPES=['Full Body','Upper Body','Lower Body','Push','Pull','Arms','Chest','Legs','Core','Cardio','Stretch'];
+// Build a small, editable draft exclusively from unique favorited exercises.
+// Match documented primary muscles first; never invent a missing exercise.
+export function autoWorkout(pool,type){
+ const items=[...new Map(arr(pool).map(exerciseSnapshot).filter(Boolean).map(x=>[x.id,x])).values()];
+ const upper=/chest|pectoral|back|lat|trap|shoulder|deltoid|biceps|triceps|forearm/,lower=/quadriceps|hamstring|calf|calves|glute|adductor|abductor/,core=/abdominal|oblique|core/;
+ const primary=x=>arr(x.primaryMuscles).join(' ').toLowerCase();
+ const strength=x=>exerciseCardFacts(x).kind==='strength'||exerciseCardFacts(x).kind==='power';
+ const matches=x=>{const m=primary(x),f=x.force.toLowerCase(),kind=exerciseCardFacts(x).kind;
+  if(type==='Cardio')return kind==='cardio';if(type==='Stretch')return kind==='mobility';
+  if(!strength(x))return false;
+  switch(type){case'Full Body':return upper.test(m)||lower.test(m)||core.test(m);case'Upper Body':return upper.test(m)&&!lower.test(m);case'Lower Body':case'Legs':return lower.test(m);case'Push':return upper.test(m)&&f==='push';case'Pull':return upper.test(m)&&f==='pull';case'Arms':return /biceps|triceps|forearm/.test(m);case'Chest':return /chest|pectoral/.test(m);case'Core':return core.test(m);default:return false}
+ };
+ const candidates=items.filter(matches),remaining=[...candidates],picked=[],covered=new Set();
+ const group=x=>{const m=primary(x);return [upper.test(m)?'upper':'',lower.test(m)?'lower':'',core.test(m)?'core':''].filter(Boolean)};
+ while(remaining.length&&picked.length<(type==='Cardio'||type==='Stretch'?3:5)){
+  const score=x=>group(x).filter(g=>!covered.has(g)).length*100+arr(x.primaryMuscles).filter(m=>!covered.has(m.toLowerCase())).length*10+(x.mechanic==='compound'?3:0)+(x.level==='beginner'?2:0);
+  remaining.sort((a,b)=>score(b)-score(a)||a.name.localeCompare(b.name));
+  const x=remaining.shift();picked.push(x);group(x).forEach(g=>covered.add(g));arr(x.primaryMuscles).forEach(m=>covered.add(m.toLowerCase()));
+ }
+ return {exercises:picked,complete:type!=='Full Body'||(covered.has('upper')&&covered.has('lower'))};
+}
 export function plannerDefaults(){return {boardSlots:[],workoutCards:[],exercisePool:[],weekPlans:[],scheduleDays:[],boardTabs:{},boardPrefs:{}}}
 export function cleanPlanner(data){
  const out=plannerDefaults();out.boardSlots=arr(data.boardSlots).filter(x=>x&&typeof x.id==='string'&&['meal','workout'].includes(x.kind)&&/^\d{4}-\d\d-\d\d$/.test(x.date)&&typeof x.label==='string');
@@ -191,7 +213,7 @@ export function createPlanner({get,date,setDate,save,render,toast,uid,target,nav
   const workout=k==='workout',planned=workout&&arr(x?.plannedExercises).length>0,filled=planned||x&&!(workout&&Array.isArray(x.plannedExercises))&&logs(k,x.id).length,shape=prefs()[k+'Shape']||shapes[k][0],id=x?.id||'first',name=x?.label||numLabel(k,i+1);
   const outline='<svg class="slot-outline" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">'+(shape==='circle'?'<circle cx="50" cy="50" r="47"/>':shape==='diamond'?'<polygon points="50,2 86,28 98,50 86,72 50,98 14,72 2,50 14,28"/>':shape==='weight'?'<polygon points="37,3 63,3 85,15 97,37 97,63 85,85 63,97 37,97 15,85 3,63 3,37 15,15"/>':'<rect x="3" y="3" width="94" height="94" rx="17"/>')+'</svg>';
   const rename='<button type="button" data-board="rename-slot" data-kind="'+k+'" data-id="'+esc(id)+'"'+(workout?' class="workout-slot-label" aria-label="Rename '+esc(name)+'" title="Rename Workout"':'')+'>'+(workout?esc(name):'Rename')+'</button>';
-  return '<div class="planner-slot-wrap'+(planned?' deck-slot-wrap':'')+'"><div class="planner-slot '+shape+(planned?' has-workout-deck':'')+(filled?' filled':' empty')+(justCreated===id?' born':'')+'" data-drop-kind="'+k+'" data-drop-id="'+esc(id)+'">'+(planned?deckHTML(x):outline+'<button class="planner-slot-main" data-board="drop" data-kind="'+k+'" data-id="'+esc(id)+'" aria-label="'+esc(name)+'">'+(workout?'':'<small>'+esc(name)+'</small>')+icon(filled?k:'plus')+(filled?'<b>'+esc(x.templateName||name)+'</b>'+stats(k,logs(k,id)):'<span>Drop or tap</span>')+'</button>')+'</div><div class="slot-tools">'+rename+(!workout&&x?'<button data-board="remove-slot" data-kind="'+k+'" data-id="'+esc(id)+'">Remove</button>':'')+'</div></div>';
+  return '<div class="planner-slot-wrap'+(planned?' deck-slot-wrap':'')+'"><div class="planner-slot '+shape+(planned?' has-workout-deck':'')+(filled?' filled':' empty')+(justCreated===id?' born':'')+'" data-drop-kind="'+k+'" data-drop-id="'+esc(id)+'">'+(planned?deckHTML(x):outline+'<button class="planner-slot-main" data-board="drop" data-kind="'+k+'" data-id="'+esc(id)+'"'+(workout&&!filled?' data-auto-hold="true" aria-describedby="auto-hint-'+esc(id)+'"':'')+' aria-label="'+esc(name)+'">'+(workout&&!filled?'<span class="auto-liquid" aria-hidden="true"><span class="auto-liquid-level"><i></i><i></i><i></i><span class="auto-liquid-glint"></span></span></span>':'')+(workout?'':'<small>'+esc(name)+'</small>')+icon(filled?k:'plus')+(filled?'<b>'+esc(x.templateName||name)+'</b>'+stats(k,logs(k,id)):'<span>Drop or tap</span>'+(workout?'<small class="auto-hold-hint" id="auto-hint-'+esc(id)+'">Hold to auto-build</small>':''))+'</button>')+'</div><div class="slot-tools">'+rename+(!workout&&x?'<button data-board="remove-slot" data-kind="'+k+'" data-id="'+esc(id)+'">Remove</button>':'')+'</div></div>';
  }
  function board(k,full=false){
  const name=k==='meal'?'Meals':'Workouts',pool=list(k),ts=['All',...tabsFor(k)],tab=ts.includes(active[k])?active[k]:'All',shown=pool.filter(x=>tab==='All'||(k==='workout'?workoutPoolCategories(x).includes(tab):category(k,x)===tab)),current=slots(k),mode=prefs()[k+'View']||'scroller';
@@ -226,6 +248,22 @@ export function createPlanner({get,date,setDate,save,render,toast,uid,target,nav
    state().boardSlots.push(slot);
   }
   return slot;
+ }
+ function autoPicker(id){
+  if(document.querySelector('dialog.auto-workout-picker[open]'))return;
+  if(!exercisePool().length){toast('Star exercises in the Workout Pool before auto-building.');return}
+  const slot=slots('workout').find(x=>x.id===id);
+  if(slot&&(arr(slot.plannedExercises).length||logs('workout',id).length))return;
+  const options=AUTO_WORKOUT_TYPES.map(type=>({type,...autoWorkout(exercisePool(),type)}));
+  const d=document.createElement('dialog');d.className='planner-dialog auto-workout-picker';
+  d.innerHTML='<div class="planner-dialog-head"><h2>Auto-Build Workout</h2><button type="button" data-dismiss aria-label="Cancel auto-build">×</button></div><p class="muted">Choose a type. Only your starred exercises are used.</p><div class="auto-workout-types">'+options.map(o=>'<button type="button" data-auto-type="'+esc(o.type)+'" '+(!o.exercises.length?'disabled':'')+'><b>'+esc(o.type)+'</b><small>'+o.exercises.length+' '+(o.exercises.length===1?'exercise':'exercises')+(o.type==='Full Body'&&!o.complete&&o.exercises.length?' · partial':'')+'</small></button>').join('')+'</div><p class="muted">Draft only. You can rearrange or edit it before logging.</p>';
+  document.body.append(d);d.onclose=()=>d.remove();d.querySelector('[data-dismiss]').onclick=()=>d.close();
+  d.querySelectorAll('[data-auto-type]').forEach(b=>b.onclick=()=>{
+   const result=autoWorkout(exercisePool(),b.dataset.autoType),existing=slots('workout').find(x=>x.id===id);
+   if(!result.exercises.length||existing&&(arr(existing.plannedExercises).length||logs('workout',id).length)){d.close();return}
+   const target=workoutDestination(id);for(const x of result.exercises)appendPlannedExercise(state(),target,x);
+   deckFocus.set(target.id,0);chosen=null;d.close();save();refreshWorkoutBoard();toast(b.dataset.autoType+' draft added to '+target.label);
+  });d.showModal();
  }
  function planDrop(id,payload){
   const exercise=exercisePool().find(x=>x.id===payload.id);if(!exercise)return;
@@ -276,7 +314,7 @@ export function createPlanner({get,date,setDate,save,render,toast,uid,target,nav
  case 'scroll':b.closest('.planner-scroller-shell').querySelector('.planner-pool-cards').scrollBy({left:Number(value)*110,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});break;
  case 'settings':settings(k);break;
  case 'tabs-edit':{const current=tabsFor(k);dialog('Customize tabs','<label>Tab names, one per line<textarea name="tabs" rows="7" required>'+esc(current.join('\n'))+'</textarea></label><p class="muted">Rename or add tabs. Renamed categories follow their cards; removed categories move to the first tab.</p>',v=>{const next=[...new Set(String(v.get('tabs')).split('\n').map(x=>x.trim().slice(0,40)).filter(x=>x&&x!=='All'))].slice(0,30);if(!next.length)throw Error('Keep at least one tab.');for(const item of list(k)){const i=current.indexOf(category(k,item));item.category=next.includes(category(k,item))?category(k,item):next[i]||next[0]}state().boardTabs={...state().boardTabs,[k]:next};active[k]='All';commit('Tabs saved')});break}
- case 'pool-info':{const d=document.createElement('dialog');d.className='planner-dialog planner-pool-help';d.innerHTML='<div class="planner-dialog-head"><h2>Workout Pool</h2><button type="button" data-dismiss aria-label="Close instructions">×</button></div><p>Drag using ⠿ or drag an exercise card directly into a workout slot. Tap a card, then a slot, to do the same. Individual exercise cards build planned workout decks. Browse a deck with its arrows; drag its top card to another workout or back to the pool. Log workouts only when performed. Saved workout shortcuts retain their existing logging behavior.</p><p>Use the + bubble beside a workout slot to add another slot.</p><button type="button" class="primary" data-dismiss>Close</button>';document.body.append(d);d.showModal();d.querySelectorAll('[data-dismiss]').forEach(x=>x.onclick=()=>d.close());d.onclose=()=>d.remove();break}
+ case 'pool-info':{const d=document.createElement('dialog');d.className='planner-dialog planner-pool-help';d.innerHTML='<div class="planner-dialog-head"><h2>Workout Pool</h2><button type="button" data-dismiss aria-label="Close instructions">×</button></div><p>Drag using ⠿ or drag an exercise card directly into a workout slot. Tap a card, then a slot, to do the same. Individual exercise cards build planned workout decks. Browse a deck with its arrows; drag its top card to another workout or back to the pool. Log workouts only when performed. Saved workout shortcuts retain their existing logging behavior.</p><p>Hold an empty workout slot until it fills, then choose a type to auto-build from starred exercises. Use the + bubble beside a workout slot to add another slot.</p><button type="button" class="primary" data-dismiss>Close</button>';document.body.append(d);d.showModal();d.querySelectorAll('[data-dismiss]').forEach(x=>x.onclick=()=>d.close());d.onclose=()=>d.remove();break}
  case 'create-template':createTemplate(k);break;case 'edit-template':createTemplate(k,id);break;
  case 'deck-main':if(chosen?.kind==='exercise')planDrop(id,chosen);else plannedWorkout(id);break;case 'deck-cycle':{const slot=slots('workout').find(x=>x.id===id),n=arr(slot?.plannedExercises).length;if(n){deckFocus.set(id,((deckFocus.get(id)??n-1)+Number(value)+n)%n);refreshWorkoutBoard()}break}case 'deck-detail':{const entry=slots('workout').find(x=>x.id===id)?.plannedExercises?.[Number(value)];if(entry)openExercise(deckExercise(entry));break}case 'deck-return':{const entry=slots('workout').find(x=>x.id===id)?.plannedExercises?.[Number(value)];if(entry)deckDrop({slot:id,index:Number(value),id:entry.exerciseId||entry.name},null);break}case 'exercise-pick':chosen={kind:'exercise',id};refreshWorkoutBoard();break;case 'exercise-detail':{const x=exercisePool().find(x=>x.id===id);if(x)openExercise(x);break}case 'exercise-unstar':{const x=exercisePool().find(x=>x.id===id);if(x){toggleExercise(x);document.dispatchEvent(new Event('metabolic:exercise-pool-changed'))}break}case 'planned-workout':plannedWorkout(id);break;case 'pick':chosen={kind:k,id};render();break;case 'drop':drop(k,id);break;
  case 'rename-slot':{const x=slots(k).find(s=>s.id===id);const d=dialog('Rename '+(k==='meal'?'meal':'workout'),'<label>Name<input name="label" maxlength="40" required value="'+esc(x?.label||numLabel(k,1))+'"></label>'+(k==='meal'?'<p class="muted">Use any meal name in your language or culture.</p>':x?'<button type="button" data-remove-workout-slot>Remove Workout Slot</button>':''),v=>{const label=String(v.get('label')).trim();if(!label)throw Error('Enter a name.');const s=x||{id:uid(),kind:k,date:date()};if(!x)state().boardSlots.push(s);s.label=label;if(k==='meal')for(const item of logs(k,s.id))item.meal=label;commit('Slot renamed')});const remove=d.querySelector('[data-remove-workout-slot]');if(remove)remove.onclick=()=>{if(!confirm('Remove this slot and its linked journal entries?'))return;state().moves=state().moves.filter(a=>a.slotId!==id);state().boardSlots=state().boardSlots.filter(a=>a.id!==id);d.close();commit('Slot removed')};break}
@@ -298,7 +336,18 @@ export function createPlanner({get,date,setDate,save,render,toast,uid,target,nav
  document.addEventListener('dragend',()=>finish(null));
  // Exercise cards use a single pointer-based drag path for mouse, pen and touch.
  // This avoids the native draggable-button conflict that lost the second drop.
- let pointer=null,autoFrame=0;
+ let pointer=null,autoFrame=0,hold=null,holdFrame=0;
+ const holdDuration=1100;
+ function cancelHold(){if(holdFrame)cancelAnimationFrame(holdFrame);holdFrame=0;if(hold){hold.el.classList.remove('auto-holding');hold.el.style.removeProperty('--auto-fill');hold=null}}
+ function holdTick(now){if(!hold||!hold.el.isConnected){cancelHold();return}const progress=Math.min(1,(now-hold.start)/holdDuration);hold.el.style.setProperty('--auto-fill',String(progress));if(progress<1){holdFrame=requestAnimationFrame(holdTick);return}holdFrame=0;hold.done=true;hold.el.classList.add('auto-filled')}
+ function finishHold(){if(!hold)return;const {el,done,id}=hold;cancelHold();el.classList.remove('auto-filled');if(done){suppressClick=Date.now()+500;autoPicker(id)}}
+ document.addEventListener('pointerdown',e=>{const el=e.target.closest?.('[data-auto-hold]');if(!el||e.button!==0||!e.isPrimary||chosen||drag)return;cancelHold();hold={el,id:el.dataset.id,pointer:e.pointerId,x:e.clientX,y:e.clientY,start:performance.now(),done:false};el.classList.add('auto-holding');holdFrame=requestAnimationFrame(holdTick)});
+ document.addEventListener('pointermove',e=>{if(hold?.pointer===e.pointerId&&Math.hypot(e.clientX-hold.x,e.clientY-hold.y)>10){hold.el.classList.remove('auto-filled');cancelHold()}});
+ document.addEventListener('pointerup',e=>{if(hold?.pointer===e.pointerId)finishHold()});
+ document.addEventListener('pointercancel',()=>{hold?.el.classList.remove('auto-filled');cancelHold()});
+ window.addEventListener('blur',()=>{hold?.el.classList.remove('auto-filled');cancelHold()});
+ document.addEventListener('contextmenu',e=>{if(e.target.closest?.('[data-auto-hold]'))e.preventDefault()});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'){hold?.el.classList.remove('auto-filled');cancelHold()}if(e.key==='Enter'&&e.shiftKey&&e.target.closest?.('[data-auto-hold]')&&!chosen){e.preventDefault();autoPicker(e.target.dataset.id)}});
  function stopAuto(){if(autoFrame)cancelAnimationFrame(autoFrame);autoFrame=0}
  function autoScroll(){autoFrame=0;if(!pointer||!drag||!ghost)return;const y=pointer.lastY,edge=72,delta=y<edge?-Math.ceil((edge-y)/4):y>innerHeight-edge?Math.ceil((y-innerHeight+edge)/4):0;if(delta){window.scrollBy(0,delta);highlight(targetAt(pointer.lastX,pointer.lastY))}autoFrame=requestAnimationFrame(autoScroll)}
  document.addEventListener('error',e=>{if(e.target.matches?.('.exercise-tcg-art img'))e.target.remove()},true);
