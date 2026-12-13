@@ -104,7 +104,7 @@ export function autoWorkout(pool,type){
 // Analytic, continuous wave surfaces. The amplitude vanishes at empty/full
 // so no layer can flash outside the glass or jump at completion.
 export function autoLiquidGeometry(progress,seconds,still=false){
- const p=Math.max(0,Math.min(1,progress)),a=still?0:Math.pow(Math.sin(Math.PI*p),.7),t=seconds;
+ const p=Math.max(0,Math.min(1,progress)),a=still||p===0||p===1?0:Math.pow(Math.sin(Math.PI*p),.7),t=seconds;
  const layers=[{phase:1.6,depth:-2.1,amp:2.7,speed:2.2},{phase:.5,depth:-.7,amp:2.1,speed:1.8},{phase:0,depth:1.0,amp:1.8,speed:2.0}];
  return layers.map(({phase,depth,amp,speed})=>{
   const y=x=>100*(1-p)+a*(depth+amp*Math.sin(x*.074+t*speed+phase)+1.1*Math.sin(x*.13-t*1.45+phase)+2.4*(x/50-1)*Math.sin(t*1.7));
