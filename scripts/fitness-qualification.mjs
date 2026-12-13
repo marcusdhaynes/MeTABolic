@@ -70,7 +70,13 @@ try{
  await p.locator('#fitness-workouts').scrollIntoViewIfNeeded();await p.setViewportSize({width:390,height:1200});
  const originalEmpty=await p.locator('.workout-board .planner-slot').first().evaluate(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,shape:el.querySelector('.slot-outline').innerHTML}));
  assert.equal(await p.locator('.workout-board .workout-slot-label').first().textContent(),'Workout 01');
- await p.locator('[data-exercise-card=b] [data-board=exercise-pick]').click();await p.locator('.workout-board [data-drop-id=first] [data-board=drop]').click();await p.setViewportSize({width:390,height:1200});await p.locator('.workout-board').evaluate(el=>el.scrollIntoView({block:'start'}));const tcg=p.locator('[data-exercise-card=b]'),destination=p.locator('.workout-board .planner-slot').first();await tcg.scrollIntoViewIfNeeded();assert.equal(await tcg.locator('img').count(),1);
+ await p.locator('[data-exercise-card=b] [data-board=exercise-pick]').click();
+ const firstEmpty=p.locator('.workout-board [data-drop-id=first] [data-auto-hold]');await firstEmpty.click();assert.equal(await p.locator('.workout-board .workout-deck').count(),0,'Tap on an empty workout square must not add a card');
+ await p.locator('.workout-board').evaluate(el=>el.scrollIntoView({block:'start'}));
+ const firstFrom=await p.locator('[data-exercise-card=b]').boundingBox(),firstTo=await firstEmpty.boundingBox();
+ await p.mouse.move(firstFrom.x+firstFrom.width/2,firstFrom.y+firstFrom.height*.45);await p.mouse.down();await p.mouse.move(firstFrom.x+firstFrom.width/2,firstFrom.y+firstFrom.height*.45+12,{steps:3});await p.mouse.move(firstTo.x+firstTo.width/2,firstTo.y+firstTo.height/2,{steps:16});await p.mouse.up();
+ assert.equal(await p.locator('.workout-board .workout-deck').count(),1,'Drag still adds exercises to an empty workout');
+ await p.setViewportSize({width:390,height:1200});await p.locator('.workout-board').evaluate(el=>el.scrollIntoView({block:'start'}));const tcg=p.locator('[data-exercise-card=b]'),destination=p.locator('.workout-board .planner-slot').first();await tcg.scrollIntoViewIfNeeded();assert.equal(await tcg.locator('img').count(),1);
  // A card selection replaces the planner DOM, and a new image may not
  // have started loading yet. Require the live element to finish loading
  // before decoding it; a broken image must still fail qualification.
@@ -116,10 +122,12 @@ try{
  assert.equal(await p.locator('.workout-board .planner-bubble').count(),1);
  // Hold to fill, release to choose, and preserve the original custom workflow.
  const empty=p.locator('.workout-board .planner-slot.empty [data-auto-hold]').first();
- await p.emulateMedia({reducedMotion:'no-preference'});await empty.scrollIntoViewIfNeeded();
+ await p.emulateMedia({reducedMotion:'no-preference'});await p.locator('[data-exercise-card=b] [data-board=exercise-pick]').click();await empty.scrollIntoViewIfNeeded();
  const hb=await empty.boundingBox();await p.mouse.move(hb.x+hb.width/2,hb.y+hb.height/2);await p.mouse.down();
  await p.waitForFunction(()=>{const el=document.querySelector('[data-auto-hold].auto-holding');const v=Number(el?.style.getPropertyValue('--auto-fill'));return v>.15&&v<.9});
  const waves=await empty.evaluate(async el=>{const paths=[...el.querySelectorAll('[data-liquid-body]')],before=paths.map(p=>p.getAttribute('d'));await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);return {count:paths.length,distinct:new Set(before).size,changed:paths.every((p,i)=>p.getAttribute('d')!==before[i]),connected:paths.every(p=>p.isConnected)}});assert.deepEqual(waves,{count:3,distinct:3,changed:true,connected:true});
+ const visibleBands=await empty.evaluate(el=>{const paths=[...el.querySelectorAll('[data-liquid-body]')],ys=paths.map(x=>Number(x.getAttribute('d').split(' ')[1]));return Math.max(...ys)-Math.min(...ys)});assert.ok(visibleBands>5,'water layers must be visibly separated, not merely distinct paths');
+ await empty.screenshot({path:'artifacts/aurora/fitness/liquid-mid-fill.png'});
  await p.mouse.up();assert.equal(await p.locator('dialog.auto-workout-picker').count(),0);
  await empty.scrollIntoViewIfNeeded();const hb2=await empty.boundingBox();await p.mouse.move(hb2.x+hb2.width/2,hb2.y+hb2.height/2);await p.mouse.down();
  await p.locator('[data-auto-hold].auto-filled').waitFor({state:'attached'});
@@ -131,7 +139,13 @@ try{
  assert.equal(await destination.locator('.workout-deck').getAttribute('data-deck-size'),'1');
  assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('metabolic-v1')).moves.length),0);
  await destination.locator('[data-board=deck-return]').click();assert.equal(await destination.locator('.workout-deck').count(),0);
- console.log('PASS liquid hold cancellation, completed hold, favorite-only draft, and unchanged manual deck controls');
+ // Exercise a real touch pointer, including pointer capture and release.
+ const touch=await ctx.newCDPSession(p);await empty.scrollIntoViewIfNeeded();const tr=await empty.boundingBox();
+ const point={x:tr.x+tr.width/2,y:tr.y+tr.height/2};
+ await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+ await p.locator('[data-auto-hold].auto-filled').waitFor({state:'attached'});
+ await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await picker.waitFor();await picker.locator('[data-dismiss]').click();await touch.detach();
+ console.log('PASS liquid hold cancellation, mouse and touch completed hold, no tap assignment, visible layered waves and unchanged manual drag controls');
 
  assert.equal(await p.locator('.workout-board .workout-slot-label').first().textContent(),'Pull Day');
  await p.setViewportSize({width:390,height:844});await p.locator('#fitness-exercises').scrollIntoViewIfNeeded();
