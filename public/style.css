@@ -1440,11 +1440,12 @@ html[data-page=move] main,html[data-page=move][data-preview-control=visible] mai
 
 /* Liquid glass hold-to-build. Three independent surfaces rise together,
    with offset wave shapes and rocking motion; the slot's outline stays intact. */
-.workout-board .planner-slot.empty .planner-slot-main[data-auto-hold]{position:relative;isolation:isolate;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:pan-y}
+.workout-board .planner-slot.empty .planner-slot-main[data-auto-hold]{position:relative;isolation:isolate;width:100%;height:100%;border-radius:0;overflow:visible;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:pan-y}
 .workout-board .planner-slot.empty .planner-slot-main[data-auto-hold]>*:not(.auto-liquid){position:relative;z-index:2}
 .workout-board .auto-hold-hint{font-size:8px;line-height:1.15;opacity:.8;margin:0;color:inherit}
-.workout-board .auto-liquid{position:absolute;inset:3%;border-radius:17%;overflow:hidden;pointer-events:none;z-index:0;opacity:0;transition:opacity .18s ease}
-.workout-board .weight .auto-liquid{clip-path:polygon(37% 0,63% 0,86% 14%,100% 37%,100% 63%,86% 86%,63% 100%,37% 100%,14% 86%,0 63%,0 37%,14% 14%)}
+.workout-board .auto-liquid{position:absolute;inset:0;clip-path:inset(3% round 18.085106%);overflow:hidden;pointer-events:none;z-index:0;opacity:0;transition:opacity .18s ease}
+.workout-board .weight .auto-liquid{clip-path:polygon(37% 3%,63% 3%,85% 15%,97% 37%,97% 63%,85% 85%,63% 97%,37% 97%,15% 85%,3% 63%,3% 37%,15% 15%)}
+.workout-board .planner-slot.empty:has([data-auto-hold])>.slot-outline{z-index:3;pointer-events:none}
 .workout-board .auto-holding .auto-liquid{opacity:1}
 .workout-board .auto-liquid-level{position:absolute;inset:0;transform:translateY(calc((1 - var(--auto-fill,0))*100%));background:linear-gradient(180deg,#5fd9f4a0,#127fbbb8 42%,#164fa9ee);box-shadow:inset 0 0 15px #6df6ff60}
 .workout-board .auto-liquid-level>i{position:absolute;left:-35%;width:170%;height:32%;top:-12%;border-radius:44% 49% 40% 46%;background:#85eaff80;transform-origin:center;animation:auto-water-rock 2.1s ease-in-out infinite alternate}
@@ -1459,3 +1460,27 @@ html[data-page=move] main,html[data-page=move][data-preview-control=visible] mai
 .auto-workout-types button small{font-size:10px;opacity:.78}
 .auto-workout-types button:disabled{opacity:.42}
 @media(prefers-reduced-motion:reduce){.workout-board .auto-liquid-level>i{animation:none}.workout-board .auto-liquid{transition:none}}
+
+/* Names keep their existing type sizes. Truncate only the visible name,
+   not the disclosure/star controls or the accessible full title. */
+.fitness-discovery .fit-leaf-top,
+.fitness-discovery .fit-core-table tbody .fit-leaf-name,
+.fitness-discovery .fit-core-table tbody .fit-core-open{min-width:0;max-width:100%}
+.fitness-discovery .fit-core-table tbody .fit-leaf-name>strong,
+.fitness-discovery .fit-core-table tbody .fit-core-open>span:last-child{
+ flex:1 1 0%;display:block;min-width:0;max-width:100%;white-space:nowrap;
+ overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;word-break:normal;
+}
+.workout-board .tcg-compact .exercise-tcg-head>b{
+ display:block;flex:1 1 0%;min-width:0;max-width:100%;white-space:nowrap;
+ overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;word-break:normal;-webkit-line-clamp:unset;
+}
+.workout-board .tcg-compact .exercise-tcg-head>.tcg-inspect{flex-shrink:0}
+dialog.exercise-detail-card .exercise-detail-heading{min-width:0}
+dialog.exercise-detail-card .exercise-detail-heading h2{
+ max-width:100%;min-width:0;white-space:nowrap;overflow-x:auto;overflow-y:hidden;
+ overflow-wrap:normal;word-break:normal;scrollbar-width:none;touch-action:pan-x;
+}
+dialog.exercise-detail-card .exercise-detail-heading h2:focus-visible{outline:1px solid currentColor;outline-offset:2px}
+.planner-exercise-row{min-width:0}
+.planner-exercise-row>strong{min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
