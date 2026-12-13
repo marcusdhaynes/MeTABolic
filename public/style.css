@@ -1437,3 +1437,25 @@ dialog.exercise-detail-card::backdrop{background:#08162e91!important;backdrop-fi
 #fitness-workouts .planner-pool-head .planner-head small{margin-top:0}
 #fitness-workouts .planner-empty{padding-block:4px}
 html[data-page=move] main,html[data-page=move][data-preview-control=visible] main{gap:4px;padding-bottom:calc(52px + env(safe-area-inset-bottom,0px))}
+
+/* Liquid glass hold-to-build. Three independent surfaces rise together,
+   with offset wave shapes and rocking motion; the slot's outline stays intact. */
+.workout-board .planner-slot.empty .planner-slot-main[data-auto-hold]{position:relative;isolation:isolate;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:pan-y}
+.workout-board .planner-slot.empty .planner-slot-main[data-auto-hold]>*:not(.auto-liquid){position:relative;z-index:2}
+.workout-board .auto-hold-hint{font-size:8px;line-height:1.15;opacity:.8;margin:0;color:inherit}
+.workout-board .auto-liquid{position:absolute;inset:3%;border-radius:17%;overflow:hidden;pointer-events:none;z-index:0;opacity:0;transition:opacity .18s ease}
+.workout-board .weight .auto-liquid{clip-path:polygon(37% 0,63% 0,86% 14%,100% 37%,100% 63%,86% 86%,63% 100%,37% 100%,14% 86%,0 63%,0 37%,14% 14%)}
+.workout-board .auto-holding .auto-liquid{opacity:1}
+.workout-board .auto-liquid-level{position:absolute;inset:0;transform:translateY(calc((1 - var(--auto-fill,0))*100%));background:linear-gradient(180deg,#5fd9f4a0,#127fbbb8 42%,#164fa9ee);box-shadow:inset 0 0 15px #6df6ff60}
+.workout-board .auto-liquid-level>i{position:absolute;left:-35%;width:170%;height:32%;top:-12%;border-radius:44% 49% 40% 46%;background:#85eaff80;transform-origin:center;animation:auto-water-rock 2.1s ease-in-out infinite alternate}
+.workout-board .auto-liquid-level>i:nth-child(2){top:-9%;background:#2397ddb8;animation:auto-water-rock 1.55s ease-in-out infinite alternate-reverse;animation-delay:-.75s;border-radius:48% 40% 51% 44%}
+.workout-board .auto-liquid-level>i:nth-child(3){top:-5%;background:linear-gradient(#c6ffffa0,#56cde84d 22%,#2c8bd000);animation:auto-water-rock 2.6s ease-in-out infinite alternate;animation-delay:-1.4s;border-radius:42% 50% 45% 48%}
+.workout-board .auto-liquid-glint{position:absolute;inset:0;background:linear-gradient(105deg,transparent 12%,#d4ffff32 18%,transparent 25%,transparent 75%,#b4eaff24 87%,transparent 95%)}
+.workout-board .auto-filled .auto-liquid-level{background:linear-gradient(180deg,#78e8f1d9,#248dd7e8);box-shadow:inset 0 0 20px #c2ffffa0}
+@keyframes auto-water-rock{0%{transform:translateX(-6%) rotate(-7deg) scaleY(.88)}100%{transform:translateX(6%) rotate(7deg) scaleY(1.12)}}
+.auto-workout-picker{max-width:min(390px,calc(100vw - 24px));box-sizing:border-box}
+.auto-workout-types{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.auto-workout-types button{display:grid;gap:3px;text-align:left;padding:9px 10px;min-height:44px;border-radius:10px}
+.auto-workout-types button small{font-size:10px;opacity:.78}
+.auto-workout-types button:disabled{opacity:.42}
+@media(prefers-reduced-motion:reduce){.workout-board .auto-liquid-level>i{animation:none}.workout-board .auto-liquid{transition:none}}
