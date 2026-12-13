@@ -17,8 +17,9 @@ test('complete Aurora shell activates atomically, preserves scoped offline data 
  failInstall=false;await lifecycle('install');assert.deepEqual(events,['complete shell','activate allowed']);await lifecycle('activate');assert.deepEqual(events,['complete shell','activate allowed','claimed']);assert.deepEqual(deleted,[old+'old']);
  const get=(url,method='GET',mode='same-origin')=>{let result;handlers.fetch({request:{url,method,mode},respondWith(p){result=p}});return result};
  assert.equal(get(scope+'api/log'),undefined);assert.equal(get(scope+'app.mjs','POST'),undefined);assert.equal(get('https://example.test/Somniel/app.mjs'),undefined);
- assert.equal(await get(scope+'app.mjs'),'new app');assert.equal((await get(scope,'GET','navigate')).ok,true);assert.equal(networkRequests.at(-1),scope+'index.html');
+ assert.equal(await get(scope+'app.mjs'),'new app');const beforeNav=networkRequests.length;assert.equal(await get(scope,'GET','navigate'),'Aurora index');assert.equal(await get(scope+'index.html?preview=1','GET','navigate'),'Aurora index');assert.equal(networkRequests.length,beforeNav,'installed navigation must be independent of network even when online');
  assert.equal((await get(scope+'catalog.json')).ok,true);assert.equal(data.get(scope+'catalog.json'),'fresh catalog');
  online=false;assert.equal(await get(scope+'app.mjs'),'new app');assert.equal(await get(scope+'?mobile-preview=1','GET','navigate'),'Aurora index');assert.equal(await get(scope+'catalog.json'),'fresh catalog');assert.equal((await get(scope+'exercises.json')).status,503);
  const before=networkRequests.length;reportedOnline=false;assert.equal(await get(scope,'GET','navigate'),'Aurora index');assert.equal(await get(scope+'index.html','GET','navigate'),'Aurora index');assert.equal(networkRequests.length,before,'known offline navigation must not touch the network');
+ data.delete(scope+'index.html');online=true;reportedOnline=true;assert.equal((await get(scope,'GET','navigate')).ok,true);assert.equal(networkRequests.at(-1),scope+'index.html','recover if browser evicts cached index');
 });

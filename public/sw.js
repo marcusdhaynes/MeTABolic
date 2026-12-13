@@ -33,12 +33,12 @@ self.addEventListener('fetch',event=>{
  if(!nav&&!shell&&!catalog)return;
  event.respondWith((async()=>{
   const cache=await caches.open(CACHE);
-  // Read the installed navigation snapshot before attempting the network.
-  // Never forward the browser's navigation request itself: a reload can
-  // carry browser-specific cancellation/reload flags into that fetch.
+  // The installed shell is an atomic release: its index and versioned
+  // imports must always come from the same completed installation.
+  // Do not depend on network status or a failing navigation fetch.
+  // Browser service-worker update checks install the next release separately.
   const saved=await cache.match(nav?index:req);
-  if(shell&&!nav&&saved)return saved;
-  if(nav&&saved&&self.navigator?.onLine===false)return saved;
+  if((nav||shell)&&saved)return saved;
   try{
    const response=await fetch(nav?index:req,{cache:'no-store'});
    if(!response.ok)return saved||response;

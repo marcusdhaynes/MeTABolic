@@ -42,9 +42,15 @@ try{
   return (await Promise.all(['index.html',assets['app.mjs'],assets['style.css']].map(path=>cache.match(new URL(path,location.origin+'/').href)))).every(response=>response?.ok);
  },{version,assets});
  assert.equal(cached,true,'controlling release must have its complete navigation and entry assets cached');
- // Cut actual origin connectivity instead of toggling Chromium's DevTools
- // offline state immediately before reload (which can abort navigation at
- // the browser layer before the service worker sees it).
+ // Prove that an ordinary online navigation is controlled before cutting
+ // connectivity. Browser-driven reload (not CDP Page.reload) matches how
+ // application users refresh, and avoids DevTools reload bypass semantics.
+ const reload=async page=>{
+  const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load'}),page.evaluate(()=>{location.reload()})]);
+  assert.ok(response?.fromServiceWorker(),'navigation must be served by the installed worker');
+  return response;
+ };
+ await reload(p);await p.locator('html[data-app-ready=true]').waitFor();
  // No requests can succeed at the server, including uncached probes.
  networkDown=true;server.closeIdleConnections?.();
  const unavailable=await p.evaluate(async()=>{try{await fetch('./uncached-network-probe',{cache:'no-store'});return false}catch{return true}});
@@ -56,12 +62,14 @@ try{
   assert.equal(await page.evaluate(()=>navigator.serviceWorker.controller?.state),'activated');
  };
  for(let i=0;i<3;i++){
-  const response=await p.reload();
-  assert.ok(response?.fromServiceWorker(),'offline reload must be served by the actual worker');
+  await reload(p);
   await checkOffline(p);
  }
  const fresh=await context.newPage(),response=await fresh.goto(url);
  assert.ok(response?.fromServiceWorker(),'offline new tab must be served by the actual worker');
+ await checkOffline(fresh);
+ const indexed=await fresh.goto(url+'index.html?mobile-preview=1');
+ assert.ok(indexed?.fromServiceWorker(),'offline direct index with query must be served by the worker');
  await checkOffline(fresh);await fresh.close();
  console.log('PASS mobile upgrade from stale worker and legacy cache, three actual network-outage reloads, offline new tab and preserved journal');
 }finally{await browser?.close();if(server)await new Promise(r=>server.close(r));await rm(dir,{recursive:true,force:true})}
