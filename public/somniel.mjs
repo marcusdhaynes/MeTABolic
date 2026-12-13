@@ -1,7 +1,12 @@
-// Canonical Somniel panel + identity, loaded on explicit request. Never simulate login.
-import * as api from './somniel-identity.mjs';
-import * as loginPanel from './somniel-panel.mjs';
-let identity,user,root;
+// Canonical Somniel panel + identity, loaded live on explicit request so login
+// changes propagate automatically. Local copies are recovery fallback only.
+// Never simulate login.
+const LIVE='https://marcusdhaynes.github.io/Somniel/somniel-login/v1/';
+let api,loginPanel,identity,user,root;
+async function loadLive(name,fallback,valid){
+ try{const mod=await import(LIVE+name+'?load='+Date.now());if(!valid(mod))throw Error('Incompatible Somniel Login contract');return mod;}
+ catch{return import(fallback);}
+}
 // The shared Somniel callback is used instead of unregistered app or localhost URLs.
 const CALLBACK='https://marcusdhaynes.github.io/Somniel/somniel-login/account/';
 const PENDING='metabolic.oauth.pending.v2',VERIFIER='metabolic.oauth.verifier.v2';
@@ -16,7 +21,13 @@ async function beginOAuth(provider){
  window.top.location.assign(api.oauthURL(provider,CALLBACK,challenge));
 }
 
-async function modules(){if(!identity)identity=new api.SomnielIdentity(undefined,Date.now,localStorage,{sessionKey:'metabolic.somniel.v1',rpcNames:['metabolic_read','metabolic_write']});}
+async function modules(){
+ if(!api||!loginPanel)[api,loginPanel]=await Promise.all([
+  loadLive('identity.mjs','./somniel-identity.mjs',m=>typeof m.SomnielIdentity==='function'&&typeof m.oauthURL==='function'),
+  loadLive('panel.mjs','./somniel-panel.mjs',m=>typeof m.mountSomnielLogin==='function'&&typeof m.showSomnielAccount==='function'&&typeof m.applyProviderAvailability==='function')
+ ]);
+ if(!identity)identity=new api.SomnielIdentity(undefined,Date.now,localStorage,{sessionKey:'metabolic.somniel.v1',rpcNames:['metabolic_read','metabolic_write']});
+}
 async function verified(){const next=await identity.getUser();if(typeof window.metabolicConnect!=='function')throw Error('MeTABolic could not initialize. Reopen the app and sign in again.');await window.metabolicConnect(identity,next);user=next;if(root?.isConnected)await show(root)}
 async function show(el){root=el;try{await modules();if(!el.isConnected)return;loginPanel.mountSomnielLogin(el,{appName:'MeTABolic',compact:true,theme:'host',inlineAccount:true});if(user){loginPanel.showSomnielAccount(el,{identity,user,onSignOut:async()=>{try{await window.metabolicDisconnect();await identity.signOut()}finally{user=null;if(el.isConnected)show(el)}}});return}const $=id=>el.querySelector('#'+id);let signup=false;const status=document.createElement('p');status.setAttribute('role','status');el.append(status);status.textContent=authError;const mode=on=>{signup=on;for(const id of ['signupNameRow','signupEmailRow','signupPasswordRow','accountSignup'])$(id).hidden=!on;$('accountLogin').hidden=on;for(const id of ['signupName','confirmEmail','confirmPassword'])$(id).required=on;$('showLogin').setAttribute('aria-pressed',String(!on));$('showSignup').setAttribute('aria-pressed',String(on));$('authTitle').textContent=on?'Create account':'Welcome back'};$('showLogin').onclick=()=>mode(false);$('showSignup').onclick=()=>mode(true);$('togglePassword').onclick=()=>{const p=$('accountPassword');p.type=p.type==='password'?'text':'password'};$('authForm').addEventListener('submit',async e=>{e.preventDefault();e.stopPropagation();try{const email=$('accountEmail').value,password=$('accountPassword').value;if(signup){if(email!==$('confirmEmail').value||password!==$('confirmPassword').value)throw Error('Confirmation fields do not match.');if(!await identity.signUp(email,password,{name:$('signupName').value,redirectTo:CALLBACK})){status.textContent='Check your email to confirm. Then return to MeTABolic and sign in with your email and password.';return}}else await identity.signIn(email,password);await verified()}catch(e){status.textContent=e.message}});const available=hosted?await identity.providers().catch(()=>({})):{};loginPanel.applyProviderAvailability(el,available);for(const b of el.querySelectorAll('[data-provider]'))b.addEventListener('click',async()=>{if(b.disabled)return;try{await beginOAuth(b.dataset.provider)}catch(e){status.textContent=e.message}})}catch(e){el.textContent='Somniel could not be loaded. '+e.message}}
 window.addEventListener('metabolic:mount-account',e=>show(e.detail.root));
