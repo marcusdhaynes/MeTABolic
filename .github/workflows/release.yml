@@ -1,13 +1,15 @@
 name: Release qualification and Pages
 on:
   push:
+    branches: [main, 'fix/**']
+  pull_request:
     branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: metabolic-pages
-  cancel-in-progress: false
+  group: metabolic-pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   browser:
     runs-on: ubuntu-24.04
@@ -80,14 +82,15 @@ jobs:
           done
       # Each suite must pass. Run independent suites even after another
       # suite fails so one CI run reports all reproducible defects.
+      # Surface the fast offline-upgrade gate before expensive UI checks.
+      - run: node scripts/shell-upgrade-qualification.mjs
       - run: node scripts/browser.mjs
+        if: ${{ !cancelled() && steps.engines.outcome == 'success' }}
       - run: node scripts/aurora-qualification.mjs
         if: ${{ !cancelled() && steps.engines.outcome == 'success' }}
       - run: node scripts/planner-qualification.mjs
         if: ${{ !cancelled() && steps.engines.outcome == 'success' }}
       - run: node scripts/fitness-qualification.mjs
-        if: ${{ !cancelled() && steps.engines.outcome == 'success' }}
-      - run: node scripts/shell-upgrade-qualification.mjs
         if: ${{ !cancelled() && steps.engines.outcome == 'success' }}
       - name: Build and verify anatomical assets
         id: anatomy
@@ -103,6 +106,7 @@ jobs:
   # Independent external provider and packaging work can run in parallel
   # with qualification. Deployment still requires all three jobs to pass.
   live-catalog:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -115,6 +119,7 @@ jobs:
       - name: Verify live catalog providers
         run: node scripts/live.mjs
   package:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -144,6 +149,7 @@ jobs:
         with:
           path: public
   deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: [browser, package, live-catalog]
     runs-on: ubuntu-latest
     permissions:

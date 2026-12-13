@@ -33,14 +33,18 @@ self.addEventListener('fetch',event=>{
  if(!nav&&!shell&&!catalog)return;
  event.respondWith((async()=>{
   const cache=await caches.open(CACHE);
-  if(shell&&!nav){const saved=await cache.match(req);if(saved)return saved}
+  // Read the installed navigation snapshot before attempting the network.
+  // Never forward the browser's navigation request itself: a reload can
+  // carry browser-specific cancellation/reload flags into that fetch.
+  const saved=await cache.match(nav?index:req);
+  if(shell&&!nav&&saved)return saved;
+  if(nav&&saved&&self.navigator?.onLine===false)return saved;
   try{
-   const response=await fetch(req,{cache:'no-store'});
-   if(!response.ok){const fallback=await cache.match(nav?index:req);return fallback||response}
+   const response=await fetch(nav?index:req,{cache:'no-store'});
+   if(!response.ok)return saved||response;
    if(catalog&&response.type==='basic'&&!response.redirected)try{await cache.put(req,response.clone())}catch{}
    return response;
   }catch(error){
-   const saved=await cache.match(nav?index:req);
    if(saved)return saved;
    if(catalog)return new Response('Catalog unavailable offline',{status:503,headers:{'Content-Type':'text/plain'}});
    throw error
