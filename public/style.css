@@ -1490,3 +1490,6 @@ dialog.exercise-detail-card .exercise-detail-heading h2:focus-visible{outline:1p
 .workout-board .auto-filled .auto-slot-label{visibility:hidden}
 .workout-board .auto-filled .auto-slot-label::after{content:"Release to Build";visibility:visible;position:absolute;inset:0;white-space:nowrap}
 .workout-board .auto-filled .auto-hold-hint{visibility:hidden}
+
+/* Saved workout shortcuts use the same pointer drag path as exercise cards. */
+.workout-board .planner-grip[data-drag-kind=workout]{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
