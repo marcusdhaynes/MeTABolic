@@ -1405,7 +1405,8 @@ dialog.exercise-detail-card::backdrop{background:#08162e91!important;backdrop-fi
 
 /* Compact Fitness workspace: model and catalogue share the first row. */
 .fitness-discovery .fit-map-panel>.fit-map-maximize{
- grid-column:1;grid-row:1;align-self:start;justify-self:end;position:relative;z-index:8;
+ /* Grid alignment already anchors this overlay. Clear the obsolete absolute offsets. */
+ grid-column:1;grid-row:1;align-self:start;justify-self:end;position:relative;inset:auto;z-index:8;
  width:24px;height:24px;min-width:24px;min-height:24px;padding:0;margin:4px;display:grid;place-items:center;border-radius:6px;
 }
 .fitness-discovery .fit-map-maximize svg{width:15px;height:15px;pointer-events:none}
