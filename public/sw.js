@@ -12,11 +12,19 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
  await self.skipWaiting();
 })()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
+ // Take control before deleting legacy caches. A deleted cache is not
+ // proof that the page is controlled by this release.
+ await self.clients.claim();
  const keys=await caches.keys();
  await Promise.all(keys.filter(k=>k.startsWith(OLD_PREFIX)).map(k=>caches.delete(k)));
  // Keep prior Aurora release caches for open tabs that still reference them.
- await self.clients.claim();
 })()));
+// A page can verify which release is actually controlling it rather than
+// guessing from navigator.serviceWorker.ready or a cache name.
+self.addEventListener('message',event=>{
+ if(event.data?.type==='METABOLIC_SHELL_VERSION'&&event.ports[0])
+  event.ports[0].postMessage({build:BUILD});
+});
 self.addEventListener('fetch',event=>{
  const req=event.request,url=new URL(req.url),index=resolve('./index.html');
  if(req.method!=='GET')return;
