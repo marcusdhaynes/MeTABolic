@@ -7,6 +7,16 @@ export const GITHUB_REPO = 'marcusdhaynes/MeTABolic';
 export const CURRENT_VERSION = '0.1.0';
 const RELEASES_URL = `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=30`;
 const dismissedKey = (v) => `updates:dismissed:${v}`;
+// Web builds are always current: never check or show updates on plain web.
+// Native contexts only: Capacitor shell (same detection as dev-preview.mjs)
+// or the Electron desktop shell, which serves the app as metabolic://app/
+// (native/desktop/main.cjs).
+export function isNativeContext() {
+  try {
+    return window.Capacitor?.isNativePlatform?.() === true ||
+      window.location.protocol === 'metabolic:';
+  } catch { return false; }
+}
 
 function parseSemver(v) {
   return String(v).replace(/^v/i, '').split('.').map((p) => parseInt(p, 10) || 0);
@@ -20,6 +30,7 @@ function isNewer(candidate, current) {
   return false;
 }
 export async function checkForUpdate() {
+  if (!isNativeContext()) return null;
   const res = await fetch(RELEASES_URL, { headers: { Accept: 'application/vnd.github+json' } });
   if (!res.ok) return null;
   const releases = await res.json();
@@ -113,5 +124,7 @@ function mountUpdates() {
   new MutationObserver(tryMount).observe(main, { childList: true });
 }
 
-mountUpdates();
-checkForUpdate().then((info) => { latestInfo = info; showRibbon(info); sectionRenderers.forEach((r) => r()); }).catch(() => {});
+if (isNativeContext()) {
+  mountUpdates();
+  checkForUpdate().then((info) => { latestInfo = info; showRibbon(info); sectionRenderers.forEach((r) => r()); }).catch(() => {});
+}
