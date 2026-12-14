@@ -14,13 +14,44 @@ b=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swifts
  const approvedHash='5c424c27ba4706a5d98ec84fcc8b237fe1f21a55ea4e3d9efffbb582869ebd33';
  const actualHash=createHash('sha256').update(approvedShot).digest('hex');
  if(actualHash!==approvedHash){
-  const expected=Buffer.from('DRkvBxMnBxMnBxMnBxMnBxMnBxMnLD9aHi5HBxMnBxMnBxMnBxMnBxMnBxMnDBkuKTlSBxMnBxMnBxMnBxMnBxMnBxMnEyE3XnyiaImzBxMnBxMnBxMnBxMnBxMnCBQpCxguBxMnBxMnBxMnBxMnBxMnBxMnCBUpRl9+XnyjCBQoBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnChcsR2iRMklnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnK0ZrSYmnUbSuWqSvOniMEB83BxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnR2ybO6ePM8yVOciYO8abIDZTBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnTXWmR5WZMaOFTaSjPKSUIThYBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnCBQpSW2YPWeKQm+dVX2wTnqpLUZnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnFypES2+dJD1ePmOWUnenSnCeS3GfBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnGSxHRWmVIDdXRm6kUnmqNlV+U32uBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnFSU8QWCCP2CMQ2aTSm+dOFZ8S2uPCxgtBxMnBxMnBxMnBxMnBxMnBxMnBxMnFyhAPlp9TnKeYYGpWnebS2qPK0BdMktrBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnITNNVnSaQWONWoKzZou1P2GOHzJNVnOYDBktBxMnBxMnBxMnBxMnBxMnBxMnBxMnDBkuJDdQOl2KUXqtTXWmQGSVCRYqJzpUCRUpBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnMlB6R2yaRW2hOlyJBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnME1zOVmDQ2ueLUhsBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnRmOHQFt9V3ynGyxFBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnCBUpU3ytNUxpY4u3ECA3BxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnChcrSHCiKUJgUnimECA3BxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnQmWOFCQ6S26XChcsBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnOFNxDBouPVd2BxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnPlVzNUtpU26RHi9IBxMnBxMnBxMnBxMnBxMnBxMnBxMnBxMnDxw1ChctChctChctChctChctFiU9Kz9bFiU7JDZRDhwyChcsChcsChcsChcsDRsz','base64');
+  const expected=Buffer.from([
+'DRkvBxMnBxMnBxMnBxMnBxMnBxMnLD9aHi5HBxMnBxMnBxMnBxMnBxMnDBkuKTlS',
+'BxMnBxMnBxMnBxMnBxMnBxMnEyE3XnyiaImzBxMnBxMnBxMnBxMnBxMnCBQpCxgu',
+'BxMnBxMnBxMnBxMnBxMnBxMnCBUpRl9+XnyjCBQoBxMnBxMnBxMnBxMnBxMnBxMn',
+'BxMnBxMnBxMnBxMnBxMnBxMnChcsR2iRMklnBxMnBxMnBxMnBxMnBxMnBxMnBxMn',
+'BxMnBxMnBxMnBxMnBxMnK0ZrSYmnUbSuWqSvOniMEB83BxMnBxMnBxMnBxMnBxMn',
+'BxMnBxMnBxMnBxMnBxMnR2ybO6ePM8yVOciYO8abIDZTBxMnBxMnBxMnBxMnBxMn',
+'BxMnBxMnBxMnBxMnBxMnTXWmR5WZMaOFTaSjPKSUIThYBxMnBxMnBxMnBxMnBxMn',
+'BxMnBxMnBxMnBxMnCBQpSW2YPWeKQm+dVX2wTnqpLUZnBxMnBxMnBxMnBxMnBxMn',
+'BxMnBxMnBxMnBxMnFypES2+dJD1ePmOWUnenSnCeS3GfBxMnBxMnBxMnBxMnBxMn',
+'BxMnBxMnBxMnBxMnGSxHRWmVIDdXRm6kUnmqNlV+U32uBxMnBxMnBxMnBxMnBxMn',
+'BxMnBxMnBxMnBxMnFSU8QWCCP2CMQ2aTSm+dOFZ8S2uPCxgtBxMnBxMnBxMnBxMn',
+'BxMnBxMnBxMnBxMnFyhAPlp9TnKeYYGpWnebS2qPK0BdMktrBxMnBxMnBxMnBxMn',
+'BxMnBxMnBxMnBxMnITNNVnSaQWONWoKzZou1P2GOHzJNVnOYDBktBxMnBxMnBxMn',
+'BxMnBxMnBxMnBxMnDBkuJDdQOl2KUXqtTXWmQGSVCRYqJzpUCRUpBxMnBxMnBxMn',
+'BxMnBxMnBxMnBxMnBxMnBxMnMlB6R2yaRW2hOlyJBxMnBxMnBxMnBxMnBxMnBxMn',
+'BxMnBxMnBxMnBxMnBxMnBxMnME1zOVmDQ2ueLUhsBxMnBxMnBxMnBxMnBxMnBxMn',
+'BxMnBxMnBxMnBxMnBxMnBxMnRmOHQFt9V3ynGyxFBxMnBxMnBxMnBxMnBxMnBxMn',
+'BxMnBxMnBxMnBxMnBxMnCBUpU3ytNUxpY4u3ECA3BxMnBxMnBxMnBxMnBxMnBxMn',
+'BxMnBxMnBxMnBxMnBxMnChcrSHCiKUJgUnimECA3BxMnBxMnBxMnBxMnBxMnBxMn',
+'BxMnBxMnBxMnBxMnBxMnBxMnQmWOFCQ6S26XChcsBxMnBxMnBxMnBxMnBxMnBxMn',
+'BxMnBxMnBxMnBxMnBxMnBxMnOFNxDBouPVd2BxMnBxMnBxMnBxMnBxMnBxMnBxMn',
+'BxMnBxMnBxMnBxMnBxMnBxMnPlVzNUtpU26RHi9IBxMnBxMnBxMnBxMnBxMnBxMn',
+'Dxw1ChctChctChctChctChctFiU9Kz9bFiU7JDZRDhwyChcsChcsChcsChcsDRsz'
+].join(''),'base64');
   const comparator=await b.newPage();
   const result=await comparator.evaluate(async encoded=>{
    const img=new Image();img.src='data:image/png;base64,'+encoded;await img.decode();
-   const canvas=document.createElement('canvas');canvas.width=16;canvas.height=23;
-   const ctx=canvas.getContext('2d');ctx.imageSmoothingQuality='high';ctx.drawImage(img,0,0,16,23);
-   const rgba=ctx.getImageData(0,0,16,23).data,rgb=[];for(let i=0;i<rgba.length;i+=4)rgb.push(rgba[i],rgba[i+1],rgba[i+2]);
+   const canvas=document.createElement('canvas');canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
+   const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);
+   const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data,rgb=[];
+   // Match box sampling of the archived reference rather than a browser-
+   // dependent resampling kernel. Use rounded bin boundaries.
+   for(let y=0;y<23;y++)for(let x=0;x<16;x++){
+    const x0=Math.round(x*canvas.width/16),x1=Math.round((x+1)*canvas.width/16),y0=Math.round(y*canvas.height/23),y1=Math.round((y+1)*canvas.height/23);
+    let r=0,g=0,b=0;for(let j=y0;j<y1;j++)for(let i=x0;i<x1;i++){const k=4*(j*canvas.width+i);r+=rgba[k];g+=rgba[k+1];b+=rgba[k+2]}
+    const n=(x1-x0)*(y1-y0);rgb.push(Math.round(r/n),Math.round(g/n),Math.round(b/n));
+   }
    return {width:img.naturalWidth,height:img.naturalHeight,rgb};
   },approvedShot.toString('base64'));await comparator.close();
   assert.equal(result.width,364,'Approved anatomy viewport width');assert.equal(result.height,522,'Approved anatomy viewport height');

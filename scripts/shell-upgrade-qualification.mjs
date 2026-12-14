@@ -86,6 +86,24 @@ try{
   assert.equal(await canvas.getAttribute('data-outline'),'muscle-part-id');
   assert.equal(await canvas.getAttribute('data-figures'),'1');
   console.log('PASS original pinned 3D anatomy on first Fitness visit after offline upgrade (no simplified fallback)');
+  // Independently force the engine import to fail in a fresh browser
+  // without service workers. The packaged UI must not show the old two-body SVG.
+  networkDown=false;
+  const broken=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
+  try{
+   await broken.route('**/anatomy-engine-release-*.mjs',r=>r.abort());
+   const page=await broken.newPage();await page.goto(url+'#move');
+   await page.waitForFunction(()=>document.querySelector('#fitness-map')?.dataset.meshStatus==='unavailable');
+   const bad=page.locator('#fitness-map');
+   assert.equal(await bad.locator('canvas').count(),0);
+   assert.equal(await bad.locator('.fitness-anatomy').count(),0,'Do not mount the unapproved fallback in a packaged build');
+   assert.equal(await bad.locator('.approved-anatomy-retry').isVisible(),true);
+   await broken.unroute('**/anatomy-engine-release-*.mjs');
+   await bad.getByRole('button',{name:'Retry',exact:true}).click();
+   await page.waitForFunction(()=>document.querySelector('#fitness-map')?.dataset.meshStatus==='ready');
+   assert.equal(await bad.locator('canvas').getAttribute('data-active-profile'),'original');
+   console.log('PASS forced anatomy load failure never displays fallback; retry restores approved original');
+  }finally{await broken.close()}
  }
  await fresh.close();
  console.log('PASS mobile upgrade from stale worker and legacy cache, three actual network-outage reloads, offline new tab and preserved journal');
