@@ -11,10 +11,15 @@ const vocab=await download('data/muscles.json','da930e89dd70ac65b2a960df3bf20321
 await writeFile(new URL('anatomy-vocabulary.json',root),vocab);
 const notice=await download('NOTICE.md'),license=await download('LICENSE','28a9529c7d0bb4dc51f4bf5c116a3d16ef247a052f7591466768ddf563fd1cf5',20138);
 await writeFile(new URL('anatomy-licenses.txt',root),Buffer.concat([notice,Buffer.from('\nMeTABolic adaptation: opaque blue muscle shading, muscle selection mapping, optional illustrative body proportions. Derived model CC BY-SA 4.0. https://creativecommons.org/licenses/by-sa/4.0/\n'),license]));
-await build({entryPoints:['scripts/anatomy-engine.mjs'],bundle:true,format:'esm',outfile:'public/anatomy-engine.mjs',minify:true,legalComments:'inline',target:'es2022'});
-// Owner-approved original: do not change the compiled camera, lighting, shading,
- // proportions, outlines or interactive selection renderer without explicit approval.
- const renderer=await readFile(new URL('anatomy-engine.mjs',root));
- const rendererHash=createHash('sha256').update(renderer).digest('hex');
- if(rendererHash!=='fbde1ecff01b15a3eb198fed16ded5e17930a08dd4429b1091b338e386229715')throw Error('Approved original anatomy renderer changed: '+rendererHash);
- console.log('Verified exact approved original anatomy mesh, muscle vocabulary and compiled renderer');
+// Verify the previously approved renderer with only the authorized background
+// changes reversed. Geometry, camera, lighting, outlines and picking remain locked.
+const options={entryPoints:['scripts/anatomy-engine.mjs'],bundle:true,format:'esm',outfile:'public/anatomy-engine.mjs',minify:true,legalComments:'inline',target:'es2022'};
+const source=await readFile(new URL('anatomy-engine.mjs',import.meta.url),'utf8');
+if((source.match(/setClearColor\(0x071327,0\)/g)||[]).length!==2||!source.includes('WebGLRenderer({alpha:true,antialias:true'))throw Error('Expected transparent background configuration');
+const original=source.replace('WebGLRenderer({alpha:true,antialias:true','WebGLRenderer({alpha:false,antialias:true').replaceAll('setClearColor(0x071327,0)','setClearColor(0x071327,1)');
+const {dirname}=await import('node:path');
+const verified=await build({...options,write:false,plugins:[{name:'verify-locked-anatomy',setup(b){b.onLoad({filter:/[\\/]scripts[\\/]anatomy-engine\.mjs$/},args=>({contents:original,loader:'js',resolveDir:dirname(args.path)}))}}]});
+const rendererHash=createHash('sha256').update(verified.outputFiles[0].contents).digest('hex');
+if(rendererHash!=='fbde1ecff01b15a3eb198fed16ded5e17930a08dd4429b1091b338e386229715')throw Error('Approved anatomy renderer changed outside the authorized background: '+rendererHash);
+await build(options);
+console.log('Verified locked anatomy renderer with transparent background as the only authorized change');

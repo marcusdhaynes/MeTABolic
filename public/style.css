@@ -1509,3 +1509,27 @@ dialog.exercise-detail-card .exercise-detail-heading h2:focus-visible{outline:1p
 .fitness-discovery #fitness-map[data-approved-anatomy=true][data-mesh-status=unavailable]::after{content:none}
 .fitness-discovery #fitness-map .approved-anatomy-retry{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:#071327;color:#9bc6ff;text-align:center;font-size:12px;z-index:4}
 .fitness-discovery #fitness-map .approved-anatomy-retry button{padding:6px 14px}
+
+
+/* Anatomy presentation only: let the original opaque muscle surfaces sit on a
+   theme-native, softly illuminated glass backdrop instead of a black rectangle.
+   The canvas itself is transparent; no image filters or model recoloring. */
+.fitness-discovery #fitness-map,
+.fitness-discovery #fitness-map[data-mesh-status=ready],
+.fitness-discovery #fitness-map .approved-anatomy-retry{
+ background:radial-gradient(ellipse at 48% 38%,color-mix(in srgb,var(--accent2) 15%,transparent),transparent 64%),
+ radial-gradient(ellipse at 92% 92%,color-mix(in srgb,var(--accent) 12%,transparent),transparent 70%),
+ linear-gradient(155deg,color-mix(in srgb,var(--raised) 76%,var(--surface)),var(--panel) 60%,var(--surface));
+}
+:root[data-theme=calm] .fitness-discovery #fitness-map,
+:root[data-theme=calm] .fitness-discovery #fitness-map[data-mesh-status=ready],
+:root[data-theme=calm] .fitness-discovery #fitness-map .approved-anatomy-retry{
+ background:radial-gradient(ellipse at 48% 35%,#86c8e34d,transparent 64%),
+ radial-gradient(ellipse at 85% 92%,#afa4ee35,transparent 62%),
+ linear-gradient(155deg,#527fa9,#42699b 57%,#3c578c);
+}
+.fitness-discovery #fitness-map:before,
+.fitness-discovery #fitness-map:after{border:0;box-shadow:none;animation:none}
+.fitness-discovery #fitness-map[data-mesh-status=loading]::after,
+.fitness-discovery #fitness-map[data-mesh-status=unavailable]::after,
+.fitness-discovery #fitness-map .approved-anatomy-retry{color:var(--text)}

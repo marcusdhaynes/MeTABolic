@@ -7,7 +7,23 @@ b=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swifts
  for(const [x,y] of [[.54,.23],[.54,.29],[.53,.38],[.55,.45],[.55,.60],[.45,.64],[.46,.76]]){if(JSON.parse(await canvas.getAttribute('data-selected-muscles')).length)break;await p.mouse.click(bounds.x+bounds.width*x,bounds.y+bounds.height*y)}
  const selections=await canvas.getAttribute('data-selected-muscles');assert.ok(JSON.parse(selections).length,'A real muscle must be selected');
  const count=await p.locator('#fit-count').textContent();await toggle.click();assert.equal(await p.locator('.fit-split').count(),1);assert.equal(await canvas.getAttribute('data-active-profile'),'original');assert.equal(await canvas.getAttribute('data-selected-muscles'),selections);assert.equal(await canvas.getAttribute('data-rotation'),angle);assert.equal(await p.locator('#fit-count').textContent(),count);assert.ok(await canvas.evaluate(el=>el===window.__originalCanvas),'No canvas rebuild');
- await toggle.click();assert.equal(await p.locator('.fit-split').count(),0);assert.equal(await canvas.getAttribute('data-active-profile'),'original');assert.equal(await canvas.getAttribute('data-selected-muscles'),selections);assert.equal(await canvas.getAttribute('data-rotation'),angle);await mkdir('artifacts/aurora/anatomy',{recursive:true});const approvedShot=await map.screenshot({path:'artifacts/aurora/anatomy/rotated.png'});
+ await toggle.click();assert.equal(await p.locator('.fit-split').count(),0);assert.equal(await canvas.getAttribute('data-active-profile'),'original');assert.equal(await canvas.getAttribute('data-selected-muscles'),selections);assert.equal(await canvas.getAttribute('data-rotation'),angle);await mkdir('artifacts/aurora/anatomy',{recursive:true});// Preserve the original approved render comparison by compositing the now
+ // transparent canvas against the exact historical backdrop for this check only.
+ const themedShot=await map.screenshot({path:'artifacts/aurora/anatomy/rotated.png'});
+ assert.ok((await map.evaluate(el=>getComputedStyle(el).backgroundImage)).includes('gradient'),'Theme backdrop must be visible');
+ const originalBackground=await map.evaluate(el=>{const before=el.getAttribute('style');el.style.setProperty('background','#071327','important');return before});
+ const approvedShot=await map.screenshot();
+ await map.evaluate((el,before)=>{if(before===null)el.removeAttribute('style');else el.setAttribute('style',before)},originalBackground);
+ assert.notEqual(createHash('sha256').update(themedShot).digest('hex'),createHash('sha256').update(approvedShot).digest('hex'),'The real canvas must reveal the themed background');
+ // Sample a corner of the actual composite, not merely the container CSS.
+ const probe=await b.newPage();const corners=await probe.evaluate(async shots=>{
+  const colors=[];for(const data of shots){const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();const c=document.createElement('canvas');c.width=img.width;c.height=img.height;const ctx=c.getContext('2d');ctx.drawImage(img,0,0);const p=ctx.getImageData(Math.floor(c.width*.08),Math.floor(c.height*.12),1,1).data;colors.push([...p])}return colors
+ },[themedShot.toString('base64'),approvedShot.toString('base64')]);await probe.close();
+ assert.ok(corners[0][0]>35&&corners[0][1]>60&&corners[0][2]>95,'Default backdrop must be visibly lighter: '+JSON.stringify(corners));
+ assert.ok(corners[1].slice(0,3).every((v,i)=>Math.abs(v-[7,19,39][i])<=3),'Locked comparison backdrop must match the original');
+ const oldTheme=await p.evaluate(()=>{const old=document.documentElement.dataset.theme;document.documentElement.dataset.theme='light';return old});
+ const lightShot=await map.screenshot();assert.notEqual(createHash('sha256').update(themedShot).digest('hex'),createHash('sha256').update(lightShot).digest('hex'),'Theme changes must update the rendered backdrop');
+ await p.evaluate(theme=>{if(theme===undefined)delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=theme},oldTheme);
  // Owner approved this exact 364 × 522 render, archived in release run 49172891530.
  // The PNG digest is identical in both preceding releases. A bounded color-grid
  // comparison permits minor GPU antialias differences, not model/style changes.
