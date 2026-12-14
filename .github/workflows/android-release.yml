@@ -43,7 +43,7 @@ jobs:
           npx cap sync android
           export VERSION="0.1.$(git rev-list --count HEAD)"
           export CODE="$(git rev-list --count HEAD)"
-          python3 -c "import re,pathlib,os; p=pathlib.Path('android/app/build.gradle'); t=p.read_text(); t=re.sub(r'versionCode [0-9]+','versionCode '+os.environ['CODE'],t); t=re.sub(r'versionName \"[^"]+\"','versionName \"'+os.environ['VERSION']+'\"',t); p.write_text(t)"
+          python3 stamp-version.py
       - name: Assemble release APK
         working-directory: native/mobile/android
         run: |
