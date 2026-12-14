@@ -1,9 +1,10 @@
-export const ENGINE_VERSION='tab-dual-3.0';
+export const ENGINE_VERSION='tab-adaptive-4.0';
 export const NUTRIENTS=['kcal','protein','carbs','fat','fiber','sugar','saturatedFat','sodium','calcium','iron','magnesium','potassium','zinc','vitaminC','vitaminD','vitaminB12','folate','addedSugar'];
 export function positive(x){return typeof x==='number'&&Number.isFinite(x)&&x>=0}
 export function normalize(raw){return Object.fromEntries(NUTRIENTS.map(k=>[k,positive(raw[k])?raw[k]:null]))}
 export function portion(raw,grams){if(!positive(grams)||grams===0)throw Error('Enter a positive portion');return Object.fromEntries(Object.entries(normalize(raw)).map(([k,v])=>[k,v===null?null:v*grams/100]))}
-export function tabs(kcal,target){if(!positive(kcal)||!positive(target)||target===0)return null;const result=kcal/target*20;return Number.isFinite(result)?result:null}
+export const KCAL_PER_TAB=100;
+export function tabs(kcal){return positive(kcal)?kcal/KCAL_PER_TAB:null}
 const roundUnits=value=>Math.sign(value)*Math.round(Math.abs(value)+Number.EPSILON*Math.max(1,Math.abs(value))*4);
 const tabScale=mode=>mode==='decimal'?10:1;
 export function displayTabs(value){return typeof value!=='number'||!Number.isFinite(value)?'—':String(roundUnits(value*10)/10)}
@@ -19,10 +20,11 @@ export const QUALITY_KEYS=['protein','fiber','calcium','iron','magnesium','potas
 export function nutritionCoverage(entries,goals){const t=totals(entries);const dimensions=QUALITY_KEYS.filter(k=>positive(goals?.[k])&&goals[k]>0).map(k=>({key:k,amount:t[k].sum,target:goals[k],missing:t[k].missing,ratio:Math.min(1,t[k].sum/goals[k])}));const complete=dimensions.filter(x=>!x.missing);return {dimensions,score:complete.length===dimensions.length&&complete.length&&entries.length?Math.round(100*complete.reduce((s,x)=>s+x.ratio,0)/complete.length):null,coverage:dimensions.length?complete.length/dimensions.length:0}}
 // Preserve measured energy; only quantize for presentation. Never treat an unknown food as zero.
 export function tabLedger(entries,target,mode='whole'){
- const energy=totals(entries).kcal,scale=tabScale(mode),exact=energy.missing?null:tabs(energy.sum,target);
+ const energy=totals(entries).kcal,scale=tabScale(mode),exact=energy.missing?null:tabs(energy.sum),allowanceExact=positive(target)&&target>0?tabs(target):null;
+ const allowanceUnits=allowanceExact===null?null:roundUnits(allowanceExact*scale);
  const units=exact===null?null:roundUnits(exact*scale);
  const used=units===null?null:units/scale;
- return {exact,used,remaining:units===null?null:(20*scale-units)/scale,calorieErrorMax:positive(target)&&target>0?target/(40*scale):null};
+ return {exact,used,allowanceExact,allowance:allowanceUnits===null?null:allowanceUnits/scale,remaining:units===null||allowanceUnits===null?null:(allowanceUnits-units)/scale,remainingExact:exact===null||allowanceExact===null?null:allowanceExact-exact,calorieErrorMax:KCAL_PER_TAB/(2*scale)};
 }
 // Largest-remainder allocation minimizes item rounding error while preserving the daily sum.
 // Stable entry IDs break ties independently of visual sort order. Portions remain unrounded.

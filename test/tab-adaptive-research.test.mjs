@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {initialMaintenance,observedMaintenance,referenceTabs} from '../research/tab-adaptive.mjs';
+import {initialMaintenance,observedMaintenance,referenceTabs} from '../public/metabolism.mjs';
 const p={eligibleAdult:true,sex:'male',age:30,height:180,weight:80,activity:'inactive'},end='2026-12-13';
 const days=Array.from({length:42},(_,i)=>({date:new Date(Date.UTC(2026,11,13)-(41-i)*86400000).toISOString().slice(0,10),complete:true,kcal:2400,weightKg:80+Math.sin(i*2)*.15}));
 test("DRI male inactive",()=>{const actual=initialMaintenance(p).kcal;assert.ok(Math.abs(actual-2726.17)<.0001);});
@@ -17,3 +17,9 @@ test("variable allowance",()=>{const actual=referenceTabs(2350);assert.ok(Math.a
 test("invalid date",()=>{const actual=observedMaintenance(p,days,'2026-02-30').reason;assert.equal(actual,"invalid-profile-or-window");});
 test("reject incomplete weights",()=>{const actual=observedMaintenance(p,days.map((r,i)=>({...r,weightKg:i<20?80:null})),end).reason;assert.equal(actual,"insufficient-weight-coverage");});
 test("ignore future data",()=>{const actual=observedMaintenance(p,[...days,{date:'2026-12-14',kcal:9000,complete:true,weightKg:90}],end).observation.kcal;assert.ok(Math.abs(actual-2400)<.0001);});
+
+import {journalMaintenance,intakeSignature,metabolicPlan} from '../public/metabolism.mjs';
+import {tabLedger,tabs} from '../public/core.mjs';
+test('production DRI maintenance uses confirmed total activity',()=>{const profile={...p,eligibleAdult:'yes',routine:'sedentary',goal:'maintain',exerciseMinutes:30,intensity:'moderate'};assert.equal(metabolicPlan(profile).maintenance,2726);assert.equal(metabolicPlan(profile).maintenanceModel,'DRI-2023')});
+test('same food across all allowances',()=>{for(const target of [1400,1700,2350,4000]){assert.equal(tabs(500,target),5);const l=tabLedger([{nutrients:{kcal:target}}],target);assert.equal(l.remaining,0);assert.equal(l.allowance,Math.round(target/100))}});
+test('journal calibration requires confirmation matching current entries',()=>{const j={foods:days.map(r=>({id:r.date,date:r.date,nutrients:{kcal:r.kcal}})),weights:days.map(r=>({date:r.date,kg:r.weightKg})),intakeConfirmations:[]};j.intakeConfirmations=days.map(r=>({id:r.date,signature:intakeSignature(j.foods,r.date)}));assert.equal(journalMaintenance(p,j,end).observation.kcal,2400);j.foods[0].nutrients.kcal+=100;assert.equal(journalMaintenance(p,j,end).reason,'incomplete-intake')});

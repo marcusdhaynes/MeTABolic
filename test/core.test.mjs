@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {tabs,totals,normalize,portion,displayTabs,fromOFF,fromFDC,estimateMET,validEntry} from '../public/core.mjs';
-test('20 TABs exactly represents goal',()=>{assert.equal(tabs(2000,2000),20);assert.equal(tabs(100,2000),1);assert.equal(tabs(100,null),null)});
+test('Food values do not depend on the goal',()=>{assert.equal(tabs(2000,2000),20);assert.equal(tabs(100,2000),1);assert.equal(tabs(100,null),1);assert.equal(tabs(100,3500),1)});
 test('aggregate precision survives small portions',()=>{const e=Array.from({length:25},()=>({nutrients:{kcal:1.8}}));assert.equal(displayTabs(tabs(totals(e).kcal.sum,2000)),'0.5');assert.ok(Math.abs(totals(e).kcal.sum-45)<1e-9)});
 test('missing values remain missing',()=>{assert.equal(normalize({fiber:null}).fiber,null);assert.equal(portion({kcal:100},75).kcal,75);assert.equal(portion({kcal:100},75).fiber,null);assert.equal(totals([{nutrients:{kcal:100}}]).fiber.missing,1);assert.throws(()=>portion({},0))});
 test('OFF units and kJ fallback',()=>{const x=fromOFF({code:'123',nutriments:{energy_100g:418.4,sodium_100g:.25}});assert.ok(Math.abs(x.nutrients.kcal-100)<1e-9);assert.equal(x.nutrients.sodium,250)});

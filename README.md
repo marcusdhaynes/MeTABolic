@@ -8,7 +8,7 @@ Set FDC_API_KEY for USDA queries. OFF_USER_AGENT must contain a real project con
 
 ## Architecture
 - Motion-first responsive app shell, theme tokens, reduced-motion accessibility, offline app shell, local-first journal.
-- Versioned energy engine with exact kcal internally, 20 nominal daily TABs, rounding only at presentation; nutrient quality remains separate and optional. No automatic exercise credit, punitive messages or restrictive default goal. Energy target is user-entered; no medical recommendations.
+- Versioned energy engine with exact kcal internally, a personalized daily TAB allowance with a consistent 100 kcal reference unit, rounding only at presentation; nutrient quality remains separate and optional. No automatic exercise credit, punitive messages or restrictive default goal. Energy target is user-approved; 2023 DRI adult maintenance and evidence-gated calibration are available. No automatic goal changes or clinical claims.
 - Source-specific adapters; retain source, reference ID, portion basis, missing values and provenance. Do not merge or redistribute incompatible datasets.
 - Somniel Supabase schema app_metabolic is reserved. No credentials or personal records in Git. Authenticated cloud sync requires a reviewed API and user consent.
 

@@ -12,7 +12,7 @@ for(let i=0;i<days;i++){
  const schemes={independent:exact.map(Math.round),cumulative:exact.map(v=>{acc+=v;const next=Math.round(acc),out=next-prior;prior=next;return out}),balanced:distributeTabs(rows,target)};
  items+=n;
  for(const [key,values] of Object.entries(schemes)){
-  const displayed=values.reduce((a,b)=>a+b,0),delta=Math.abs(displayed-total)*target/20,s=stats[key];
+  const displayed=values.reduce((a,b)=>a+b,0),delta=Math.abs(displayed-total)*100,s=stats[key];
   s.dailyAbs+=delta;s.maxDaily=Math.max(s.maxDaily,delta);s.itemAbs+=values.reduce((a,b,j)=>a+Math.abs(b-exact[j]),0);
   if(displayed!==tabLedger(rows,target).used)s.disagree++;
  }
