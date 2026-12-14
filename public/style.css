@@ -1533,3 +1533,62 @@ dialog.exercise-detail-card .exercise-detail-heading h2:focus-visible{outline:1p
 .fitness-discovery #fitness-map[data-mesh-status=loading]::after,
 .fitness-discovery #fitness-map[data-mesh-status=unavailable]::after,
 .fitness-discovery #fitness-map .approved-anatomy-retry{color:var(--text)}
+
+
+/* Schedule blueprint: owner reference 1448 × 1086. Relative geometry scales
+   with the card, not the viewport. No bitmap labels or fake schedule state. */
+.aurora-home .planner-schedule.schedule-blueprint,.planner-page .planner-schedule.schedule-blueprint,.planner-schedule.schedule-blueprint{
+ container-type:inline-size;display:block;min-width:0;padding:0;gap:0;overflow:hidden;align-self:start;
+ border-radius:clamp(14px,3.1vw,32px);border:1px solid #b7e9ffa8;color:#f6fbff;
+ background:radial-gradient(ellipse at 2% 27%,#c0a9f387,transparent 30%),radial-gradient(ellipse at 96% 44%,#73d6f25e,transparent 34%),radial-gradient(ellipse at 38% 7%,#6b9dd36b,transparent 47%),linear-gradient(135deg,#6374bc,#335c9a 41%,#315f9e 66%,#4d6fbe);
+ box-shadow:inset 0 0 3px #e1f7ff98,inset 0 0 24px #a5bfff30,0 6px 18px #192e6b32;
+}
+.schedule-blueprint .schedule-blueprint-inner{display:grid;gap:2.05cqw;padding:2.7cqw 3.7cqw 3cqw;min-width:0}
+.schedule-blueprint .planner-head{display:grid;grid-template-columns:9.2cqw 1fr auto;gap:2.15cqw;align-items:center;margin:0;min-width:0}
+.schedule-blueprint .planner-head .planner-emblem{width:9.2cqw;height:8.3cqw;border-radius:2.45cqw;display:grid;place-items:center;color:#a5f8ff;background:linear-gradient(145deg,#c7daff45,#7096db30);border:1px solid #bce9ff70;box-shadow:inset 0 0 1.5cqw #c9edff28}
+.schedule-blueprint .planner-emblem .planner-icon{width:5.1cqw;height:5.1cqw;stroke-width:1.9}
+.schedule-blueprint .planner-head h2{font-size:clamp(14px,3.6cqw,48px);line-height:1.06;margin:0;letter-spacing:-.025em;font-weight:760;color:#fff}
+.schedule-blueprint .planner-head small{display:block;font-size:clamp(7px,2.05cqw,27px);font-weight:650;letter-spacing:.065em;line-height:1.3;color:#d3e1ff;margin-top:.45cqw}
+.schedule-blueprint button{font-family:inherit;color:#f5fbff;box-sizing:border-box}
+.schedule-blueprint .planner-text-button,.schedule-blueprint .planner-auto{display:flex;align-items:center;justify-content:center;gap:.65cqw;border-radius:99px;padding:.8cqw 2.3cqw;font-size:clamp(9px,2.5cqw,34px);font-weight:700;line-height:1.15;min-height:5.75cqw;white-space:nowrap;background:#174a7e82;border:1px solid #a8d7ff30}
+.schedule-blueprint .planner-auto{background:linear-gradient(130deg,#57bec957,#3d95b67d);border-color:#88edf36e;box-shadow:inset 0 0 1.1cqw #a9f9ff29}
+.schedule-blueprint .planner-auto .planner-icon{width:2.8cqw;height:2.8cqw}
+.schedule-blueprint .planner-schedule-title{min-height:5.5cqw;margin:0;gap:1cqw}
+.schedule-blueprint .planner-schedule-title small{font-size:clamp(8px,2.48cqw,35px);font-weight:550;letter-spacing:.005em;color:#d4e3ff;white-space:nowrap}
+.schedule-blueprint .planner-week-builder{grid-template-columns:repeat(7,minmax(0,1fr));gap:.95cqw}
+.schedule-blueprint .planner-week-builder>div{gap:1.05cqw;align-content:start;min-width:0}
+.schedule-blueprint .planner-week-builder>div>small{font-size:clamp(8px,2.07cqw,29px);font-weight:650;color:#f2f7ff;line-height:1.15}
+.schedule-blueprint .schedule-token{aspect-ratio:1.20;min-height:0!important;width:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:.85cqw;border-radius:2.0cqw;padding:.45cqw .1cqw;border:1px solid var(--schedule-edge,#c2d9ff75);background:var(--schedule-fill,#2d4e9170);box-shadow:inset 0 0 1.7cqw var(--schedule-glow,#9bd7ff20),0 .18cqw .6cqw #1f347044;touch-action:none;cursor:grab}
+.schedule-blueprint .schedule-token.unassigned{background:#284e8b59;border:1px dashed #c0d7ff88;cursor:pointer}
+.schedule-blueprint .schedule-token .planner-icon{width:4.25cqw;height:4.25cqw;min-width:0;color:var(--schedule-ink,#d7eaff);stroke-width:1.8;filter:drop-shadow(0 .13cqw .18cqw #19386d55)}
+.schedule-blueprint .schedule-token b{font-size:clamp(6px,1.83cqw,25px);line-height:1.0;font-weight:700;letter-spacing:-.035em;white-space:nowrap}
+.schedule-blueprint .workout,.schedule-drag-preview.workout{--schedule-fill:linear-gradient(145deg,#9588e8b0,#5957b8b8);--schedule-edge:#d9c3ffdd;--schedule-glow:#c5afff66;--schedule-ink:#ece4ff;--schedule-accent:#b6a2f6;--schedule-body:#6961c1}
+.schedule-blueprint .light,.schedule-drag-preview.light{--schedule-fill:linear-gradient(145deg,#48a8b5b5,#236c9aab);--schedule-edge:#a0f4eddd;--schedule-glow:#9df8ef55;--schedule-ink:#d7fffb;--schedule-accent:#75dfe2;--schedule-body:#318aab}
+.schedule-blueprint .rest,.schedule-drag-preview.rest{--schedule-fill:linear-gradient(145deg,#779de6a3,#3e68b9a8);--schedule-edge:#b2ddffdf;--schedule-glow:#a3d8ff5c;--schedule-ink:#e3f0ff;--schedule-accent:#9bbcf7;--schedule-body:#527bc9}
+.schedule-blueprint .planner-pool-label{display:flex;gap:1.0cqw;align-items:center;min-width:0;margin:.3cqw 0 0;color:#f1f7ff;line-height:1.1;white-space:nowrap}
+.schedule-blueprint .planner-pool-label>svg{width:3.1cqw;height:3.1cqw;flex:none}
+.schedule-blueprint .planner-pool-label b{font-size:clamp(7px,2.13cqw,28px);font-weight:740;white-space:nowrap}
+.schedule-blueprint .planner-pool-label small{font-size:clamp(6px,1.82cqw,25px);color:#d1e0fa;border-left:1px solid #c2dcff90;padding-left:2.4cqw;margin-left:1.4cqw;min-width:0;white-space:normal}
+.schedule-blueprint .schedule-pool{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2.05cqw;border-radius:3.0cqw;border:1px solid #a7d5ff58;background:linear-gradient(145deg,#9ecbff16,#1b4b8c30);padding:2.15cqw 2.35cqw;min-width:0}
+.schedule-blueprint .schedule-pool-token{position:relative;display:grid;grid-template-columns:9.3cqw minmax(0,1fr) 1.6cqw;gap:1.2cqw;align-items:center;justify-items:start;min-height:10.7cqw!important;padding:1.05cqw 1.2cqw;border-radius:2.25cqw;background:var(--schedule-fill);border:1px solid var(--schedule-edge);box-shadow:inset 0 0 1.4cqw var(--schedule-glow),0 .22cqw .8cqw #15377744;touch-action:none;cursor:grab;line-height:1.1}
+.schedule-blueprint .schedule-pool-token:disabled{opacity:.53;cursor:default}
+.schedule-blueprint .schedule-calendar-art{position:relative;width:8.9cqw;height:8.2cqw;border:1px solid var(--schedule-edge);border-radius:1.5cqw;display:grid;place-items:center;padding-top:1.2cqw;background:linear-gradient(to bottom,var(--schedule-accent) 0 24%,transparent 24%),linear-gradient(145deg,var(--schedule-accent),var(--schedule-body) 47%);box-shadow:inset 0 0 1cqw var(--schedule-glow),0 .25cqw .6cqw #23466d60}
+.schedule-blueprint .schedule-calendar-art i{position:absolute;top:-1.8cqw;width:1.05cqw;height:2.45cqw;border-radius:99px;border:1px solid var(--schedule-edge);background:linear-gradient(90deg,var(--schedule-accent),var(--schedule-body));box-shadow:0 .35cqw .4cqw #19345e70;left:1.5cqw}
+.schedule-blueprint .schedule-calendar-art i+i{left:auto;right:1.5cqw}
+.schedule-blueprint .schedule-calendar-art .planner-icon{width:4.5cqw;height:4.5cqw;color:var(--schedule-ink);stroke-width:1.8}
+.schedule-blueprint .schedule-pool-copy{display:grid;gap:.6cqw;text-align:left;min-width:0}
+.schedule-blueprint .schedule-pool-copy>span{font-size:clamp(7px,2.12cqw,29px);font-weight:740;white-space:nowrap;letter-spacing:-.04em}
+.schedule-blueprint .schedule-pool-copy b{font-size:clamp(11px,2.95cqw,41px);line-height:1;font-weight:700;color:#e4ecff}
+.schedule-blueprint .schedule-grip{display:grid;grid-template-columns:repeat(2,.55cqw);gap:.55cqw;justify-content:center}
+.schedule-blueprint .schedule-grip i{width:.55cqw;height:.55cqw;border-radius:50%;background:#e0edffb8}
+.schedule-blueprint .schedule-return-zone{display:flex;align-items:center;justify-content:center;text-align:left;gap:2.5cqw;border-radius:2.2cqw;min-height:5.6cqw;padding:.9cqw 1.4cqw;background:#30639b2f;border:1px dashed #c5e1ff9c;font-size:clamp(6px,1.76cqw,24px);line-height:1.25;font-weight:500;color:#f1f7ff}
+.schedule-blueprint .schedule-return-symbol{display:grid;place-items:center;border:1px dashed #e2f3ff;border-radius:1cqw;width:4.5cqw;height:3.2cqw;flex:none}
+.schedule-blueprint .schedule-return-symbol .planner-icon{width:2.5cqw;height:2.5cqw}
+.schedule-blueprint .planner-settings-link,.aurora-home .planner-schedule.schedule-blueprint .planner-settings-link{display:block;border-radius:99px;min-height:6.5cqw;padding:1cqw 2cqw;font-size:clamp(9px,2.35cqw,33px);font-weight:730;background:#174c807d;border:1px solid #b6d8ff24;color:#f5fbff}
+.schedule-blueprint [aria-pressed=true]{outline:2px solid #b8faff;outline-offset:1px}
+.schedule-blueprint .planner-drop-hover{outline:2px solid #b8faff;outline-offset:1px;transform:none;filter:none}
+.schedule-blueprint .schedule-lifted{opacity:.52}
+.schedule-drag-preview{background:var(--schedule-fill);border-color:var(--schedule-edge);box-shadow:0 4px 18px #172b735c;color:var(--schedule-ink)}
+.planner-day.schedule-mark-workout{box-shadow:inset 0 0 0 1px #c6a6ff80,inset 0 -5px 12px #a58bea38}
+.planner-day.schedule-mark-light{box-shadow:inset 0 0 0 1px #97eae980,inset 0 -5px 12px #60cfcb38}
+.planner-day.schedule-mark-rest{box-shadow:inset 0 0 0 1px #a7d0ff80,inset 0 -5px 12px #8baffe38}
