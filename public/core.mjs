@@ -1,22 +1,45 @@
-export const ENGINE_VERSION='tab-dual-2.0';
+export const ENGINE_VERSION='tab-dual-3.0';
 export const NUTRIENTS=['kcal','protein','carbs','fat','fiber','sugar','saturatedFat','sodium','calcium','iron','magnesium','potassium','zinc','vitaminC','vitaminD','vitaminB12','folate','addedSugar'];
 export function positive(x){return typeof x==='number'&&Number.isFinite(x)&&x>=0}
 export function normalize(raw){return Object.fromEntries(NUTRIENTS.map(k=>[k,positive(raw[k])?raw[k]:null]))}
 export function portion(raw,grams){if(!positive(grams)||grams===0)throw Error('Enter a positive portion');return Object.fromEntries(Object.entries(normalize(raw)).map(([k,v])=>[k,v===null?null:v*grams/100]))}
 export function tabs(kcal,target){if(!positive(kcal)||!positive(target)||target===0)return null;const result=kcal/target*20;return Number.isFinite(result)?result:null}
-export function displayTabs(value){return value===null?'—':String(Math.round((value+Number.EPSILON*Math.max(1,Math.abs(value))*4)*10)/10)}
+const roundUnits=value=>Math.sign(value)*Math.round(Math.abs(value)+Number.EPSILON*Math.max(1,Math.abs(value))*4);
+const tabScale=mode=>mode==='decimal'?10:1;
+export function displayTabs(value){return typeof value!=='number'||!Number.isFinite(value)?'—':String(roundUnits(value*10)/10)}
 export function totals(entries){const out={};for(const k of NUTRIENTS){let sum=0,missing=0,correction=0;for(const e of entries){const v=e.nutrients?.[k];if(positive(v)){const y=v-correction,t=sum+y;correction=(t-sum)-y;sum=t}else missing++}out[k]={sum,missing}}return out}
 export function dayKey(date=new Date()){return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-')}
 export function validEntry(e){return !!e&&typeof e.id==='string'&&typeof e.name==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(e.date)&&positive(e.grams)&&e.grams>0&&positive(e.nutrients?.kcal)}
 export function estimateMET(met,kg,minutes){return [met,kg,minutes].every(positive)&&kg>0?met*3.5*kg*minutes/200:null}
-export function fromOFF(p){const n=p.nutriments||{};return {id:String(p.code||''),name:foodTitle(p.product_name||p.product_name_en||'Unnamed product'),...offPortions(p),source:'Open Food Facts',reference:'https://world.openfoodfacts.org/product/'+encodeURIComponent(p.code||''),nutrients:normalize({kcal:n['energy-kcal_100g']??(positive(n.energy_100g)?n.energy_100g/4.184:null),protein:n.proteins_100g,carbs:n.carbohydrates_100g,fat:n.fat_100g,fiber:n.fiber_100g,sugar:n.sugars_100g,saturatedFat:n['saturated-fat_100g'],sodium:positive(n.sodium_100g)?n.sodium_100g*1000:null,calcium:positive(n.calcium_100g)?n.calcium_100g*1000:null,iron:positive(n.iron_100g)?n.iron_100g*1000:null,magnesium:positive(n.magnesium_100g)?n.magnesium_100g*1000:null,potassium:positive(n.potassium_100g)?n.potassium_100g*1000:null,zinc:positive(n.zinc_100g)?n.zinc_100g*1000:null,vitaminC:positive(n['vitamin-c_100g'])?n['vitamin-c_100g']*1000:null,vitaminD:positive(n['vitamin-d_100g'])?n['vitamin-d_100g']*1e6:null,vitaminB12:positive(n['vitamin-b12_100g'])?n['vitamin-b12_100g']*1e6:null,folate:positive(n['vitamin-b9_100g'])?n['vitamin-b9_100g']*1e6:null,addedSugar:n['added-sugars_100g']})}}
-export function fromFDC(p){const map={1008:'kcal',1003:'protein',1005:'carbs',1004:'fat',1079:'fiber',2000:'sugar',1258:'saturatedFat',1093:'sodium'};const n={};for(const v of p.foodNutrients||[]){const key=map[v.nutrientId??v.nutrient?.id];const value=v.value??v.amount;const unit=(v.unitName??v.nutrient?.unitName??'').toUpperCase();if(key&&positive(value)&&unit===(key==='kcal'?'KCAL':key==='sodium'?'MG':'G'))n[key]=value}return {id:String(p.fdcId),name:foodTitle(p.description||'Unnamed food'),basisUnit:'g',portions:fdcPortions(p),source:'USDA FoodData Central',reference:'https://fdc.nal.usda.gov/food-details/'+p.fdcId+'/nutrients',nutrients:normalize(n)}}
+export function fromOFF(p){const n=p.nutriments||{};return {id:String(p.code||''),name:foodTitle(p.product_name||p.product_name_en||'Unnamed product'),...offPortions(p),source:'Open Food Facts',reference:'https://world.openfoodfacts.org/product/'+encodeURIComponent(p.code||''),nutrients:normalize({kcal:positive(n['energy-kcal_100g'])?n['energy-kcal_100g']:positive(n['energy-kj_100g'])?n['energy-kj_100g']/4.184:positive(n.energy_100g)?n.energy_100g/4.184:null,protein:n.proteins_100g,carbs:n.carbohydrates_100g,fat:n.fat_100g,fiber:n.fiber_100g,sugar:n.sugars_100g,saturatedFat:n['saturated-fat_100g'],sodium:positive(n.sodium_100g)?n.sodium_100g*1000:null,calcium:positive(n.calcium_100g)?n.calcium_100g*1000:null,iron:positive(n.iron_100g)?n.iron_100g*1000:null,magnesium:positive(n.magnesium_100g)?n.magnesium_100g*1000:null,potassium:positive(n.potassium_100g)?n.potassium_100g*1000:null,zinc:positive(n.zinc_100g)?n.zinc_100g*1000:null,vitaminC:positive(n['vitamin-c_100g'])?n['vitamin-c_100g']*1000:null,vitaminD:positive(n['vitamin-d_100g'])?n['vitamin-d_100g']*1e6:null,vitaminB12:positive(n['vitamin-b12_100g'])?n['vitamin-b12_100g']*1e6:null,folate:positive(n['vitamin-b9_100g'])?n['vitamin-b9_100g']*1e6:null,addedSugar:n['added-sugars_100g']})}}
+export function fromFDC(p){const map={1008:'kcal',1003:'protein',1005:'carbs',1004:'fat',1079:'fiber',2000:'sugar',1258:'saturatedFat',1093:'sodium'};const n={},energy={};for(const v of p.foodNutrients||[]){const id=Number(v.nutrientId??v.nutrient?.id);const key=map[id];const value=v.value??v.amount;const unit=(v.unitName??v.nutrient?.unitName??'').toUpperCase();if(positive(value)&&[1008,2047,2048].includes(id)&&unit==='KCAL')energy[id]=value;else if(id===1062&&positive(value)&&unit==='KJ')energy[id]=value/4.184;else if(key&&key!=='kcal'&&positive(value)&&unit===(key==='sodium'?'MG':'G'))n[key]=value}n.kcal=/branded/i.test(p.dataType||'')?(energy[1008]??energy[2048]??energy[2047]??energy[1062]):(energy[2048]??energy[1008]??energy[2047]??energy[1062]);return {id:String(p.fdcId),name:foodTitle(p.description||'Unnamed food'),basisUnit:'g',portions:fdcPortions(p),source:'USDA FoodData Central',reference:'https://fdc.nal.usda.gov/food-details/'+p.fdcId+'/nutrients',nutrients:normalize(n)}}
 
 export const UNITS={kcal:'kcal',protein:'g',carbs:'g',fat:'g',fiber:'g',sugar:'g',saturatedFat:'g',sodium:'mg',calcium:'mg',iron:'mg',magnesium:'mg',potassium:'mg',zinc:'mg',vitaminC:'mg',vitaminD:'µg',vitaminB12:'µg',folate:'µg',addedSugar:'g'};
 export const QUALITY_KEYS=['protein','fiber','calcium','iron','magnesium','potassium','zinc','vitaminC','vitaminD','vitaminB12','folate'];
 export function nutritionCoverage(entries,goals){const t=totals(entries);const dimensions=QUALITY_KEYS.filter(k=>positive(goals?.[k])&&goals[k]>0).map(k=>({key:k,amount:t[k].sum,target:goals[k],missing:t[k].missing,ratio:Math.min(1,t[k].sum/goals[k])}));const complete=dimensions.filter(x=>!x.missing);return {dimensions,score:complete.length===dimensions.length&&complete.length&&entries.length?Math.round(100*complete.reduce((s,x)=>s+x.ratio,0)/complete.length):null,coverage:dimensions.length?complete.length/dimensions.length:0}}
-export function tabLedger(entries,target){const exact=tabs(totals(entries).kcal.sum,target);return {exact,used:exact===null?null:Math.round(exact+Number.EPSILON*4),remaining:exact===null?null:20-Math.round(exact+Number.EPSILON*4),calorieErrorMax:target?target/40:null}}
-export function distributeTabs(entries,target){let total=0,previous=0;return entries.map(e=>{if(!positive(e.nutrients?.kcal)||!positive(target)||target===0)return null;total+=e.nutrients.kcal;const now=Math.round(total/target*20+Number.EPSILON*4);const allocated=now-previous;previous=now;return allocated})}
+// Preserve measured energy; only quantize for presentation. Never treat an unknown food as zero.
+export function tabLedger(entries,target,mode='whole'){
+ const energy=totals(entries).kcal,scale=tabScale(mode),exact=energy.missing?null:tabs(energy.sum,target);
+ const units=exact===null?null:roundUnits(exact*scale);
+ const used=units===null?null:units/scale;
+ return {exact,used,remaining:units===null?null:(20*scale-units)/scale,calorieErrorMax:positive(target)&&target>0?target/(40*scale):null};
+}
+// Largest-remainder allocation minimizes item rounding error while preserving the daily sum.
+// Stable entry IDs break ties independently of visual sort order. Portions remain unrounded.
+export function distributeTabs(entries,target,mode='whole'){
+ const scale=tabScale(mode),ledger=tabLedger(entries,target,mode);
+ if(ledger.used===null)return entries.map(()=>null);
+ const rows=entries.map((e,i)=>{
+  const exact=tabs(e.nutrients.kcal,target)*scale,base=Math.floor(exact);
+  return {i,id:String(e.id??i),base,fraction:exact-base};
+ });
+ const units=roundUnits(ledger.used*scale),floorSum=rows.reduce((sum,r)=>sum+r.base,0);
+ const count=Math.max(0,Math.min(rows.length,units-floorSum));
+ const result=rows.map(r=>r.base);
+ rows.sort((a,b)=>b.fraction-a.fraction||(a.id<b.id?-1:a.id>b.id?1:a.i-b.i));
+ for(let i=0;i<count;i++)result[rows[i].i]++;
+ return result.map(n=>n/scale);
+}
 
 // Food-specific portion amounts are in the source's stated nutrition basis (g or mL).
 export function foodTitle(name){return String(name||'Unnamed food').trim().toLocaleLowerCase('en').replace(/(^|[\s,(/&-])(\p{L})/gu,(_,a,b)=>a+b.toLocaleUpperCase('en')).replace(/\b(?:Usda|Bbq|Gmo|Msg|Uht|Dha|Epa|Ipa)\b/g,m=>m.toUpperCase())}
