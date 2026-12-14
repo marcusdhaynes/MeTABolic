@@ -41,9 +41,9 @@ jobs:
           npx cap add android
           python3 permissions.py android
           npx cap sync android
-          VERSION="0.1.$(git rev-list --count HEAD)"
-          CODE="$(git rev-list --count HEAD)"
-          sed -i -E "s/versionCode [0-9]+/versionCode $CODE/; s/versionName \"[^"]+\"/versionName \"$VERSION\"/" android/app/build.gradle
+          export VERSION="0.1.$(git rev-list --count HEAD)"
+          export CODE="$(git rev-list --count HEAD)"
+          python3 -c "import re,pathlib,os; p=pathlib.Path('android/app/build.gradle'); t=p.read_text(); t=re.sub(r'versionCode [0-9]+','versionCode '+os.environ['CODE'],t); t=re.sub(r'versionName \"[^"]+\"','versionName \"'+os.environ['VERSION']+'\"',t); p.write_text(t)"
       - name: Assemble release APK
         working-directory: native/mobile/android
         run: |
