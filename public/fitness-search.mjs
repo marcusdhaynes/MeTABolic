@@ -1,3 +1,4 @@
+import {exerciseScores,excluded,targetFit} from './exercise-score.mjs';
 import {coreMovement} from './fitness-taxonomy.mjs';
 // Local exercise discovery: source classifications, conservative effort filters.
 export const MUSCLES=['chest','shoulders','biceps','triceps','forearms','abdominals','lats','middle back','lower back','traps','neck','glutes','quadriceps','hamstrings','calves','abductors','adductors'];
@@ -76,17 +77,14 @@ export function equipmentToggleKey(e){
 }
 
 export function filterExercises(items,opts={}){
- const selections=opts.muscles||{},targets=Object.keys(selections).filter(k=>selections[k]==='target'),light=Object.keys(selections).filter(k=>selections[k]==='light'),avoid=Object.keys(selections).filter(k=>selections[k]==='avoid');
+ const selections=opts.muscles||{},targets=Object.keys(selections).filter(k=>selections[k]==='target'),light=Object.keys(selections).filter(k=>selections[k]==='light'),avoid=Object.keys(selections).filter(k=>['avoid','eliminate'].includes(selections[k]));
  const words=clean(opts.q).split(/\s+/).filter(Boolean);
  const disabled=new Set(opts.disabledEquipment||[]);
  return items.flatMap(e=>{
   if(disabled.has(equipmentToggleKey(e)))return [];
   const r=muscleRoles(e),all=[...r.primary,...r.secondary,...(r.support||[])],family=familyName(e);
-  if(avoid.some(x=>all.includes(x)))return [];
-  // Unknown primary/secondary coverage cannot be trusted for an active Avoid filter.
-  if(avoid.length&&(!r.primary.length||!Array.isArray(e.secondaryMuscles)))return [];
-  if(light.some(x=>all.includes(x))&&!lowDemand(e))return [];
-  if(!targets.length&&light.length&&!light.some(x=>all.includes(x)))return [];
+  if(excluded(e,selections))return [];
+  if(!targets.length&&light.length&&!light.some(x=>r.secondary.includes(x)))return [];
   if(targets.length&&(opts.match==='all'?!targets.every(x=>r.primary.includes(x)):!targets.some(x=>r.primary.includes(x))))return [];
   for(const key of ['equipment','category','level','force','mechanic'])if(opts[key]&&clean(e[key])!==clean(opts[key]))return [];
   if(opts.demand==='low'&&!lowDemand(e))return [];
@@ -95,7 +93,7 @@ export function filterExercises(items,opts={}){
   if(opts.saved&&!opts.saved.includes(family))return [];
   if(opts.savedIds&&!opts.savedIds.includes(String(e.id)))return [];
   if(words.length){const hay=clean([e.name,family,deviationName(e),equipmentName(e),e.equipment,e.category,e.level,e.force,e.mechanic,...all].join(' '));if(!words.every(w=>hay.includes(w)))return []}
-  return [{...e,family,roles:r,relevance:targets.filter(x=>r.primary.includes(x)).length*10+targets.filter(x=>r.secondary.includes(x)).length+light.filter(x=>all.includes(x)).length}]
+  return [{...e,family,roles:r,ratings:exerciseScores(e),relevance:targetFit(e,selections)}]
  })
 }
 export function groupExercises(items,opts={}){

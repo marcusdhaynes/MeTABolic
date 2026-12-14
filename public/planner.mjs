@@ -1,3 +1,5 @@
+import {exerciseScores,workoutScore,excluded,targetFit,projectedSelections,cleanSelections} from './exercise-score.mjs';
+import {anatomyMap} from './fitness-anatomy.mjs';
 import {dayKey,totals,normalize,tabs,displayTabs,validEntry} from './core.mjs';
 import {metabolicPlan} from './metabolism.mjs';
 import {WORKOUT_PICKER_LABELS} from './fitness-facets.mjs';
@@ -83,7 +85,7 @@ function exerciseCategories(x){
 export const AUTO_WORKOUT_TYPES=WORKOUT_PICKER_LABELS.map(label=>['Full','Upper','Lower'].includes(label)?label+' Body':label);
 // Build a small, editable draft exclusively from unique favorited exercises.
 // Match documented primary muscles first; never invent a missing exercise.
-export function autoWorkout(pool,type){
+export function autoWorkout(pool,type,selection={}){
  const items=[...new Map(arr(pool).map(exerciseSnapshot).filter(Boolean).map(x=>[x.id,x])).values()];
  const upper=/chest|pectoral|back|lat|trap|shoulder|deltoid|biceps|triceps|forearm/,lower=/quadriceps|hamstring|calf|calves|glute|adductor|abductor/,core=/abdominal|oblique|core/;
  const primary=x=>arr(x.primaryMuscles).join(' ').toLowerCase();
@@ -93,10 +95,10 @@ export function autoWorkout(pool,type){
   if(!strength(x))return false;
   switch(type){case'Full Body':return upper.test(m)||lower.test(m)||core.test(m);case'Upper Body':return upper.test(m)&&!lower.test(m);case'Lower Body':case'Legs':return lower.test(m);case'Push':return upper.test(m)&&f==='push';case'Pull':return upper.test(m)&&f==='pull';case'Arms':return /biceps|triceps|forearm/.test(m);case'Chest':return /chest|pectoral/.test(m);case'Core':return core.test(m);default:return false}
  };
- const candidates=items.filter(matches),remaining=[...candidates],picked=[],covered=new Set();
+ const candidates=items.filter(x=>!excluded(x,selection)&&matches(x)),remaining=[...candidates],picked=[],covered=new Set();
  const group=x=>{const m=primary(x);return [upper.test(m)?'upper':'',lower.test(m)?'lower':'',core.test(m)?'core':''].filter(Boolean)};
  while(remaining.length&&picked.length<(type==='Cardio'||type==='Stretch'?3:5)){
-  const score=x=>group(x).filter(g=>!covered.has(g)).length*100+arr(x.primaryMuscles).filter(m=>!covered.has(m.toLowerCase())).length*10+(x.mechanic==='compound'?3:0)+(x.level==='beginner'?2:0);
+  const score=x=>targetFit(x,selection)*4+group(x).filter(g=>!covered.has(g)).length*100+arr(x.primaryMuscles).filter(m=>!covered.has(m.toLowerCase())).length*10+(x.mechanic==='compound'?3:0)+(x.level==='beginner'?2:0);
   remaining.sort((a,b)=>score(b)-score(a)||a.name.localeCompare(b.name));
   const x=remaining.shift();picked.push(x);group(x).forEach(g=>covered.add(g));arr(x.primaryMuscles).forEach(m=>covered.add(m.toLowerCase()));
  }
@@ -128,9 +130,9 @@ function drawLiquid(el,p,t,still=false){
  el.querySelector('[data-liquid-glass]')?.setAttribute('d',geometry[2].body);
  el.querySelectorAll('[data-liquid-surface]').forEach(path=>path.setAttribute('d',geometry[Number(path.dataset.liquidSurface)].surface));
 }
-export function plannerDefaults(){return {boardSlots:[],workoutCards:[],exercisePool:[],weekPlans:[],scheduleDays:[],boardTabs:{},boardPrefs:{}}}
+export function plannerDefaults(){return {boardSlots:[],workoutCards:[],exercisePool:[],weekPlans:[],scheduleDays:[],boardTabs:{},boardPrefs:{},fitnessSelections:{}}}
 export function cleanPlanner(data){
- const out=plannerDefaults();out.boardSlots=arr(data.boardSlots).filter(x=>x&&typeof x.id==='string'&&['meal','workout'].includes(x.kind)&&/^\d{4}-\d\d-\d\d$/.test(x.date)&&typeof x.label==='string');
+ const out=plannerDefaults();out.fitnessSelections=cleanSelections(data.fitnessSelections);out.boardSlots=arr(data.boardSlots).filter(x=>x&&typeof x.id==='string'&&['meal','workout'].includes(x.kind)&&/^\d{4}-\d\d-\d\d$/.test(x.date)&&typeof x.label==='string');
  out.exercisePool=[...new Map(arr(data.exercisePool).map(exerciseSnapshot).filter(Boolean).map(x=>[x.id,x])).values()];
  out.boardSlots=out.boardSlots.map(x=>x.kind==='workout'&&Array.isArray(x.plannedExercises)?{...x,plannedExercises:x.plannedExercises.filter(activityOK)}:x);
  // Migrate old secondary placeholders left behind by an emptied deck.
@@ -207,7 +209,7 @@ export function logShortcut(data,kind,template,slot,date,uid){
  const next={...slot,templateId:template.id,templateName:template.name};data.boardSlots=data.boardSlots.filter(x=>x.id!==slot.id);data.boardSlots.push(next);return next
 }
 export function createPlanner({get,date,setDate,save,render,toast,uid,target,navigate,openExercise=()=>{}}){
- let active={meal:'All',workout:'All'},chosen=null,drag=null,justCreated=null,suppressClick=0,ghost=null;const deckFocus=new Map();let lifted=null;
+ let active={meal:'All',workout:'All'},chosen=null,drag=null,justCreated=null,suppressClick=0,ghost=null;const deckFocus=new Map(),deckFaces=new Set(),deckSeen=new Set();let lifted=null;
  const state=()=>get(),prefs=()=>state().boardPrefs||{},list=k=>k==='meal'?arr(state().meals):arr(state().workoutCards);
  const exercisePool=()=>arr(state().exercisePool);
  const exerciseIds=()=>exercisePool().map(x=>x.id);
@@ -245,8 +247,10 @@ export function createPlanner({get,date,setDate,save,render,toast,uid,target,nav
  }
  function deckExercise(entry){return exercisePool().find(x=>x.id===entry.exerciseId)||exerciseSnapshot(entry.exercise)||exerciseSnapshot({id:entry.exerciseId||entry.name,name:entry.name})}
  function deckHTML(slot){
-  const entries=slot.plannedExercises,n=entries.length,index=Math.min(n-1,Math.max(0,deckFocus.get(slot.id)??n-1)),x=deckExercise(entries[index]);
-  return '<div class="workout-deck" data-deck-size="'+n+'" aria-label="'+esc(slot.label+', '+n+' exercises')+'"><div class="workout-deck-stack" data-stack-depth="'+Math.min(3,n-1)+'">'+Array.from({length:Math.min(3,n-1)},(_,i)=>'<span class="workout-deck-back" style="--deck-layer:'+(i+1)+'" aria-hidden="true"></span>').reverse().join('')+exerciseCard(x,index,{slot:slot.id,index})+'</div>'+(n>1?'<div class="workout-deck-nav" aria-label="Exercise '+(index+1)+' of '+n+'"><button type="button" data-board="deck-cycle" data-kind="workout" data-id="'+esc(slot.id)+'" data-value="-1" aria-label="Previous exercise">‹</button><button type="button" data-board="deck-cycle" data-kind="workout" data-id="'+esc(slot.id)+'" data-value="1" aria-label="Next exercise">›</button></div>':'')+'</div>';
+  const entries=slot.plannedExercises,n=entries.length,index=Math.min(n-1,Math.max(0,deckFocus.get(slot.id)??n-1)),x=deckExercise(entries[index]);if(!deckSeen.has(slot.id)){deckSeen.add(slot.id);deckFaces.add(slot.id)}
+  const result=workoutScore(entries.map(e=>({...e,exercise:deckExercise(e)})),slot.workoutType,projectedSelections(state().fitnessSelections)),face=deckFaces.has(slot.id),map=anatomyMap(Object.fromEntries(result.muscles.map(m=>[m,'deck-highlight']))).replace(/tabindex="0"/g,'tabindex="-1"').replace(/role="button"/g,'').replace(/id="xray-/g,'id="deck-'+esc(slot.id)+'-').replace(/url\(#xray-/g,'url(#deck-'+esc(slot.id)+'-');
+  const faceCard='<article class="workout-face-card" data-workout-score="'+(result.score??'')+'"><b title="'+esc(slot.label)+'">'+esc(slot.label)+'</b><small>'+esc(result.type)+' · '+n+' exercises</small><div class="workout-face-anatomy" aria-label="'+esc(result.muscles.join(', '))+'">'+map+'</div><div class="workout-face-score"><span>Workout Fit</span><strong>'+(result.score===null?'—':fmt(result.score,1))+'<small>/10</small></strong></div>'+(result.blocked?'<small class="workout-face-warning">Excluded Muscle</small>':'')+'</article>';
+  return '<div class="workout-deck" data-deck-size="'+n+'" aria-label="'+esc(slot.label+', '+n+' exercises')+'"><div class="workout-deck-stack" data-stack-depth="'+Math.min(3,n-1)+'">'+Array.from({length:Math.min(3,n-1)},(_,i)=>'<span class="workout-deck-back" style="--deck-layer:'+(i+1)+'" aria-hidden="true"></span>').reverse().join('')+ (face?faceCard:exerciseCard(x,index,{slot:slot.id,index}))+'</div><button type="button" class="workout-face-toggle" data-board="deck-face" data-id="'+esc(slot.id)+'" aria-label="'+(face?'Browse exercises':'Show deck face')+'">'+(face?'Browse ›':'‹ Face')+'</button>'+(!face&&n>1?'<div class="workout-deck-nav" aria-label="Exercise '+(index+1)+' of '+n+'"><button type="button" data-board="deck-cycle" data-kind="workout" data-id="'+esc(slot.id)+'" data-value="-1" aria-label="Previous exercise">‹</button><button type="button" data-board="deck-cycle" data-kind="workout" data-id="'+esc(slot.id)+'" data-value="1" aria-label="Next exercise">›</button></div>':'')+'</div>';
  }
  function slot(k,x,i){
   const workout=k==='workout',planned=workout&&arr(x?.plannedExercises).length>0,filled=planned||x&&!(workout&&Array.isArray(x.plannedExercises))&&logs(k,x.id).length,shape=prefs()[k+'Shape']||shapes[k][0],id=x?.id||'first',name=x?.label||numLabel(k,i+1);
@@ -256,7 +260,7 @@ export function createPlanner({get,date,setDate,save,render,toast,uid,target,nav
  }
  function board(k,full=false){
  const name=k==='meal'?'Meals':'Workouts',pool=list(k),ts=['All',...tabsFor(k)],tab=ts.includes(active[k])?active[k]:'All',shown=pool.filter(x=>tab==='All'||(k==='workout'?workoutPoolCategories(x).includes(tab):category(k,x)===tab)),current=slots(k),mode=prefs()[k+'View']||'scroller';
- const isWorkout=k==='workout',exercises=isWorkout?exercisePool().filter(x=>tab==='All'||exerciseCategories(x).includes(tab)):[],hasCards=shown.length+exercises.length>0;
+ const isWorkout=k==='workout',exercises=isWorkout?exercisePool().filter(x=>!excluded(x,projectedSelections(state().fitnessSelections))&&(tab==='All'||exerciseCategories(x).includes(tab))).sort((a,b)=>targetFit(b,projectedSelections(state().fitnessSelections))-targetFit(a,projectedSelections(state().fitnessSelections))):[],hasCards=shown.length+exercises.length>0;
  const tabs='<div class="planner-tabs'+(isWorkout?' workout-pool-tabs':'')+'" role="group" aria-label="'+name+' categories">'+ts.map(t=>'<button data-board="tab" data-kind="'+k+'" data-value="'+esc(t)+'" aria-pressed="'+(t===tab)+'">'+esc(t)+'</button>').join('')+(isWorkout?'':'<button data-board="tabs-edit" data-kind="'+k+'" aria-label="Manage '+name+' tabs">＋</button>')+'</div>';
  const viewLabel={scroller:'Scroller',grid:'Grid',list:'List'};
  const workoutViews='<div class="planner-view-switch workout-view-pill" role="group" aria-label="Workout card layout">'+views.map(v=>'<button type="button" data-board="view" data-kind="workout" data-value="'+v+'" aria-label="'+viewLabel[v]+'" title="'+viewLabel[v]+'" aria-pressed="'+(mode===v)+'">'+icon(v)+'</button>').join('')+'</div>';
@@ -307,20 +311,20 @@ export function createPlanner({get,date,setDate,save,render,toast,uid,target,nav
   // block a new draft or replace those entries just because they exist.
   if(slot&&(arr(slot.plannedExercises).length||!Array.isArray(slot.plannedExercises)&&logs('workout',id).length)){toast('This workout is no longer empty.');return}
   const hasFavorites=exercisePool().length>0;
-  const options=AUTO_WORKOUT_TYPES.map((type,i)=>({type,label:WORKOUT_PICKER_LABELS[i],...autoWorkout(exercisePool(),type)}));
+  const options=AUTO_WORKOUT_TYPES.map((type,i)=>({type,label:WORKOUT_PICKER_LABELS[i],...autoWorkout(exercisePool(),type,projectedSelections(state().fitnessSelections))}));
   const d=document.createElement('dialog');d.className='planner-dialog auto-workout-picker';
   d.innerHTML='<div class="planner-dialog-head"><h2>Auto-Build Workout</h2><button type="button" data-dismiss aria-label="Cancel auto-build">×</button></div><p class="muted">'+(hasFavorites?'Choose a type. Only your starred exercises are used.':'Star exercises in the Workout Pool to enable automatic workouts.')+'</p><div class="auto-workout-types"><img class="auto-workout-approved-art" src="media/workout-picker-approved-18101459.png" width="1353" height="1162" alt="" aria-hidden="true" draggable="false" decoding="sync" fetchpriority="high"><div class="auto-workout-hit-grid">'+options.map(o=>{const hint=o.label+' · '+o.exercises.length+' '+(o.exercises.length===1?'exercise':'exercises')+(o.type==='Full Body'&&!o.complete&&o.exercises.length?' · partial':'');return '<button type="button" data-auto-type="'+esc(o.type)+'" aria-label="'+esc(hint)+'" title="'+esc(hint)+'" '+(!o.exercises.length?'disabled':'')+'><span class="sr-only">'+esc(o.label)+'</span></button>'}).join('')+'</div></div><p class="muted">'+(hasFavorites?'Draft only. You can rearrange or edit it before logging.':'No exercises have been favorited yet.')+'</p>';
   document.body.append(d);d.onclose=()=>d.remove();d.querySelector('[data-dismiss]').onclick=()=>d.close();
   d.querySelectorAll('[data-auto-type]').forEach(b=>b.onclick=()=>{
-   const result=autoWorkout(exercisePool(),b.dataset.autoType),existing=slots('workout').find(x=>x.id===id);
+   const result=autoWorkout(exercisePool(),b.dataset.autoType,projectedSelections(state().fitnessSelections)),existing=slots('workout').find(x=>x.id===id);
    if(!result.exercises.length||existing&&(arr(existing.plannedExercises).length||!Array.isArray(existing.plannedExercises)&&logs('workout',id).length)){d.close();return}
-   const target=workoutDestination(id);for(const x of result.exercises)appendPlannedExercise(state(),target,x);
-   deckFocus.set(target.id,0);chosen=null;d.close();save();refreshWorkoutBoard();toast(b.dataset.autoType+' draft added to '+target.label);
+   const target=workoutDestination(id);target.workoutType=b.dataset.autoType;for(const x of result.exercises)appendPlannedExercise(state(),target,x);
+   deckFocus.set(target.id,0);deckFaces.add(target.id);chosen=null;d.close();save();refreshWorkoutBoard();toast(b.dataset.autoType+' draft added to '+target.label);
   });d.showModal();
  }
  function planDrop(id,payload){
-  const exercise=exercisePool().find(x=>x.id===payload.id);if(!exercise)return;
-  const slot=workoutDestination(id);appendPlannedExercise(state(),slot,exercise);deckFocus.set(slot.id,slot.plannedExercises.length-1);chosen=null;save();refreshWorkoutBoard();toast('Exercise added to '+slot.label);
+  const exercise=exercisePool().find(x=>x.id===payload.id);if(!exercise)return;if(excluded(exercise,projectedSelections(state().fitnessSelections))){toast('Exercise conflicts with an excluded muscle.');return}
+  const slot=workoutDestination(id);appendPlannedExercise(state(),slot,exercise);deckFocus.set(slot.id,slot.plannedExercises.length-1);if(!deckSeen.has(slot.id)){deckFaces.add(slot.id);deckSeen.add(slot.id)}chosen=null;save();refreshWorkoutBoard();toast('Exercise added to '+slot.label);
  }
  // Keep the first workout as the permanent empty drop target. Extra
  // workouts disappear when their last planned card is removed; historical
@@ -328,12 +332,13 @@ export function createPlanner({get,date,setDate,save,render,toast,uid,target,nav
  function collapseEmptiedWorkout(slot){
   if(!slot||!Array.isArray(slot.plannedExercises)||slot.plannedExercises.length)return;
   if(slots('workout')[0]?.id===slot.id)return;
-  state().boardSlots=state().boardSlots.filter(x=>x.id!==slot.id);deckFocus.delete(slot.id);
+  state().boardSlots=state().boardSlots.filter(x=>x.id!==slot.id);deckFocus.delete(slot.id);deckFaces.delete(slot.id);deckSeen.delete(slot.id);
  }
  function deckDrop(payload,destinationId){
   const source=slots('workout').find(x=>x.id===payload.slot),index=Number(payload.index),entry=source?.plannedExercises?.[index];
   if(!entry||String(entry.exerciseId||entry.name)!==String(payload.id))return;
   if(destinationId===source.id)return;
+  if(destinationId!==null&&excluded(deckExercise(entry),projectedSelections(state().fitnessSelections))){toast('Exercise conflicts with an excluded muscle.');return}
   const dest=destinationId===null?null:workoutDestination(destinationId);
   if(dest&&!Array.isArray(dest.plannedExercises))dest.plannedExercises=logs('workout',dest.id).map(a=>({name:a.name,minutes:a.minutes,intensity:a.intensity,sets:a.sets||0,reps:a.reps||0,exerciseId:a.exerciseId||''}));
   const removed=movePlannedExercise(source,index,dest);if(!removed)return;
@@ -348,7 +353,7 @@ export function createPlanner({get,date,setDate,save,render,toast,uid,target,nav
   const d=dialog(slot.label,'<p class="muted">Planned exercises · nothing is logged until you mark the workout performed. Adjust the suggested durations and effort.</p>'+rows+'<div class="actions"><button type="button" data-save-planned>Save As Workout</button><button type="button" data-log-planned>Log As Performed</button></div>',(v,d)=>{const entries=read(v,d);if(entries.some(x=>!activityOK(x)))throw Error('Enter valid durations.');slot.plannedExercises=entries;collapseEmptiedWorkout(slot);save();refreshWorkoutBoard();toast('Workout updated')});
   d.querySelectorAll('[data-remove-planned]').forEach(b=>b.onclick=()=>b.closest('[data-plan-index]').remove());
   d.querySelector('[data-save-planned]').onclick=()=>{const f=d.querySelector('form');if(!f.reportValidity())return;const entries=read(new FormData(f),d);if(!entries.length)return toast('Add an exercise first.');slot.plannedExercises=entries;const card={id:uid(),name:slot.label,category:'Full',activities:clone(entries)};state().workoutCards.push(card);d.close();commit('Workout saved')};
-  d.querySelector('[data-log-planned]').onclick=()=>{const f=d.querySelector('form');if(!f.reportValidity())return;const entries=read(new FormData(f),d);if(!entries.length)return toast('Add an exercise first.');if(logs('workout',slot.id).length&&!confirm('Replace the logged activities for this workout?'))return;slot.plannedExercises=entries;logShortcut(state(),'workout',{id:slot.id,name:slot.label,activities:entries},slot,date(),uid);d.close();commit('Workout logged as performed')};
+  d.querySelector('[data-log-planned]').onclick=()=>{const f=d.querySelector('form');if(!f.reportValidity())return;const entries=read(new FormData(f),d);if(!entries.length)return toast('Add an exercise first.');if(entries.some(a=>excluded(deckExercise(a),projectedSelections(state().fitnessSelections))))return toast('Review excluded muscles before logging this workout.');if(logs('workout',slot.id).length&&!confirm('Replace the logged activities for this workout?'))return;slot.plannedExercises=entries;logShortcut(state(),'workout',{id:slot.id,name:slot.label,activities:entries},slot,date(),uid);d.close();commit('Workout logged as performed')};
  }
  function drop(kind,id,payload=chosen){if(kind==='workout'&&!payload&&id==='new'){if(!slots('workout').length)state().boardSlots.push({id:uid(),kind:'workout',date:date(),label:numLabel('workout',1)});state().boardSlots.push({id:uid(),kind:'workout',date:date(),label:numLabel('workout',Math.max(0,...slots('workout').map(x=>Number(x.label.match(/^Workout (\d+)$/)?.[1])||0),slots('workout').length)+1)});save();refreshWorkoutBoard();return}if(kind==='workout'&&payload?.kind==='exercise'){planDrop(id,payload);return}if(kind==='workout'&&!payload&&slots(kind).find(x=>x.id===id)?.plannedExercises?.length){plannedWorkout(id);return}if(kind==='schedule-pool'&&payload?.kind==='schedule-day'){if(moveSchedule(state(),payload.id,null)){chosen=null;commit('Card returned to pool')}return}if(kind==='schedule'&&payload?.kind==='schedule-day'){if(moveSchedule(state(),payload.id,id)){chosen=null;commit('Schedule updated')}else{chosen=null;render()}return}if(!payload||payload.kind!==kind){toast('Select a '+(kind==='schedule'?'schedule card':kind+' card')+' first.');return}
  if(kind==='schedule'){if(setSchedule(state(),id,payload.id)){chosen=null;commit('Schedule updated')}else{chosen=null;render()}return}
@@ -369,7 +374,7 @@ export function createPlanner({get,date,setDate,save,render,toast,uid,target,nav
  case 'tabs-edit':{const current=tabsFor(k);dialog('Customize tabs','<label>Tab names, one per line<textarea name="tabs" rows="7" required>'+esc(current.join('\n'))+'</textarea></label><p class="muted">Rename or add tabs. Renamed categories follow their cards; removed categories move to the first tab.</p>',v=>{const next=[...new Set(String(v.get('tabs')).split('\n').map(x=>x.trim().slice(0,40)).filter(x=>x&&x!=='All'))].slice(0,30);if(!next.length)throw Error('Keep at least one tab.');for(const item of list(k)){const i=current.indexOf(category(k,item));item.category=next.includes(category(k,item))?category(k,item):next[i]||next[0]}state().boardTabs={...state().boardTabs,[k]:next};active[k]='All';commit('Tabs saved')});break}
  case 'pool-info':{const d=document.createElement('dialog');d.className='planner-dialog planner-pool-help';d.innerHTML='<div class="planner-dialog-head"><h2>Workout Pool</h2><button type="button" data-dismiss aria-label="Close instructions">×</button></div><p>Drag using ⠿ or drag an exercise card directly into a workout slot. Empty workout squares accept drag-and-drop or a completed hold, not taps. Individual exercise cards build planned workout decks. Browse a deck with its arrows; drag its top card to another workout or back to the pool. Log workouts only when performed. Saved workout shortcuts retain their existing logging behavior.</p><p>Hold an empty workout slot until it fills, then choose a type to auto-build from starred exercises. Use the + bubble beside a workout slot to add another slot.</p><button type="button" class="primary" data-dismiss>Close</button>';document.body.append(d);d.showModal();d.querySelectorAll('[data-dismiss]').forEach(x=>x.onclick=()=>d.close());d.onclose=()=>d.remove();break}
  case 'create-template':createTemplate(k);break;case 'edit-template':createTemplate(k,id);break;
- case 'deck-main':if(chosen?.kind==='exercise')planDrop(id,chosen);else plannedWorkout(id);break;case 'deck-cycle':{const slot=slots('workout').find(x=>x.id===id),n=arr(slot?.plannedExercises).length;if(n){deckFocus.set(id,((deckFocus.get(id)??n-1)+Number(value)+n)%n);refreshWorkoutBoard()}break}case 'deck-detail':{const entry=slots('workout').find(x=>x.id===id)?.plannedExercises?.[Number(value)];if(entry)openExercise(deckExercise(entry));break}case 'deck-return':{const entry=slots('workout').find(x=>x.id===id)?.plannedExercises?.[Number(value)];if(entry)deckDrop({slot:id,index:Number(value),id:entry.exerciseId||entry.name},null);break}case 'exercise-pick':chosen={kind:'exercise',id};refreshWorkoutBoard();break;case 'exercise-detail':{const x=exercisePool().find(x=>x.id===id);if(x)openExercise(x);break}case 'exercise-unstar':{const x=exercisePool().find(x=>x.id===id);if(x){toggleExercise(x);document.dispatchEvent(new Event('metabolic:exercise-pool-changed'))}break}case 'planned-workout':plannedWorkout(id);break;case 'pick':chosen={kind:k,id};render();break;case 'drop':drop(k,id);break;
+ case 'deck-face':deckFaces.has(id)?deckFaces.delete(id):deckFaces.add(id);refreshWorkoutBoard();break;case 'deck-main':if(chosen?.kind==='exercise')planDrop(id,chosen);else plannedWorkout(id);break;case 'deck-cycle':{const slot=slots('workout').find(x=>x.id===id),n=arr(slot?.plannedExercises).length;if(n){deckFocus.set(id,((deckFocus.get(id)??n-1)+Number(value)+n)%n);refreshWorkoutBoard()}break}case 'deck-detail':{const entry=slots('workout').find(x=>x.id===id)?.plannedExercises?.[Number(value)];if(entry)openExercise(deckExercise(entry));break}case 'deck-return':{const entry=slots('workout').find(x=>x.id===id)?.plannedExercises?.[Number(value)];if(entry)deckDrop({slot:id,index:Number(value),id:entry.exerciseId||entry.name},null);break}case 'exercise-pick':chosen={kind:'exercise',id};refreshWorkoutBoard();break;case 'exercise-detail':{const x=exercisePool().find(x=>x.id===id);if(x)openExercise(x);break}case 'exercise-unstar':{const x=exercisePool().find(x=>x.id===id);if(x){toggleExercise(x);document.dispatchEvent(new Event('metabolic:exercise-pool-changed'))}break}case 'planned-workout':plannedWorkout(id);break;case 'pick':chosen={kind:k,id};render();break;case 'drop':drop(k,id);break;
  case 'rename-slot':{const x=slots(k).find(s=>s.id===id);const d=dialog('Rename '+(k==='meal'?'meal':'workout'),'<label>Name<input name="label" maxlength="40" required value="'+esc(x?.label||numLabel(k,1))+'"></label>'+(k==='meal'?'<p class="muted">Use any meal name in your language or culture.</p>':x?'<button type="button" data-remove-workout-slot>Remove Workout Slot</button>':''),v=>{const label=String(v.get('label')).trim();if(!label)throw Error('Enter a name.');const s=x||{id:uid(),kind:k,date:date()};if(!x)state().boardSlots.push(s);s.label=label;if(k==='meal')for(const item of logs(k,s.id))item.meal=label;commit('Slot renamed')});const remove=d.querySelector('[data-remove-workout-slot]');if(remove)remove.onclick=()=>{if(!confirm('Remove this slot and its linked journal entries?'))return;state().moves=state().moves.filter(a=>a.slotId!==id);state().boardSlots=state().boardSlots.filter(a=>a.id!==id);d.close();commit('Slot removed')};break}
  case 'remove-slot':if(confirm('Remove this slot and its linked journal entries?')){const key=k==='meal'?'foods':'moves';state()[key]=state()[key].filter(x=>x.slotId!==id);state().boardSlots=state().boardSlots.filter(x=>x.id!==id);commit('Slot removed')}break;
  case 'month':{const d=new Date(date()+'T12:00:00');d.setDate(1);d.setMonth(d.getMonth()+Number(value));setDate(dayKey(d));render();break}

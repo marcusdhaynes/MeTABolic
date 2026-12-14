@@ -69,7 +69,7 @@ export function anatomySelectionKeys(muscle,side,scope='pairs'){
 // Source catalog records muscle groups, not anatomical laterality. Never assume
 // unilateral source exercises spare the other side. Avoid and Light take priority.
 export function projectAnatomySelection(selection={}){
- const result={},priority={target:1,light:2,avoid:3};
+ const result={},priority={target:1,light:2,avoid:3,eliminate:4};
  for(const [id,mode] of Object.entries(selection)){
   const muscle=id.split('|')[0];
   if(!Object.values(ANATOMY_GROUPS).flat().includes(muscle)||!priority[mode])continue;
@@ -79,7 +79,7 @@ export function projectAnatomySelection(selection={}){
 }
 export function applyAnatomySelection(selection,keys,mode,{paint=false}={}){
  const next={...selection},clear=!paint&&keys.every(k=>next[k]===mode);
- for(const k of keys){if(clear)delete next[k];else next[k]=mode}
+ for(const k of keys){if(next[k]==='eliminate'&&mode!=='eliminate')continue;if(clear)delete next[k];else next[k]=mode}
  return next;
 }
 
