@@ -68,3 +68,17 @@ export function offPortions(p){
  return {basisUnit,portions:out};
 }
 export function servingFacts(food,serving,count,target){const n=portion(food.nutrients,serving.amount*count);return {nutrients:n,tabs:tabs(n.kcal,target),amount:serving.amount*count}}
+
+// Contextual contribution to user-selected nutrient targets. Missing inputs never
+// become zero, and nutrient contributions never alter food energy or TAB cost.
+export function nutrientFit(entries,goals,candidate){
+ const t=totals(entries);
+ return QUALITY_KEYS.flatMap(key=>{
+  const goal=goals?.[key],amount=candidate?.[key];
+  if(!positive(goal)||!goal||!positive(amount)||!amount||t[key].missing)return [];
+  const gap=Math.max(0,goal-t[key].sum);
+  if(!gap)return [];
+  const contribution=Math.min(gap,amount);
+  return [{key,contribution,gap,goal,fraction:contribution/gap}];
+ }).sort((a,b)=>b.fraction-a.fraction||a.key.localeCompare(b.key));
+}

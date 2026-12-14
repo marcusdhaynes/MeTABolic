@@ -98,3 +98,16 @@ export const FRUITS=Object.freeze({
  mango:'M120 30 C173 22 212 59 212 117 C212 185 159 223 108 221 C56 219 27 184 27 140 C27 83 63 41 120 30 Z'
 });
 export const shapeName=k=>k[0].toUpperCase()+k.slice(1);
+
+// Recalculate predicted maintenance using recent median weight, not a linear
+// weight-loss forecast. Three distinct recent measurement days are required.
+export function recentMaintenance(profile,weights,endDate){
+ const end=index(endDate);if(end===null||!Array.isArray(weights))return null;
+ const byDate=new Map();
+ for(const r of weights){const d=index(r?.date);if(d===null||d<end-13||d>end||!finite(r.kg,30,350))continue;
+ const group=byDate.get(d)||[];group.push(r.kg);byDate.set(d,group)}
+ if(byDate.size<3)return null;
+ const weight=median([...byDate.values()].map(median));
+ const estimate=maintenanceAtWeight(profile,weight);
+ return estimate?{...estimate,weight,weightDays:byDate.size}:null;
+}
