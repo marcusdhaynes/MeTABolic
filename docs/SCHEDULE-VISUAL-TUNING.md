@@ -1,0 +1,5 @@
+# Schedule visual tuning
+Reference supplied by owner: 1448 × 1086 raster mockup.
+An isolated Chromium reconstruction at 1448 × 1086 was compared against the supplied image using 20 coordinate-descent passes, two candidate changes per pass plus retaining the best previous version. Metric: 100 × (1 − mean absolute RGB channel error / 255). This is a perceptual-adjacent numeric similarity measure, not a percentage of identical pixels. The fixture displays the illustrative mockup day assignments and counts only; real app pool counts reflect inventory. It uses reconstructed markup and scoped CSS, not the live application screenshot.
+Baseline: 90.8362%; after pass 20: 91.9088%; identical RGB pixels: 0.0066%. Winning spacing, type and height refinements ported to the application. The responsive layout, fonts, actual data, and live browser rendering have not been independently pixel-compared to the reference. Do not claim exactness or deployment until verified.
+Pass scores: 91.756, 91.756, 91.756, 91.7597, 91.7597, 91.777, 91.7802, 91.7802, 91.7828, 91.7828, 91.7828, 91.7828, 91.7828, 91.7828, 91.7828, 91.7828, 91.7828, 91.7828, 91.828, 91.9088.
