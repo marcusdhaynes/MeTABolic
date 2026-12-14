@@ -3,7 +3,8 @@ const OLD_PREFIX='metabolic-shell-v9:'+encodeURIComponent(SCOPE.href)+':';
 const PREFIX='metabolic-aurora-shell-v10:'+encodeURIComponent(SCOPE.href)+':';
 const BUILD='METABOLIC_BUILD_ID',CACHE=PREFIX+BUILD;
 const resolve=path=>new URL(path,SCOPE).href;
-const SHELL=['./index.html','./style.css','./metabolism.mjs','./aurora.mjs','./planner.mjs','./fitness-search.mjs','./fitness-taxonomy.mjs','./fitness-facets.mjs','./fitness-facets.css','./fitness-anatomy.mjs','./fitness-ui.mjs','./somniel.mjs','./journal-sync.mjs','./somniel-identity.mjs','./somniel-panel.mjs','./somniel-account-manager.mjs','./media/aurora.svg','./motion.mjs','./dev-preview.mjs','./app.mjs','./core.mjs','./catalog.mjs','./catalog-config.mjs','./scanner.mjs','./icon.svg','./brand.svg','./brand-dark.svg','./media/strength.jpg','./media/bodyweight.jpg','./media/cardio.jpg','./media/lower-body.jpg','./manifest.webmanifest'].map(resolve);
+const PACKAGED_ANATOMY=/* PACKAGED_ANATOMY */ [];
+const SHELL=[...PACKAGED_ANATOMY,'./index.html','./style.css','./metabolism.mjs','./aurora.mjs','./planner.mjs','./fitness-search.mjs','./fitness-taxonomy.mjs','./fitness-facets.mjs','./fitness-facets.css','./fitness-anatomy.mjs','./fitness-ui.mjs','./somniel.mjs','./journal-sync.mjs','./somniel-identity.mjs','./somniel-panel.mjs','./somniel-account-manager.mjs','./media/aurora.svg','./motion.mjs','./dev-preview.mjs','./app.mjs','./core.mjs','./catalog.mjs','./catalog-config.mjs','./scanner.mjs','./icon.svg','./brand.svg','./brand-dark.svg','./media/strength.jpg','./media/bodyweight.jpg','./media/cardio.jpg','./media/lower-body.jpg','./manifest.webmanifest'].map(resolve);
 const shellAssets=new Set(SHELL),catalogAssets=new Set(['./catalog.json','./exercises.json','./zxing-browser.min.js','./anatomy-surface.glb','./anatomy-vocabulary.json','./anatomy-engine.mjs','./anatomy-licenses.txt'].map(resolve));
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(CACHE);
@@ -30,7 +31,10 @@ self.addEventListener('fetch',event=>{
  if(req.method!=='GET')return;
  const nav=req.mode==='navigate'&&(url.origin+url.pathname===SCOPE.href||url.origin+url.pathname===index);
  const shell=shellAssets.has(req.url),catalog=catalogAssets.has(req.url);
- if(!nav&&!shell&&!catalog)return;
+ // An already-open tab can still request its own immutable release module
+ // after a newer worker takes control. Never substitute another version.
+ const oldModule=url.origin===SCOPE.origin&&url.pathname.startsWith(SCOPE.pathname)&&/^[\w-]+-release-[a-f0-9]{16}\.(mjs|css)$/.test(url.pathname.slice(SCOPE.pathname.length))&&!shell;
+ if(!nav&&!shell&&!catalog&&!oldModule)return;
  event.respondWith((async()=>{
   const cache=await caches.open(CACHE);
   // The installed shell is an atomic release: its index and versioned
@@ -39,6 +43,12 @@ self.addEventListener('fetch',event=>{
   // Browser service-worker update checks install the next release separately.
   const saved=await cache.match(nav?index:req);
   if((nav||shell)&&saved)return saved;
+  if(oldModule){
+   for(const key of (await caches.keys()).filter(k=>k.startsWith(PREFIX)&&k!==CACHE)){
+    const exact=await (await caches.open(key)).match(req);
+    if(exact)return exact;
+   }
+  }
   try{
    const response=await fetch(nav?index:req,{cache:'no-store'});
    if(!response.ok)return saved||response;

@@ -98,6 +98,9 @@ jobs:
         run: node scripts/build-anatomy.mjs
       - run: node scripts/anatomy-qualification.mjs
         if: ${{ !cancelled() && steps.anatomy.outcome == 'success' }}
+      - name: Verify installed original 3D model on versioned release and offline upgrade
+        if: ${{ !cancelled() && steps.anatomy.outcome == 'success' }}
+        run: node scripts/shell-upgrade-qualification.mjs --with-anatomy
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -193,6 +196,15 @@ jobs:
                   assert 'class="aurora-home"' in app and 'four-dials' in app and 'workoutGallery' in app
                   fitness = get(re.search(r'fitness-ui-release-[a-f0-9]+\.mjs', app).group(0))
                   assert 'fit-anatomy-controls' in fitness and 'fit-mode-pill' in fitness and 'fit-target-segment' in fitness
+                  engine_name = re.search(r'anatomy-engine-release-[a-f0-9]+\.mjs', fitness).group(0)
+                  worker = get('sw.js')
+                  assert engine_name in worker and 'PACKAGED_ANATOMY=["./' in worker
+                  assert 'createAnatomyView' in get(engine_name)
+                  import hashlib
+                  with urllib.request.urlopen(base + 'anatomy-surface.glb?verify=' + sha, timeout=30) as mesh:
+                      assert hashlib.sha256(mesh.read()).hexdigest() == 'ce9859de013c2ee9713dbe3158275208b57be1b4ff31957eca87195b991c0ab1'
+                  with urllib.request.urlopen(base + 'anatomy-vocabulary.json?verify=' + sha, timeout=30) as vocab:
+                      assert hashlib.sha256(vocab.read()).hexdigest() == 'da930e89dd70ac65b2a960df3bf20321898a5171716400a14dc620e6dedc9883'
                   planner = get(re.search(r'planner-release-[a-f0-9]+\.mjs', app).group(0))
                   assert 'exercise-detail-card' in fitness and 'exercise-tcg' in planner and 'exercisePool' in planner
                   assert '#ffdf32' in css and 'dialog.exercise-detail-card::backdrop' in css
