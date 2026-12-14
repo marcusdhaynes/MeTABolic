@@ -17,9 +17,28 @@ if sys.argv[1]=='android':
         webView.setVerticalScrollBarEnabled(false);
         webView.setHorizontalScrollBarEnabled(false);
         webView.setScrollBarStyle(android.view.View.SCROLLBARS_INSIDE_OVERLAY);
+        // Edge-to-edge: inset the content root below the status bar / cutout
+        // and above the navigation bar; CSS safe-area only covered the bottom.
+        android.view.View root = findViewById(android.R.id.content);
+        if (root != null) {
+            root.setOnApplyWindowInsetsListener((view, insets) -> {
+                android.graphics.Insets bars = insets.getInsets(
+                    android.view.WindowInsets.Type.systemBars()
+                    | android.view.WindowInsets.Type.displayCutout());
+                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                return insets;
+            });
+            root.requestApplyInsets();
+        }
     }
 }''')
   activity.write_text(source)
+ # R8 + resource shrinking: classes.dex was 2.5 MB compressed unminified.
+ gradle=pathlib.Path('android/app/build.gradle')
+ if gradle.exists():
+  g=gradle.read_text()
+  if 'minifyEnabled false' in g:
+   gradle.write_text(g.replace('minifyEnabled false','minifyEnabled true\n            shrinkResources true',1))
 
 else:
  p=pathlib.Path('ios/App/App/Info.plist');d=plistlib.loads(p.read_bytes());d['NSCameraUsageDescription']='Scan food barcodes when you choose to use the camera.';p.write_bytes(plistlib.dumps(d))

@@ -1,4 +1,4 @@
-import {readdir,readFile,writeFile} from 'node:fs/promises';
+import {readdir,readFile,writeFile,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
@@ -18,11 +18,14 @@ export async function versionShell(dir,sha){
   return source.replace(/(["'])(\.\/)?([A-Za-z0-9_-]+\.(?:mjs|css))\1/g,(all,q,prefix,name)=>map.has(name)?q+(prefix||'')+map.get(name)+q:all);
  }
  for(const n of names)await writeFile(join(dir,map.get(n)),rewrite(originals.get(n)));
+ // Every reference is rewritten to the -release- copy above; keeping the
+ // originals too doubled every script/style in the APK. Remove them.
+ for(const n of names)await rm(join(dir,n));
  const index=rewrite(originals.get('index.html')).replaceAll('METABOLIC_RELEASE_SHA',sha);
  const rawWorker=originals.get('sw.js');
  const marker='/* PACKAGED_ANATOMY */ []';
  if(!rawWorker.includes(marker))throw Error('Missing anatomy cache manifest marker');
- const sw=rewrite(rawWorker.replace(marker,JSON.stringify(present.map(n=>'./'+n)))).replaceAll('METABOLIC_BUILD_ID',version);
+ const sw=rewrite(rawWorker.replace(marker,JSON.stringify(present.map(n=>'./'+(map.get(n)||n))))).replaceAll('METABOLIC_BUILD_ID',version);
  if(present.length&&(!sw.includes(map.get('anatomy-engine.mjs'))||!sw.includes('anatomy-surface.glb')))throw Error('Anatomy was not included in release shell');
  if(!index.includes(map.get('app.mjs'))||!index.includes(map.get('style.css'))||!sw.includes(map.get('app.mjs'))||!sw.includes(map.get('style.css')))throw Error('Incomplete release shell versioning');
  if(!index.includes('class="aurora-home"')||index.includes('class="brand-light"'))throw Error('Legacy UI is not a valid release');
