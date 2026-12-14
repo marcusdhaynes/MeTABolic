@@ -207,6 +207,10 @@ jobs:
                   with urllib.request.urlopen(base + 'anatomy-vocabulary.json?verify=' + sha, timeout=30) as vocab:
                       assert hashlib.sha256(vocab.read()).hexdigest() == 'da930e89dd70ac65b2a960df3bf20321898a5171716400a14dc620e6dedc9883'
                   planner = get(re.search(r'planner-release-[a-f0-9]+\.mjs', app).group(0))
+                  assert 'media/workout-picker-approved-18101459.png' in planner and 'media/workout-picker-approved-18101459.png' in worker
+                  with urllib.request.urlopen(base + 'media/workout-picker-approved-18101459.png?verify=' + sha, timeout=30) as artwork:
+                      assert artwork.headers.get_content_type() == 'image/png'
+                      assert hashlib.sha256(artwork.read()).hexdigest() == '18101459a70f11422db323cd63d8c3bb13ca57e791daa0000fd1cd09933e901b'
                   assert 'exercise-detail-card' in fitness and 'exercise-tcg' in planner and 'exercisePool' in planner
                   assert '#ffdf32' in css and 'dialog.exercise-detail-card::backdrop' in css
                   assert 'Create Workout' not in planner

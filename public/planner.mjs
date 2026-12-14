@@ -1,6 +1,6 @@
 import {dayKey,totals,normalize,tabs,displayTabs,validEntry} from './core.mjs';
 import {metabolicPlan} from './metabolism.mjs';
-import {WORKOUT_PICKER_LABELS,workoutPictogram} from './fitness-facets.mjs';
+import {WORKOUT_PICKER_LABELS} from './fitness-facets.mjs';
 const arr=x=>Array.isArray(x)?x:[];
 const clone=x=>JSON.parse(JSON.stringify(x));
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -285,7 +285,7 @@ export function createPlanner({get,date,setDate,save,render,toast,uid,target,nav
   const hasFavorites=exercisePool().length>0;
   const options=AUTO_WORKOUT_TYPES.map((type,i)=>({type,label:WORKOUT_PICKER_LABELS[i],...autoWorkout(exercisePool(),type)}));
   const d=document.createElement('dialog');d.className='planner-dialog auto-workout-picker';
-  d.innerHTML='<div class="planner-dialog-head"><h2>Auto-Build Workout</h2><button type="button" data-dismiss aria-label="Cancel auto-build">×</button></div><p class="muted">'+(hasFavorites?'Choose a type. Only your starred exercises are used.':'Star exercises in the Workout Pool to enable automatic workouts.')+'</p><div class="auto-workout-types">'+options.map(o=>{const hint=o.label+' · '+o.exercises.length+' '+(o.exercises.length===1?'exercise':'exercises')+(o.type==='Full Body'&&!o.complete&&o.exercises.length?' · partial':'');return '<button type="button" data-auto-type="'+esc(o.type)+'" aria-label="'+esc(hint)+'" title="'+esc(hint)+'" '+(!o.exercises.length?'disabled':'')+'><span class="auto-workout-art">'+workoutPictogram(o.label)+'</span><span class="auto-workout-label">'+esc(o.label)+'</span></button>'}).join('')+'</div><p class="muted">'+(hasFavorites?'Draft only. You can rearrange or edit it before logging.':'No exercises have been favorited yet.')+'</p>';
+  d.innerHTML='<div class="planner-dialog-head"><h2>Auto-Build Workout</h2><button type="button" data-dismiss aria-label="Cancel auto-build">×</button></div><p class="muted">'+(hasFavorites?'Choose a type. Only your starred exercises are used.':'Star exercises in the Workout Pool to enable automatic workouts.')+'</p><div class="auto-workout-types"><img class="auto-workout-approved-art" src="media/workout-picker-approved-18101459.png" width="1353" height="1162" alt="" aria-hidden="true" draggable="false" decoding="sync" fetchpriority="high"><div class="auto-workout-hit-grid">'+options.map(o=>{const hint=o.label+' · '+o.exercises.length+' '+(o.exercises.length===1?'exercise':'exercises')+(o.type==='Full Body'&&!o.complete&&o.exercises.length?' · partial':'');return '<button type="button" data-auto-type="'+esc(o.type)+'" aria-label="'+esc(hint)+'" title="'+esc(hint)+'" '+(!o.exercises.length?'disabled':'')+'><span class="sr-only">'+esc(o.label)+'</span></button>'}).join('')+'</div></div><p class="muted">'+(hasFavorites?'Draft only. You can rearrange or edit it before logging.':'No exercises have been favorited yet.')+'</p>';
   document.body.append(d);d.onclose=()=>d.remove();d.querySelector('[data-dismiss]').onclick=()=>d.close();
   d.querySelectorAll('[data-auto-type]').forEach(b=>b.onclick=()=>{
    const result=autoWorkout(exercisePool(),b.dataset.autoType),existing=slots('workout').find(x=>x.id===id);

@@ -135,19 +135,57 @@ try{
  assert.ok(liquidBounds.full&&liquidBounds.progress===1&&liquidBounds.clip.startsWith('inset(3%'),JSON.stringify(liquidBounds));
  await p.mouse.up();await p.emulateMedia({reducedMotion:'reduce'});
  const picker=p.locator('dialog.auto-workout-picker');await picker.waitFor();assert.equal(await picker.locator('[data-auto-type="Cardio"]').isDisabled(),true);
- const tiles=picker.locator('[data-auto-type]');
- assert.deepEqual(await tiles.allTextContents(),['Full','Upper','Lower','Arms','Legs','Chest','Core','Cardio','Stretch']);
- assert.equal(await picker.locator('.auto-workout-art svg.fit-filter-pictogram').count(),9);
- assert.equal(await tiles.locator('small').count(),0);
- for(const width of [320,390,768]){
-  await p.setViewportSize({width,height:844});
-  const rects=await tiles.evaluateAll(es=>es.map(e=>{const r=e.getBoundingClientRect(),a=e.querySelector('svg').getBoundingClientRect(),l=e.querySelector('.auto-workout-label').getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,artW:a.width,artH:a.height,labelBelow:l.top>=a.bottom-1,center:Math.abs(a.x+a.width/2-r.x-r.width/2)<1,visible:l.bottom<=r.bottom&&a.top>=r.top}}));
-  assert.ok(rects.every(r=>Math.abs(r.w-rects[0].w)<1&&Math.abs(r.h-rects[0].h)<1&&r.artW>=60&&r.artH>=40&&r.labelBelow&&r.center&&r.visible),'picker tile geometry '+width+': '+JSON.stringify(rects));
-  for(let i=0;i<9;i++){assert.ok(Math.abs(rects[i].x-rects[i%3].x)<1);assert.ok(Math.abs(rects[i].y-rects[Math.floor(i/3)*3].y)<1)}
-  assert.ok(rects[3].y>rects[0].y&&rects[6].y>rects[3].y);
+ const tiles=picker.locator('[data-auto-type]'),sheet=picker.locator('img.auto-workout-approved-art');
+ const labels=['Full','Upper','Lower','Arms','Legs','Chest','Core','Cardio','Stretch'];
+ assert.deepEqual(await tiles.allTextContents(),labels);
+ assert.equal(await sheet.count(),1);assert.equal(await tiles.locator('small,svg,img').count(),0);
+ await sheet.evaluate(img=>img.decode());
+ const hashExpected=["edaed36a92bd529e22e016cc89459c7ab53215bc4f7033d8a3eb8b3ae2adf351","54a98638f25a10da9f88e2bab6fae2dbb88e0d02ccb82c2566c5126e122a2f13","3ed35997f29ca9e7d757dfb31c6c51d98d5001334d5d0740c06f718c4aabc68f","ca6508c7723d873cf879132946f90b1215ea9f137189ee0752d65e46bb052a99","916b798b1a655ca7e4cee560aadba5833f89e44b54af635de2aaca7b3add4e10","1742a159102b9bdd3e0bdea01b7e00ca093a08390dae5b88f0c08080e43dbd1c","b3141edc3b0a45d8390f8aa473ecb4e5115330c9ca8b43c035cd9fe90910ff10","12610926179d64fcb599fc0caaeac55a2dc488fcfadde8db800adbcda8d17259","43f302bbc61e3f00c136bc88cdf172833bb188db246a1c0dae044dd3b5d38d47"];
+ // Twenty complete pixel passes, across five real viewport widths and four
+ // device-layout revisits each. Each pass hashes the raw RGBA pixels in all
+ // nine source cells independently, against hashes from the approved PNG.
+ // The original image is never re-encoded or redrawn in the product.
+ for(let pass=0;pass<20;pass++){
+  const width=[320,360,390,430,768][pass%5];await p.setViewportSize({width,height:844});
+  const result=await sheet.evaluate(async(img)=>{
+   const width=img.naturalWidth,height=img.naturalHeight;
+   const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+   const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0);
+   const xs=[0,451,902,1353],ys=[0,387,774,1162],hashes=[];
+   for(let i=0;i<9;i++){const col=i%3,row=Math.floor(i/3),pixels=ctx.getImageData(xs[col],ys[row],xs[col+1]-xs[col],ys[row+1]-ys[row]).data;const h=await crypto.subtle.digest('SHA-256',pixels);hashes.push(Array.from(new Uint8Array(h),n=>n.toString(16).padStart(2,'0')).join(''))}
+   const r=img.getBoundingClientRect(),style=getComputedStyle(img),grid=img.parentElement.querySelector('.auto-workout-hit-grid');
+   const buttons=[...grid.querySelectorAll('button')].map((el,i)=>{const b=el.getBoundingClientRect(),s=getComputedStyle(el);return {aligned:Math.abs(b.x-r.x-r.width*(i%3)/3)<1&&Math.abs(b.y-r.y-r.height*Math.floor(i/3)/3)<1&&Math.abs(b.width-r.width/3)<1&&Math.abs(b.height-r.height/3)<1,transparent:s.backgroundColor==='rgba(0, 0, 0, 0)'&&s.backgroundImage==='none'&&s.boxShadow==='none'&&s.transform==='none',label:el.textContent}});
+   return {width,height,hashes,buttons,ratio:Math.abs(r.height-r.width*1162/1353)<1,visible:r.width>=220&&r.left>=0&&r.right<=innerWidth,unmodified:style.filter==='none'&&style.opacity==='1'&&style.transform==='none'&&style.mixBlendMode==='normal'};
+  });
+  assert.equal(result.width,1353);assert.equal(result.height,1162);
+  assert.deepEqual(result.hashes,hashExpected,'Approved nine artwork regions differ on pass '+(pass+1));
+  assert.ok(result.ratio&&result.visible&&result.unmodified&&result.buttons.every((x,i)=>x.aligned&&x.transparent&&x.label===labels[i]),'Picker appearance or hit targets differ at width '+width+': '+JSON.stringify(result));
  }
  await p.setViewportSize({width:390,height:844});await picker.screenshot({path:'artifacts/aurora/fitness/auto-workout-picker.png'});
- console.log('PASS nine steel filter-style workout pictograms, label-only equal 3x3 tiles on mobile and desktop');
+ // Also compare the actual native-resolution rendered bitmap (including all
+ // button overlays) with the decoded source. No tolerance is permitted.
+ const native=await ctx.newPage();await native.setViewportSize({width:1400,height:1220});
+ try{
+  await native.goto(base);
+  await native.evaluate(({url,labels})=>{
+   document.body.replaceChildren();document.body.style.cssText='margin:0;padding:0;display:block;background:#000';
+   const div=document.createElement('div');div.className='auto-workout-types';div.style.width='1353px';
+   const img=document.createElement('img');img.className='auto-workout-approved-art';img.src=url;img.width=1353;img.height=1162;img.alt='';div.append(img);
+   const grid=document.createElement('div');grid.className='auto-workout-hit-grid';for(const label of labels){const button=document.createElement('button');button.disabled=true;button.setAttribute('aria-label',label);grid.append(button)}div.append(grid);document.body.append(div);
+  },{url:'media/workout-picker-approved-18101459.png',labels});
+  const reference=native.locator('.auto-workout-types img');await reference.evaluate(img=>img.decode());
+  const shot=await native.locator('.auto-workout-types').screenshot({animations:'disabled',path:'artifacts/aurora/fitness/approved-picker-native.png'});
+  const observed=await native.evaluate(async encoded=>{
+   const shot=new Image();shot.src='data:image/png;base64,'+encoded;await shot.decode();
+   const canvas=document.createElement('canvas');canvas.width=1353;canvas.height=1162;const ctx=canvas.getContext('2d',{willReadFrequently:true});
+   ctx.drawImage(document.querySelector('.auto-workout-approved-art'),0,0);const original=ctx.getImageData(0,0,1353,1162).data;
+   ctx.clearRect(0,0,1353,1162);ctx.drawImage(shot,0,0);const actual=ctx.getImageData(0,0,1353,1162).data;
+   let differingPixels=0;for(let i=0;i<original.length;i+=4){if(original[i]!==actual[i]||original[i+1]!==actual[i+1]||original[i+2]!==actual[i+2]||original[i+3]!==actual[i+3])differingPixels++}
+   return {width:shot.naturalWidth,height:shot.naturalHeight,differingPixels};
+  },shot.toString('base64'));
+  assert.deepEqual(observed,{width:1353,height:1162,differingPixels:0},'Native rendering must be an exact copy of the approved image');
+ }finally{await native.close()}
+ console.log('PASS 20 artwork verification passes, 180 exact tile pixel hashes, native 1353x1162 screenshot zero pixel differences, and unchanged nine-button layout');
  await picker.locator('[data-auto-type="Upper Body"]').click();assert.equal(await picker.count(),0);
  assert.equal(await destination.locator('.workout-deck').getAttribute('data-deck-size'),'1');
  assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('metabolic-v1')).moves.length),0);

@@ -13,7 +13,7 @@ try{
  const {version,assets}=await versionShell(dir,'a'.repeat(40));
  if(withAnatomy)assert.ok(assets['anatomy-engine.mjs'],'must test the packaged original 3D engine');
  let upgraded=false,networkDown=false,blockedRequests=0;const legacyWorker="self.addEventListener('install',e=>e.waitUntil(self.skipWaiting()));self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));self.addEventListener('fetch',e=>{if(e.request.url.endsWith('/app.mjs')||e.request.url.endsWith('/style.css'))e.respondWith(new Response('/* obsolete cached asset */',{headers:{'Content-Type':e.request.url.endsWith('.css')?'text/css':'text/javascript'}}))});";
- const types={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.jpg':'image/jpeg','.json':'application/json','.webmanifest':'application/manifest+json'};
+ const types={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.jpg':'image/jpeg','.png':'image/png','.json':'application/json','.webmanifest':'application/manifest+json'};
  server=http.createServer(async(req,res)=>{if(networkDown){blockedRequests++;req.socket.destroy();return}try{const p=new URL(req.url,'http://localhost').pathname;res.setHeader('Cache-Control','no-store');if(!upgraded&&p==='/'){res.setHeader('Content-Type','text/html');res.end('<h1>Legacy</h1><script>navigator.serviceWorker.register("/sw.js")</script>');return}if(!upgraded&&p==='/sw.js'){res.setHeader('Content-Type','text/javascript');res.end(legacyWorker);return}const name=p==='/'?'index.html':p.slice(1);res.setHeader('Content-Type',types[extname(name)]||'application/octet-stream');res.end(await readFile(join(dir,name)))}catch{res.statusCode=404;res.end('not found')}});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const url='http://127.0.0.1:'+server.address().port+'/';
  browser=await chromium.launch(withAnatomy?{args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'}),p=await context.newPage();
@@ -41,7 +41,7 @@ try{
   const name='metabolic-aurora-shell-v10:'+encodeURIComponent(location.origin+'/')+':'+version;
   if(!(await caches.keys()).includes(name))return false;
   const cache=await caches.open(name);
-  return (await Promise.all(['index.html',assets['app.mjs'],assets['style.css'],...(withAnatomy?[assets['anatomy-engine.mjs'],'anatomy-surface.glb','anatomy-vocabulary.json','anatomy-licenses.txt']:[])].map(path=>cache.match(new URL(path,location.origin+'/').href)))).every(response=>response?.ok);
+  return (await Promise.all(['index.html',assets['app.mjs'],assets['style.css'],'media/workout-picker-approved-18101459.png',...(withAnatomy?[assets['anatomy-engine.mjs'],'anatomy-surface.glb','anatomy-vocabulary.json','anatomy-licenses.txt']:[])].map(path=>cache.match(new URL(path,location.origin+'/').href)))).every(response=>response?.ok);
  },{version,assets,withAnatomy});
  assert.equal(cached,true,'controlling release must have its complete navigation and entry assets cached');
  // Prove that an ordinary online navigation is controlled before cutting
@@ -73,6 +73,11 @@ try{
  const indexed=await fresh.goto(url+'index.html?mobile-preview=1');
  assert.ok(indexed?.fromServiceWorker(),'offline direct index with query must be served by the worker');
  await checkOffline(fresh);
+ const artwork=await fresh.evaluate(async()=>{
+  const r=await fetch('./media/workout-picker-approved-18101459.png');if(!r.ok)throw Error('Approved artwork unavailable offline');
+  const hash=await crypto.subtle.digest('SHA-256',await r.arrayBuffer());return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
+ });
+ assert.equal(artwork,'18101459a70f11422db323cd63d8c3bb13ca57e791daa0000fd1cd09933e901b','Offline must use the exact original approved bitmap');
  if(withAnatomy){
   // The first visit to Fitness takes place with the origin unreachable:
   // a cached dashboard alone must not pass if it substitutes the SVG body.
