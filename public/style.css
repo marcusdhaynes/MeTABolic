@@ -1493,3 +1493,10 @@ dialog.exercise-detail-card .exercise-detail-heading h2:focus-visible{outline:1p
 
 /* Saved workout shortcuts use the same pointer drag path as exercise cards. */
 .workout-board .planner-grip[data-drag-kind=workout]{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+
+/* Never display an unapproved body in a packaged release. Keep the original
+   model's successful rendering styles intact. */
+.fitness-discovery #fitness-map[data-approved-anatomy=true]>.fitness-anatomy{opacity:0;visibility:hidden;pointer-events:none}
+.fitness-discovery #fitness-map[data-approved-anatomy=true][data-mesh-status=unavailable]::after{content:none}
+.fitness-discovery #fitness-map .approved-anatomy-retry{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:#071327;color:#9bc6ff;text-align:center;font-size:12px;z-index:4}
+.fitness-discovery #fitness-map .approved-anatomy-retry button{padding:6px 14px}

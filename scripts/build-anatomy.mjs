@@ -1,5 +1,5 @@
 import {build} from 'esbuild';
-import {writeFile} from 'node:fs/promises';
+import {writeFile,readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 const root=new URL('../public/',import.meta.url),upstream='https://raw.githubusercontent.com/heatsy-app/heatsy-body-model/6cf6a0ae7c63bcffca1137ddcec14a31b7254a6d/';
 async function download(path,sha,bytes){let last;for(let i=0;i<3;i++){try{const r=await fetch(upstream+path,{signal:AbortSignal.timeout(90000)});if(!r.ok)throw Error('HTTP '+r.status+' '+path);const b=Buffer.from(await r.arrayBuffer());if((bytes&&b.length!==bytes)||(sha&&createHash('sha256').update(b).digest('hex')!==sha))throw Error('Integrity mismatch '+path);return b}catch(e){last=e}}throw last}
@@ -12,4 +12,9 @@ await writeFile(new URL('anatomy-vocabulary.json',root),vocab);
 const notice=await download('NOTICE.md'),license=await download('LICENSE','28a9529c7d0bb4dc51f4bf5c116a3d16ef247a052f7591466768ddf563fd1cf5',20138);
 await writeFile(new URL('anatomy-licenses.txt',root),Buffer.concat([notice,Buffer.from('\nMeTABolic adaptation: opaque blue muscle shading, muscle selection mapping, optional illustrative body proportions. Derived model CC BY-SA 4.0. https://creativecommons.org/licenses/by-sa/4.0/\n'),license]));
 await build({entryPoints:['scripts/anatomy-engine.mjs'],bundle:true,format:'esm',outfile:'public/anatomy-engine.mjs',minify:true,legalComments:'inline',target:'es2022'});
-console.log('Verified single superficial anatomy GLB and muscle vocabulary');
+// Owner-approved original: do not change the compiled camera, lighting, shading,
+ // proportions, outlines or interactive selection renderer without explicit approval.
+ const renderer=await readFile(new URL('anatomy-engine.mjs',root));
+ const rendererHash=createHash('sha256').update(renderer).digest('hex');
+ if(rendererHash!=='fbde1ecff01b15a3eb198fed16ded5e17930a08dd4429b1091b338e386229715')throw Error('Approved original anatomy renderer changed: '+rendererHash);
+ console.log('Verified exact approved original anatomy mesh, muscle vocabulary and compiled renderer');

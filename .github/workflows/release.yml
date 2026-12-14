@@ -201,6 +201,7 @@ jobs:
                   assert engine_name in worker and 'PACKAGED_ANATOMY=["./' in worker
                   assert 'createAnatomyView' in get(engine_name)
                   import hashlib
+                  assert hashlib.sha256(get(engine_name).encode()).hexdigest() == 'fbde1ecff01b15a3eb198fed16ded5e17930a08dd4429b1091b338e386229715'
                   with urllib.request.urlopen(base + 'anatomy-surface.glb?verify=' + sha, timeout=30) as mesh:
                       assert hashlib.sha256(mesh.read()).hexdigest() == 'ce9859de013c2ee9713dbe3158275208b57be1b4ff31957eca87195b991c0ab1'
                   with urllib.request.urlopen(base + 'anatomy-vocabulary.json?verify=' + sha, timeout=30) as vocab:
