@@ -1656,3 +1656,9 @@ dialog.exercise-tcg-legend .exercise-detail-heading h2{font-size:clamp(19px,5vw,
 .workout-board .workout-face-card{padding-bottom:20px}
 .workout-board .workout-deck:not(:has(.workout-face-card)) .workout-face-toggle{position:absolute;top:2px;right:21px;bottom:auto;max-width:40px;min-height:15px!important;opacity:.92;font-size:7px}
 .workout-board .workout-face-anatomy svg [role=button]{pointer-events:none}
+
+/* Keep the existing accessible horizontal title scroll for exceptionally long names. */
+dialog.exercise-tcg-legend .exercise-detail-heading h2{white-space:nowrap;overflow-x:auto;overflow-y:hidden;overflow-wrap:normal;padding-right:52px;scrollbar-width:none}
+.exercise-tcg-legend .exercise-detail-art.no-art{color:#24446e}
+.exercise-tcg-legend [data-card-star][aria-pressed=true]{color:#ffdf32!important}
+.exercise-tcg-legend .legend-target-panel:focus-within{outline:1px solid #d4c6ff}
