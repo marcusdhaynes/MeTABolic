@@ -38,3 +38,5 @@ test('automatic workout drafts use only unique favorites and documented target m
 });
 
 test('liquid surfaces are continuous and exactly settle at empty and full',()=>{for(const p of [0,1]){const a=autoLiquidGeometry(p,0),b=autoLiquidGeometry(p,4);assert.deepEqual(a,b);assert.ok(a.every(x=>x.surface.startsWith('M0 '+(p? '0.000':'100.000'))))}const mid=autoLiquidGeometry(.5,.5);assert.equal(mid.length,3);assert.notEqual(mid[0].surface,mid[1].surface);const heights=mid.map(x=>Number(x.surface.split(' ')[1]));assert.ok(Math.max(...heights)-Math.min(...heights)>8);assert.notDeepEqual(mid,autoLiquidGeometry(.5,.51));assert.deepEqual(autoLiquidGeometry(.5,0,true),autoLiquidGeometry(.5,4,true));for(const layer of mid)assert.ok(layer.body.endsWith('L100 101 L0 101 Z'))});
+
+test('auto workout selector exposes only nine approved choices',()=>assert.deepEqual(AUTO_WORKOUT_TYPES,['Full Body','Upper Body','Lower Body','Arms','Legs','Chest','Core','Cardio','Stretch']));

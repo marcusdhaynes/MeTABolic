@@ -1451,10 +1451,14 @@ html[data-page=move] main,html[data-page=move][data-preview-control=visible] mai
 .workout-board .auto-liquid-level path{pointer-events:none}
 .workout-board .auto-liquid{transition:opacity .14s ease-out}
 .auto-workout-picker{max-width:min(390px,calc(100vw - 24px));box-sizing:border-box}
-.auto-workout-types{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
-.auto-workout-types button{display:grid;gap:3px;text-align:left;padding:9px 10px;min-height:44px;border-radius:10px}
-.auto-workout-types button small{font-size:10px;opacity:.78}
-.auto-workout-types button:disabled{opacity:.42}
+.auto-workout-types{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;align-items:stretch}
+.auto-workout-types button{display:grid;grid-template-rows:minmax(0,1fr) 17px;gap:2px;align-items:center;justify-items:center;min-width:0;width:100%;aspect-ratio:1.12;box-sizing:border-box;text-align:center;padding:4px 3px;border:1px solid #a2d5ff45;border-radius:8px;background:linear-gradient(155deg,#8ab8df1b,#1f426923);overflow:hidden}
+.auto-workout-types button:not(:disabled):hover,.auto-workout-types button:not(:disabled):focus-visible{border-color:#c2e8ffab;background-color:#a0d3ff1b}
+.auto-workout-art{display:grid;place-items:center;width:100%;height:100%;min-height:0;min-width:0;overflow:hidden}
+.auto-workout-art>svg{display:block;width:100%;height:100%;min-height:0;max-width:100%;max-height:100%;overflow:hidden;shape-rendering:geometricPrecision;filter:none}
+.auto-workout-label{font-size:10px;font-weight:600;line-height:12px;white-space:nowrap;text-align:center}
+.auto-workout-types button:disabled{opacity:.7;cursor:default}
+.auto-workout-types button:disabled .auto-workout-label{opacity:.8}
 @media(prefers-reduced-motion:reduce){.workout-board .auto-liquid{transition:none}}
 
 /* Names keep their existing type sizes. Truncate only the visible name,

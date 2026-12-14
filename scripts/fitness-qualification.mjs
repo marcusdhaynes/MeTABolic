@@ -135,6 +135,19 @@ try{
  assert.ok(liquidBounds.full&&liquidBounds.progress===1&&liquidBounds.clip.startsWith('inset(3%'),JSON.stringify(liquidBounds));
  await p.mouse.up();await p.emulateMedia({reducedMotion:'reduce'});
  const picker=p.locator('dialog.auto-workout-picker');await picker.waitFor();assert.equal(await picker.locator('[data-auto-type="Cardio"]').isDisabled(),true);
+ const tiles=picker.locator('[data-auto-type]');
+ assert.deepEqual(await tiles.allTextContents(),['Full','Upper','Lower','Arms','Legs','Chest','Core','Cardio','Stretch']);
+ assert.equal(await picker.locator('.auto-workout-art svg.fit-filter-pictogram').count(),9);
+ assert.equal(await tiles.locator('small').count(),0);
+ for(const width of [320,390,768]){
+  await p.setViewportSize({width,height:844});
+  const rects=await tiles.evaluateAll(es=>es.map(e=>{const r=e.getBoundingClientRect(),a=e.querySelector('svg').getBoundingClientRect(),l=e.querySelector('.auto-workout-label').getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,artW:a.width,artH:a.height,labelBelow:l.top>=a.bottom-1,center:Math.abs(a.x+a.width/2-r.x-r.width/2)<1,visible:l.bottom<=r.bottom&&a.top>=r.top}}));
+  assert.ok(rects.every(r=>Math.abs(r.w-rects[0].w)<1&&Math.abs(r.h-rects[0].h)<1&&r.artW>=60&&r.artH>=40&&r.labelBelow&&r.center&&r.visible),'picker tile geometry '+width+': '+JSON.stringify(rects));
+  for(let i=0;i<9;i++){assert.ok(Math.abs(rects[i].x-rects[i%3].x)<1);assert.ok(Math.abs(rects[i].y-rects[Math.floor(i/3)*3].y)<1)}
+  assert.ok(rects[3].y>rects[0].y&&rects[6].y>rects[3].y);
+ }
+ await p.setViewportSize({width:390,height:844});await picker.screenshot({path:'artifacts/aurora/fitness/auto-workout-picker.png'});
+ console.log('PASS nine steel filter-style workout pictograms, label-only equal 3x3 tiles on mobile and desktop');
  await picker.locator('[data-auto-type="Upper Body"]').click();assert.equal(await picker.count(),0);
  assert.equal(await destination.locator('.workout-deck').getAttribute('data-deck-size'),'1');
  assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('metabolic-v1')).moves.length),0);

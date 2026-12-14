@@ -193,3 +193,24 @@ export function equipmentPictogram(key){
  return iconSVG('equipment-steel-'+key.replace(/[^a-z0-9-]/g,''),(equipShapes[key]||equipShapes.others)());
 }
 export const pictogramChoices=()=>Object.fromEntries(Object.entries(pictos).map(([k,v])=>[k,Object.keys(v)]));
+
+// Workout picker uses the exact same sculpted steel figures, joints, gradient
+// definitions and support equipment as the existing Fitness filter pictograms.
+// Each drawing has a distinctive silhouette; no separate image assets or 3D
+// anatomy renderer changes are required.
+export const WORKOUT_PICKER_LABELS=['Full','Upper','Lower','Arms','Legs','Chest','Core','Cardio','Stretch'];
+const workoutArt={
+ Full:()=>ground(26,70)+F([48,9],[48,19],[48,34],[[43,19],[29,27],[17,19]],[[53,19],[67,27],[79,19]],[[45,34],[39,46],[35,57],[30,58]],[[51,34],[57,46],[61,57],[66,58]],true),
+ Upper:()=>bench(34,48,63,48)+F([48,13],[48,24],[48,44],[[43,24],[30,27],[30,13]],[[53,24],[66,27],[66,13]],[[45,44],[35,49],[35,57],[30,58]],[[51,44],[61,49],[61,57],[66,58]],true)+rod(16,10,83,10,3)+R(15,4,6,12)+R(78,4,6,12),
+ Lower:()=>ground(10,86)+F([49,8],[46,18],[44,34],[[43,19],[37,28],[43,32]],[[49,19],[54,28],[49,33]],[[42,34],[25,50],[14,55],[9,57]],[[47,34],[66,37],[66,56],[75,58]]),
+ Arms:()=>ground(21,75)+F([48,8],[48,18],[48,34],[[43,19],[34,32],[27,20]],[[53,19],[62,32],[69,20]],[[45,34],[43,46],[42,57],[39,58]],[[51,34],[53,46],[54,57],[57,58]],true)+rod(19,20,35,20,3)+R(17,14,5,12)+R(32,14,5,12)+rod(61,20,77,20,3)+R(60,14,5,12)+R(75,14,5,12),
+ Legs:()=>ground(15,81)+F([51,12],[48,22],[40,39],[[44,23],[36,30],[43,34]],[[52,23],[60,30],[53,34]],[[38,39],[22,42],[32,56],[39,58]],[[43,39],[67,42],[61,56],[69,58]],true),
+ Chest:()=>bench(9,42,80,42)+F([19,34],[30,34],[53,34],[[28,33],[25,21],[33,9]],[[33,33],[41,21],[43,9]],[[52,32],[72,35],[72,55],[80,58]],[[54,36],[79,40],[79,55],[86,58]])+rod(12,8,64,8,3)+R(12,2,6,12)+R(59,2,6,12),
+ Core:()=>ground()+plank()+E(49,33,8,4,-25,'url(#bright)'),
+ Cardio:()=>pictos.category.Cardio(),
+ Stretch:()=>pictos.category.Stretching()
+};
+export function workoutPictogram(label){
+ if(!Object.hasOwn(workoutArt,label))throw new Error('Unknown workout pictogram: '+label);
+ return iconSVG('workout-steel-'+label.toLowerCase(),workoutArt[label]());
+}
