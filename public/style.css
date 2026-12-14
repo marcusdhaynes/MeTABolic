@@ -1648,3 +1648,11 @@ dialog.exercise-tcg-legend .exercise-detail-heading h2{font-size:clamp(19px,5vw,
 .workout-face-toggle{position:absolute;bottom:2px;right:2px;z-index:5;min-height:17px!important;padding:1px 4px!important;font-size:8px;line-height:1;border-radius:4px;background:#263e70;color:#e9e2ff;transform:translateY(100%)}
 .fitness-discovery .fit-mode-pill .eliminate{--mode-text:#ffd4ee;--mode-edge:#ff95d9;--mode-fill:#6a3c79}
 .fitness-discovery .xray-anatomy .muscle-region.eliminate{fill:#cc57a880;stroke:#ffb1e8;opacity:1}
+
+/* Separate the face navigation from the card bounds, preserving the TCG dimensions. */
+.workout-board .workout-face-toggle{position:relative;bottom:auto;right:auto;transform:none;display:block;min-height:17px!important;margin:1px auto 0;font-size:8px;line-height:1}
+.workout-board .workout-deck{position:relative}
+.workout-board .workout-deck:has(.workout-face-card) .workout-face-toggle{position:absolute;bottom:3px;right:3px;background:#294a7f;padding:1px 4px!important}
+.workout-board .workout-face-card{padding-bottom:20px}
+.workout-board .workout-deck:not(:has(.workout-face-card)) .workout-face-toggle{position:absolute;top:2px;right:21px;bottom:auto;max-width:40px;min-height:15px!important;opacity:.92;font-size:7px}
+.workout-board .workout-face-anatomy svg [role=button]{pointer-events:none}

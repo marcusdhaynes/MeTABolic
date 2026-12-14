@@ -113,7 +113,7 @@ try{
   await hammer.waitFor();const g=await geometry(hammer);assert.equal(g.value,'Biceps');assert.equal(g.columns[1].value,'Forearms');const l=await geometry(long);assert.equal(l.value,'Middle Back +1');assert.equal(l.columns[1].value,'Lower Back');
   if(mode!=='list'){assert.ok(Math.abs(g.width-94.5)<1,JSON.stringify(g));assert.ok(Math.abs(g.height-150)<1,JSON.stringify(g));assert.ok(g.primary.height<33,JSON.stringify(g));assert.ok(l.primary.height>g.primary.height,JSON.stringify(l));assert.ok(Math.abs((g.art.height-l.art.height)-(l.primary.height-g.primary.height))<1,JSON.stringify({g,l}));}
  }
- await geometry(board.locator('[data-deck-card=layout-deck]'));
+ await board.locator('.workout-face-card').waitFor();assert.ok(await board.locator('.workout-face-card .deck-highlight').count()>0);await board.locator('[data-board=deck-face][data-id=layout-deck]').click();await geometry(board.locator('[data-deck-card=layout-deck]'));
  ok(kind+' compact Primary and Secondary columns fit; all recovered height goes to artwork; separate star/return footer across pool layouts and deck');
 }finally{await cardCtx.close()}
 
