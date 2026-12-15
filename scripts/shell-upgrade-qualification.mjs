@@ -12,9 +12,9 @@ try{
  const withAnatomy=process.argv.includes('--with-anatomy');
  const {version,assets}=await versionShell(dir,'a'.repeat(40));
  if(withAnatomy)assert.ok(assets['anatomy-engine.mjs'],'must test the packaged original 3D engine');
- let upgraded=false,networkDown=false,blockedRequests=0;const legacyWorker="self.addEventListener('install',e=>e.waitUntil(self.skipWaiting()));self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));self.addEventListener('fetch',e=>{if(e.request.url.endsWith('/app.mjs')||e.request.url.endsWith('/style.css'))e.respondWith(new Response('/* obsolete cached asset */',{headers:{'Content-Type':e.request.url.endsWith('.css')?'text/css':'text/javascript'}}))});";
+ let upgraded=false,networkDown=false,blockedRequests=0,documentRequests=0;const legacyWorker="self.addEventListener('install',e=>e.waitUntil(self.skipWaiting()));self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));self.addEventListener('fetch',e=>{if(e.request.url.endsWith('/app.mjs')||e.request.url.endsWith('/style.css'))e.respondWith(new Response('/* obsolete cached asset */',{headers:{'Content-Type':e.request.url.endsWith('.css')?'text/css':'text/javascript'}}))});";
  const types={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.jpg':'image/jpeg','.png':'image/png','.json':'application/json','.webmanifest':'application/manifest+json'};
- server=http.createServer(async(req,res)=>{if(networkDown){blockedRequests++;req.socket.destroy();return}try{const p=new URL(req.url,'http://localhost').pathname;res.setHeader('Cache-Control','no-store');if(!upgraded&&p==='/'){res.setHeader('Content-Type','text/html');res.end('<h1>Legacy</h1><script>navigator.serviceWorker.register("/sw.js")</script>');return}if(!upgraded&&p==='/sw.js'){res.setHeader('Content-Type','text/javascript');res.end(legacyWorker);return}const name=p==='/'?'index.html':p.slice(1);res.setHeader('Content-Type',types[extname(name)]||'application/octet-stream');res.end(await readFile(join(servedDir,name)))}catch{res.statusCode=404;res.end('not found')}});
+ server=http.createServer(async(req,res)=>{if(networkDown){blockedRequests++;req.socket.destroy();return}try{const p=new URL(req.url,'http://localhost').pathname;if(p==='/'||p==='/index.html')documentRequests++;res.setHeader('Cache-Control','no-store');if(!upgraded&&p==='/'){res.setHeader('Content-Type','text/html');res.end('<h1>Legacy</h1><script>navigator.serviceWorker.register("/sw.js")</script>');return}if(!upgraded&&p==='/sw.js'){res.setHeader('Content-Type','text/javascript');res.end(legacyWorker);return}const name=p==='/'?'index.html':p.slice(1);res.setHeader('Content-Type',types[extname(name)]||'application/octet-stream');res.end(await readFile(join(servedDir,name)))}catch{res.statusCode=404;res.end('not found')}});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const url='http://127.0.0.1:'+server.address().port+'/';
  browser=await chromium.launch(withAnatomy?{args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'}),p=await context.newPage();
  await p.goto(url);await p.evaluate(()=>navigator.serviceWorker.ready);await p.waitForFunction(()=>!!navigator.serviceWorker.controller);
@@ -45,14 +45,24 @@ try{
  },{version,assets,withAnatomy});
  assert.equal(cached,true,'controlling release must have its complete navigation and entry assets cached');
  // Prove that an ordinary online navigation is controlled before cutting
- // connectivity. Browser-driven reload (not CDP Page.reload) matches how
- // application users refresh, and avoids DevTools reload bypass semantics.
+ // connectivity. Use a fresh same-scope URL rather than the first reload
+ // of a document originally loaded through the legacy worker: Chromium
+ // can inherit that document's reload/bypass state. Verify independently
+ // that the origin did not receive the new document request.
+ const beforeNavigation=documentRequests;
+ const online=await p.goto(url+'?shell-qualification=installed',{waitUntil:'load'});
+ assert.ok(online?.fromServiceWorker(),'ordinary online navigation must be served by the installed worker');
+ assert.equal(documentRequests,beforeNavigation,'installed navigation must not fetch a document from the origin');
+ await p.locator('html[data-app-ready=true]').waitFor();
+ assert.equal(await p.locator('meta[name=metabolic-build]').getAttribute('content'),'a'.repeat(40));
+ await p.waitForFunction(()=>document.documentElement.dataset.controllingRelease==='a'.repeat(40),{},{timeout:15000});
+ // Keep the real reload tests under an unreachable origin; do not retry
+ // or waive their service-worker assertions.
  const reload=async page=>{
   const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load'}),page.evaluate(()=>{location.reload()})]);
-  assert.ok(response?.fromServiceWorker(),'navigation must be served by the installed worker');
+  assert.ok(response?.fromServiceWorker(),'offline reload must be served by the installed worker: '+response?.url());
   return response;
  };
- await reload(p);await p.locator('html[data-app-ready=true]').waitFor();
  // No requests can succeed at the server, including uncached probes.
  networkDown=true;server.closeIdleConnections?.();
  const unavailable=await p.evaluate(async()=>{try{await fetch('./uncached-network-probe',{cache:'no-store'});return false}catch{return true}});
