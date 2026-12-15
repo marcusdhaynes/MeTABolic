@@ -1,4 +1,4 @@
-const lists=new Set(['foods','intakeConfirmations','moves','water','weights','meals','wellness','plans','boardSlots','workoutCards','exercisePool','weekPlans','scheduleDays','scheduleRepeats']);
+const lists=new Set(['foods','intakeConfirmations','moves','water','weights','meals','wellness','plans','boardSlots','workoutCards','exercisePool','weekPlans','scheduleDays','scheduleRepeats','foodFavorites']);
 const canonical=x=>Array.isArray(x)?x.map(canonical):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
 const same=(a,b)=>JSON.stringify(canonical(a))===JSON.stringify(canonical(b));
 const copy=x=>JSON.parse(JSON.stringify(x));

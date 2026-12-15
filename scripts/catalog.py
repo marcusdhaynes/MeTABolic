@@ -62,7 +62,20 @@ for name,url in SOURCES:
   counts[name]=0
 if counts.get('SR Legacy',0)<6000:raise SystemExit('USDA SR Legacy catalog did not meet minimum coverage')
 extend_catalog(out,counts,fetch)
-pathlib.Path('public/catalog.json').write_text(json.dumps({'sources':counts,'items':out},ensure_ascii=False,separators=(',',':')),encoding='utf-8')
+taxonomy=[]
+try:
+ raw=json.loads(fetch('https://static.openfoodfacts.org/data/taxonomies/categories.full.json'))
+ for tag,v in raw.items():
+  if not isinstance(v,dict):continue
+  names=v.get('name') or {};synonyms=v.get('synonyms') or {}
+  terms=[x for x in names.values() if isinstance(x,str)] if isinstance(names,dict) else []
+  if isinstance(synonyms,dict):
+   for values in synonyms.values():
+    if isinstance(values,list):terms.extend(x for x in values if isinstance(x,str))
+  if terms:taxonomy.append([tag,*list(dict.fromkeys(terms))])
+ print('Multilingual OFF categories:',len(taxonomy))
+except Exception as e:print('Optional multilingual taxonomy unavailable:',e)
+pathlib.Path('public/catalog.json').write_text(json.dumps({'sources':counts,'items':out,'taxonomy':taxonomy},ensure_ascii=False,separators=(',',':')),encoding='utf-8')
 print('Catalog counts:',counts,'total',len(out))
 
 exercise_url='https://raw.githubusercontent.com/yuhonas/free-exercise-db/1932bd844ae839ec2d9bcdc95be43f49636ee0d4/dist/exercises.json'

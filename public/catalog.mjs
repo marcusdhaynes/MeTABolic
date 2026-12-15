@@ -8,8 +8,8 @@ export function foodIdentity(x){return x.barcode?'barcode:'+String(x.barcode).re
 const knownEnergy=x=>positive(x?.nutrients?.kcal)&&x.nutrients.kcal<=1000&&!!x.name;
 export function buildFoodIndex(rows){return rows.filter(knownEnergy).map(x=>{const name=foodSearchText(x.name),aliases=(x.aliases||[]).map(foodSearchText),brand=foodSearchText(x.brand);return {x,name,aliases,brand,text:[name,brand,...aliases].join(' '),tokens:new Set([name,brand,...aliases].join(' ').split(' '))}})}
 export function rankFoodIndex(index,query,market='',limit=40){
- const q=foodSearchText(query),words=q.split(' ').filter(Boolean);if(!words.length)return [];
- const ranked=[];for(const row of index){const {x,name,aliases,brand,text,tokens}=row;if(!words.every(w=>text.includes(w)))continue;
+ const q=foodSearchText(query),words=q.split(' ').filter(Boolean),translated=categoryAliases(foodCategory(q));if(!words.length)return [];
+ const ranked=[];for(const row of index){const {x,name,aliases,brand,text,tokens}=row;if(!words.every(w=>text.includes(w))&&!translated.some(t=>t&&(' '+text+' ').includes(' '+t+' ')))continue;
  const exact=name===q||aliases.includes(q),prefix=name.startsWith(q)||aliases.some(a=>a.startsWith(q));
  const country=market&&((x.market===market)||(x.countries||[]).includes('en:'+market));
  const score=(exact?180:prefix?105:text.includes(q)?55:0)+words.filter(w=>tokens.has(w)).length*12+(country?18:0)+(brand&&q.includes(brand)?10:0)+(x.estimated?-4:0)-Math.min(15,name.length/20);
@@ -17,18 +17,50 @@ export function rankFoodIndex(index,query,market='',limit=40){
  ranked.sort((a,b)=>b.score-a.score||a.x.name.localeCompare(b.x.name));return ranked.slice(0,limit).map(r=>r.x)
 }
 export function combineFoods(groups,query,market='',limit=70){const seen=new Map();for(const x of groups.flat()){if(!knownEnergy(x))continue;const id=foodIdentity(x);if(!seen.has(id))seen.set(id,x)}const rows=[...seen.values()],ranked=rankFoodIndex(buildFoodIndex(rows),query,market,limit);const keys=new Set(ranked.map(foodIdentity));return [...ranked,...rows.filter(x=>!keys.has(foodIdentity(x)))].slice(0,limit)}
-let pending;export function warmFoodCatalog(){if(!pending)pending=fetch(new URL('./catalog.json',import.meta.url)).then(r=>{if(!r.ok)throw Error('Local food catalog not installed');return r.json()}).then(d=>buildFoodIndex(d.items)).catch(e=>{pending=null;throw e});return pending}
+// Cross-language category aliases retain original product names and country filters.
+const fallbackCategories=[
+ ['en:milks','milk','susu','شیر','حليب','lait','milch','leche','leite','牛乳','牛奶','молоко','दूध','우유','süt','melk','mjölk','mleko','γάλα','นม','sữa'],
+ ['en:rice','rice','beras','برنج','أرز','riz','reis','arroz','米','大米','рис','चावल','쌀','pirinç','ris','ryż','ข้าว','gạo'],
+ ['en:noodles','noodles','mi','mie','نودل','nouilles','nudeln','fideos','macarrão','麺','面条','лапша','नूडल्स','국수'],
+ ['en:instant-noodles','instant noodles','mi instan','mie instan','نودل فوری','نودلز فورية','nouilles instantanées','instantnudeln','fideos instantáneos','macarrão instantâneo','インスタント麺','方便面','лапша быстрого приготовления'],
+ ['en:chocolates','chocolate','cokelat','coklat','شکلات','شوكولاتة','chocolat','schokolade','チョコレート','巧克力','шоколад','चॉकलेट','초콜릿','çikolata'],
+ ['en:yogurts','yogurt','yoghurt','yogur','ماست','زبادي','yaourt','joghurt','iogurte','ヨーグルト','酸奶','йогурт','दही','요구르트'],
+ ['en:coffee','coffee','kopi','قهوه','قهوة','café','kaffee','コーヒー','咖啡','кофе','कॉफी','커피'],
+ ['en:teas','tea','teh','چای','شاي','thé','tee','té','chá','茶','чай','चाय','차'],
+ ['en:cheeses','cheese','keju','پنیر','جبن','fromage','käse','queso','queijo','チーズ','奶酪','сыр','पनीर'],
+ ['en:biscuits','biscuits','cookies','biskuit','بیسکویت','بسكويت','kekse','galletas','bolachas','ビスケット','饼干','печенье'],
+ ['en:orange-juices','orange juice','jus jeruk','آب پرتقال','عصير البرتقال','jus d orange','orangensaft','jugo de naranja','suco de laranja','オレンジジュース','橙汁'],
+ ['en:eggs','eggs','egg','telur','تخم مرغ','بيض','œufs','eier','huevos','ovos','卵','鸡蛋','яйца','अंडे'],
+ ['en:breads','bread','roti','نان','خبز','pain','brot','pan','pão','パン','面包','хлеб','रोटी','빵']
+];
+const categories=new Map(),categoryTerms=new Map();
+function addCategory(tag,terms){if(!/^[a-z]{2,3}:[\p{L}\p{N}-]+$/u.test(tag))return;const words=[...new Set(terms.map(foodSearchText).filter(Boolean))];categoryTerms.set(tag,[...new Set([...(categoryTerms.get(tag)||[]),...words])]);for(const word of words){if(!categories.has(word))categories.set(word,tag);else if(categories.get(word)!==tag)categories.set(word,null)}}
+for(const [tag,...words] of fallbackCategories)addCategory(tag,words);
+export function foodCategory(query){return categories.get(foodSearchText(query))||''}
+export function categoryAliases(tag){return categoryTerms.get(tag)||[]}
+export function loadFoodTaxonomy(rows){for(const row of Array.isArray(rows)?rows:[])if(Array.isArray(row)&&row.length>1)addCategory(row[0],row.slice(1).filter(x=>typeof x==='string'))}
+export const FOOD_FAVORITE_TYPES=['restaurant','store','brand','market','other'];
+export function foodFavoriteId(type,name,market=''){return [type,foodSearchText(name),market].join('|')}
+export function cleanFoodFavorites(values){const out=new Map();for(const x of Array.isArray(values)?values:[]){if(!x||!FOOD_FAVORITE_TYPES.includes(x.type)||typeof x.name!=='string'||!x.name.trim()||x.name.length>100)continue;const market=FOOD_MARKETS.some(([k])=>k===x.market)?x.market:'';if(x.type==='market'&&!market)continue;const name=x.name.trim(),id=foodFavoriteId(x.type,name,market);const tag=typeof x.tag==='string'&&/^[\p{L}\p{N}:-]{1,100}$/u.test(x.tag)?x.tag:'';out.set(id,{id,type:x.type,name,market,tag})}return [...out.values()].slice(0,200)}
+export function favoriteMatches(food,fav){if(!fav)return true;const n=foodSearchText(fav.name),eq=v=>foodSearchText(v)===n,tagEq=v=>fav.tag&&String(v)===fav.tag;
+ if(fav.type==='market')return food.market===fav.market||(food.countries||[]).includes('en:'+fav.market);
+ if(fav.type==='store')return (food.stores||[]).some(eq)||(food.storeTags||[]).some(tagEq);
+ if(fav.type==='brand')return String(food.brand||'').split(',').some(eq)||(food.brandTags||[]).some(tagEq);
+ return [food.restaurant,food.brand,food.name].filter(Boolean).map(foodSearchText).some(s=>(' '+s+' ').includes(' '+n+' '));
+}
+export function foodResultSources(food,market=''){const rows=[];const add=(type,name,tag='')=>{if(name&&String(name).trim())rows.push({type,name:String(name).trim(),market,tag})};if(food.restaurant)add('restaurant',food.restaurant);String(food.brand||'').split(',').forEach(x=>add('brand',x,food.brandTags?.length===1?food.brandTags[0]:''));(food.stores||[]).forEach(x=>add('store',x,food.storeTags?.length===1?food.storeTags[0]:''));return cleanFoodFavorites(rows)}
+let pending;export function warmFoodCatalog(){if(!pending)pending=fetch(new URL('./catalog.json',import.meta.url)).then(r=>{if(!r.ok)throw Error('Local food catalog not installed');return r.json()}).then(d=>{loadFoodTaxonomy(d.taxonomy);return buildFoodIndex(d.items)}).catch(e=>{pending=null;throw e});return pending}
 export async function searchUSDA(query,market=''){return rankFoodIndex(await warmFoodCatalog(),query,market,40).map(x=>({...x,nutrients:normalize(x.nutrients)}))}
-export async function catalogRequest(kind,q,market='',page=1){const u=new URL(CATALOG_URL);u.searchParams.set('kind',kind);u.searchParams.set('q',q);if(market)u.searchParams.set('market',market);if(page>1)u.searchParams.set('page',String(page));const r=await fetch(u,{headers:{apikey:CATALOG_PUBLIC_KEY,Authorization:'Bearer '+CATALOG_PUBLIC_KEY},credentials:'omit',signal:AbortSignal.timeout(18000)});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Catalog service unavailable');return d}
+export async function catalogRequest(kind,q,market='',page=1,filter={}){const u=new URL(CATALOG_URL);u.searchParams.set('kind',kind);u.searchParams.set('q',q);if(market)u.searchParams.set('market',market);if(page>1)u.searchParams.set('page',String(page));for(const key of ['category','scope','tag','lc'])if(filter[key])u.searchParams.set(key,filter[key]);const r=await fetch(u,{headers:{apikey:CATALOG_PUBLIC_KEY,Authorization:'Bearer '+CATALOG_PUBLIC_KEY},credentials:'omit',signal:AbortSignal.timeout(18000)});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Catalog service unavailable');return d}
 const cached=new Map(),inflight=new Map();let last=0;
-export async function searchOFF(query,market='',page=1){
- const q=String(query).trim(),barcode=/^\d{8,14}$/.test(q),key=JSON.stringify([foodSearchText(q),barcode?'':market,page]);const hit=cached.get(key);if(hit&&hit.until>Date.now())return hit.items;if(inflight.has(key))return inflight.get(key);
+export async function searchOFF(query,market='',page=1,favorite=null){
+ const q=String(query).trim(),barcode=/^\d{8,14}$/.test(q),category=barcode?'':foodCategory(q),scope=barcode?'':favorite?.type==='store'?'stores':favorite?.type==='brand'?'brands':'',tag=scope?(favorite.tag||favorite.name):'',lc=market==='indonesia'?'id':market==='iran'?'fa':'',key=JSON.stringify([foodSearchText(q),barcode?'':market,page,category,scope,tag]);const hit=cached.get(key);if(hit&&hit.until>Date.now())return hit.items;if(inflight.has(key))return inflight.get(key);
  if(!barcode&&Date.now()-last<6000)throw Error('Product search is rate limited. Local results remain available; retry in a few seconds.');if(!barcode)last=Date.now();
- const task=catalogRequest('off',q,barcode?'':market,page).then(d=>{const items=(d.product?[d.product]:d.products||[]).filter(p=>p.code&&(p.product_name||p.product_name_en||p.product_name_id||p.product_name_fa)).map(p=>{
- const names=[p.product_name,p.product_name_en,p.product_name_id,p.product_name_fa,p.product_name_fr,p.product_name_de,p.product_name_es,p.product_name_pt,p.product_name_ja,p.product_name_hi].filter(Boolean);
+ const task=catalogRequest('off',q,barcode?'':market,page,{category,scope,tag,lc}).then(d=>{const items=(d.product?[d.product]:d.products||[]).filter(p=>p.code&&(p.product_name||p.product_name_en||p.product_name_id||p.product_name_fa)).map(p=>{
+ const names=Object.entries(p).filter(([k,v])=>/^product_name(?:_[a-z]{2,3})?$/.test(k)&&typeof v==='string'&&v.trim()).map(([,v])=>v);
  const preferred=market==='iran'?p.product_name_fa:market==='indonesia'?p.product_name_id:null;
- return {...fromOFF({...p,product_name:preferred||names[0]}),barcode:String(p.code),aliases:[...new Set(names)],brand:p.brands||'',countries:p.countries_tags||[],kind:'product'}
- }).filter(knownEnergy);cached.set(key,{until:Date.now()+900000,items});if(cached.size>96)cached.delete(cached.keys().next().value);return items}).finally(()=>inflight.delete(key));inflight.set(key,task);return task
+ return {...fromOFF({...p,product_name:preferred||names[0]}),barcode:String(p.code),aliases:[...new Set(names)],brand:p.brands||'',countries:p.countries_tags||[],stores:String(p.stores||'').split(',').map(x=>x.trim()).filter(Boolean),storeTags:p.stores_tags||[],brandTags:p.brands_tags||[],categories:p.categories_tags||[],kind:'product'}
+ }).filter(knownEnergy).filter(x=>!market||barcode||x.countries.includes('en:'+market)).filter(x=>!favorite||barcode||favoriteMatches(x,favorite));cached.set(key,{until:Date.now()+900000,items});if(cached.size>96)cached.delete(cached.keys().next().value);return items}).finally(()=>inflight.delete(key));inflight.set(key,task);return task
 }
 export async function searchFDC(query){const d=await catalogRequest('fdc',query);return (d.foods||[]).map(p=>({...fromFDC(p),brand:p.brandName||p.brandOwner||'',barcode:p.gtinUpc||'',kind:/branded/i.test(p.dataType||'')?'product':'food'})).filter(knownEnergy)}
 let exercisePending;export async function loadExerciseCatalog(){if(!exercisePending)exercisePending=fetch(new URL('./exercises.json',import.meta.url)).then(r=>{if(!r.ok)throw Error('Exercise catalog unavailable');return r.json()}).catch(e=>{exercisePending=null;throw e});return exercisePending}

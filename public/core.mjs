@@ -82,3 +82,20 @@ export function nutrientFit(entries,goals,candidate){
   return [{key,contribution,gap,goal,fraction:contribution/gap}];
  }).sort((a,b)=>b.fraction-a.fraction||a.key.localeCompare(b.key));
 }
+
+export function foodUnits(food,system='metric'){
+ const basis=food.basisUnit==='mL'?'mL':'g',source=foodPortions(food).filter(p=>p.kind!=='reference').map((p,i)=>({...p,key:'portion:'+i}));
+ const mass=[['g','Gram (g)',1],['kg','Kilogram (kg)',1000],['mg','Milligram (mg)',.001],['oz','Ounce (oz)',28.349523125],['lb','Pound (lb)',453.59237]];
+ const volume=[['ml','Milliliter (mL)',1],['l','Liter (L)',1000],['tsp-metric','Metric Teaspoon (5 mL)',5],['tbsp-metric','Metric Tablespoon (15 mL)',15],['cup-metric','Metric Cup (250 mL)',250],['floz','US Fluid Ounce (fl oz)',29.5735295625],['tsp','US Teaspoon',4.92892159375],['tbsp','US Tablespoon',14.78676478125],['cup','US Cup',236.5882365],['pt','US Pint',473.176473],['qt','US Quart',946.352946],['gal','US Gallon',3785.411784],['floz-uk','UK Fluid Ounce',28.4130625],['pt-uk','UK Pint',568.26125],['qt-uk','UK Quart',1136.5225],['gal-uk','UK Gallon',4546.09]];
+ const units=(basis==='g'?mass:volume).map(([key,label,amount],i)=>({key,label,amount,unit:basis,kind:'measurement',system:i<(basis==='g'?3:5)?'metric':'imperial'}));
+ return [...source,...units.filter(x=>x.system===system),...units.filter(x=>x.system!==system)];
+}
+export function displayFoodAmount(amount,basis,system='metric'){
+ const unit=system==='imperial'?(basis==='mL'?'fl oz':'oz'):(basis==='mL'?'mL':'g'),factor=unit==='oz'?28.349523125:unit==='fl oz'?29.5735295625:1;
+ return {value:amount/factor,unit,factor};
+}
+export function foodQuantity(food,count,key,system='metric'){
+ const n=Number(count),p=foodUnits(food,system).find(x=>x.key===key);
+ if(!p||!Number.isFinite(n)||n<=0||!Number.isFinite(n*p.amount)||n*p.amount>1e7)throw Error('Choose a valid positive food quantity.');
+ return {amount:n*p.amount,portion:p,count:n};
+}
