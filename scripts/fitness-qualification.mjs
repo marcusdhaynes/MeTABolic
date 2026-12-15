@@ -84,6 +84,9 @@ try{
  await tcg.locator('img').evaluate(async el=>{await el.decode();if(!el.isConnected||!el.naturalWidth)throw Error('Live workout pool artwork failed to decode')});
  assert.equal(await tcg.locator('img').getAttribute('loading'),'eager');
  await destination.locator('.workout-face-card').waitFor();assert.ok(await destination.locator('.deck-highlight').count()>0);await destination.locator('[data-board=deck-face]').click();assert.ok(await destination.locator('img').evaluate(el=>el.loading==='eager'),'Active deck artwork must load eagerly');
+ // Browsing the deck face rerenders the pool; decode the replacement image, not the detached previous card.
+ await p.waitForFunction(()=>{const im=document.querySelector('[data-exercise-card=b] img');return !!im&&im.complete&&im.naturalWidth>0;},{},{timeout:15000});
+ await tcg.locator('img').evaluate(async im=>{await im.decode();if(!im.isConnected||!im.naturalWidth)throw Error('Replacement artwork failed to decode')});
  const design=await tcg.evaluate(el=>{
   const get=s=>el.querySelector(s),style=e=>getComputedStyle(e),bounds=e=>e.getBoundingClientRect(),r=bounds(el),art=get('.exercise-tcg-art'),im=get('img'),ir=bounds(im),ar=bounds(art),head=get('.exercise-tcg-head'),footer=get('.tcg-footer'),muscle=get('.exercise-tcg-muscle'),star=get('.exercise-tcg-star'),inspect=get('.tcg-inspect'),type=get('.tcg-classline'),equip=get('.exercise-tcg-type');
   return {
