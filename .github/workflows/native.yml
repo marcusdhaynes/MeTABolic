@@ -59,6 +59,12 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: '24'
+      - name: Qualify app on native macOS runner
+        if: matrix.name == 'macOS'
+        run: npm run check && npm test
+      - name: Verify app shell on native macOS runner
+        if: matrix.name == 'macOS'
+        run: node --input-type=module -e "import {spawn} from 'node:child_process'; const p=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:'18888'}}); try { for(let i=0;i<50;i++){try{const r=await fetch('http://localhost:18888');if(r.ok && (await r.text()).includes('MeTABolic'))process.exitCode=0;else throw Error('Invalid shell');break}catch{if(i===49)throw Error('Server startup failed');await new Promise(r=>setTimeout(r,100))}} } finally {p.kill()}"
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
           name: metabolic-web-assets

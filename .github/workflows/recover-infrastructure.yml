@@ -1,0 +1,86 @@
+name: Recover transient release infrastructure
+on:
+  workflow_run:
+    workflows: ["Release qualification and Pages", "MeTABolic qualification"]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: metabolic-recovery-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+jobs:
+  recover:
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch == 'main' &&
+      (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled') &&
+      github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # No checkout or code execution from the triggering workflow. The
+      # recovery token cannot write contents, deploy Pages or read secrets.
+      - name: Retry only an independently identified infrastructure failure
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          def api(path, method='GET'):
+              return subprocess.check_output(['gh', 'api', '--method', method, path], text=True)
+          repo = os.environ['GITHUB_REPOSITORY']
+          with open(os.environ['GITHUB_EVENT_PATH']) as event:
+              run = json.load(event)['workflow_run']
+          if (run['event'] != 'push' or run['head_branch'] != 'main'
+              or run['head_repository']['full_name'] != repo
+              or run['run_attempt'] >= 3):
+              raise SystemExit('Outside recovery scope')
+          base = f'repos/{repo}'
+          run_id = int(run['id'])
+          current = json.loads(api(f'{base}/actions/runs/{run_id}'))
+          head = json.loads(api(f'{base}/git/ref/heads/main'))['object']['sha']
+          if (head != run['head_sha'] or current['status'] != 'completed'
+              or current['run_attempt'] != run['run_attempt']):
+              raise SystemExit('Superseded or already rerun; no action')
+          jobs = json.loads(api(f"{base}/actions/runs/{run_id}/attempts/{run['run_attempt']}/jobs?per_page=100"))['jobs']
+          candidate = None
+          for job in jobs:
+              name = job['name']
+              if (run['name'] == 'MeTABolic qualification'
+                  and name in ('qualify (macos-latest)', 'qualify (macos-15-intel)')
+                  and job['conclusion'] == 'cancelled'
+                  and not job.get('steps')):
+                  candidate = job
+                  reason = 'macOS cancelled before setup'
+                  break
+              if (run['name'] == 'Release qualification and Pages'
+                  and name == 'Public delivery / apex'
+                  and job['conclusion'] == 'failure'):
+                  # Only retry a confirmed connection timeout to the apex
+                  # itself, not a broken redirect, content mismatch, stale
+                  # build, failed TLS validation or failed application test.
+                  logs = api(f"{base}/actions/jobs/{int(job['id'])}/logs")
+                  failures = re.findall(r'Public launch verification [1-6]: ([^\r\n]+)', logs)
+                  if len(failures) == 6 and all(
+                      line.startswith('HTTPS request https://somniel.com/metabolic/: UND_ERR_CONNECT_TIMEOUT')
+                      for line in failures):
+                      candidate = job
+                      reason = 'six confirmed apex HTTPS connection timeouts'
+                      break
+          if candidate is None:
+              raise SystemExit('No eligible infrastructure failure; original result remains unchanged')
+          # Recheck after downloading logs to avoid racing a newer release.
+          latest = json.loads(api(f'{base}/actions/runs/{run_id}'))
+          head = json.loads(api(f'{base}/git/ref/heads/main'))['object']['sha']
+          if (head != run['head_sha'] or latest['status'] != 'completed'
+              or latest['run_attempt'] != run['run_attempt']):
+              raise SystemExit('Superseded or already rerun; no action')
+          job_id = int(candidate['id'])
+          print(f'Requesting targeted rerun of job {job_id}: {reason}; attempt {run["run_attempt"] + 1}/3', flush=True)
+          api(f'{base}/actions/jobs/{job_id}/rerun', 'POST')
+          print('Rerun requested; the original test must actually pass.')
+          PY
