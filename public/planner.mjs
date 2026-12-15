@@ -130,7 +130,7 @@ function drawLiquid(el,p,t,still=false){
  el.querySelector('[data-liquid-glass]')?.setAttribute('d',geometry[2].body);
  el.querySelectorAll('[data-liquid-surface]').forEach(path=>path.setAttribute('d',geometry[Number(path.dataset.liquidSurface)].surface));
 }
-export function plannerDefaults(){return {boardSlots:[],workoutCards:[],exercisePool:[],weekPlans:[],scheduleDays:[],boardTabs:{},boardPrefs:{},fitnessSelections:{}}}
+export function plannerDefaults(){return {boardSlots:[],workoutCards:[],exercisePool:[],weekPlans:[],scheduleDays:[],scheduleRepeats:[],boardTabs:{},boardPrefs:{},fitnessSelections:{}}}
 export function cleanPlanner(data){
  const out=plannerDefaults();out.fitnessSelections=cleanSelections(data.fitnessSelections);out.boardSlots=arr(data.boardSlots).filter(x=>x&&typeof x.id==='string'&&['meal','workout'].includes(x.kind)&&/^\d{4}-\d\d-\d\d$/.test(x.date)&&typeof x.label==='string');
  out.exercisePool=[...new Map(arr(data.exercisePool).map(exerciseSnapshot).filter(Boolean).map(x=>[x.id,x])).values()];
@@ -139,7 +139,7 @@ export function cleanPlanner(data){
  // Explicitly created, not-yet-used slots have no plannedExercises field.
  const seenWorkoutDays=new Set();out.boardSlots=out.boardSlots.filter(x=>{if(x.kind!=='workout')return true;const first=!seenWorkoutDays.has(x.date);seenWorkoutDays.add(x.date);return first||!Array.isArray(x.plannedExercises)||x.plannedExercises.length>0;});
  out.workoutCards=arr(data.workoutCards).filter(x=>x&&typeof x.id==='string'&&typeof x.name==='string'&&arr(x.activities).length&&x.activities.every(activityOK));
- out.weekPlans=arr(data.weekPlans).filter(x=>x&&typeof x.id==='string'&&validCounts(x.counts));out.scheduleDays=arr(data.scheduleDays).filter(x=>x&&/^\d{4}-\d\d-\d\d$/.test(x.date)&&kinds.includes(x.type)&&typeof x.id==='string');
+ out.weekPlans=arr(data.weekPlans).filter(x=>x&&typeof x.id==='string'&&validCounts(x.counts));out.scheduleDays=arr(data.scheduleDays).filter(x=>x&&/^\d{4}-\d\d-\d\d$/.test(x.date)&&(kinds.includes(x.type)||x.type===null)&&typeof x.id==='string');out.scheduleRepeats=arr(data.scheduleRepeats).filter(validScheduleRepeat).sort((a,b)=>a.start.localeCompare(b.start));
  out.boardTabs=Object.fromEntries(Object.keys(categories).filter(k=>Array.isArray(data.boardTabs?.[k])).map(k=>[k,[...new Set(data.boardTabs[k].filter(x=>typeof x==='string'&&x.trim()).map(x=>x.slice(0,40)))].slice(0,30)]));
  const p=data.boardPrefs||{};out.boardPrefs={mealView:views.includes(p.mealView)?p.mealView:'scroller',workoutView:views.includes(p.workoutView)?p.workoutView:'scroller',mealShape:shapes.meal.includes(p.mealShape)?p.mealShape:'circle',workoutShape:shapes.workout.includes(p.workoutShape)?p.workoutShape:'square',weekStart:Number.isInteger(p.weekStart)&&p.weekStart>=0&&p.weekStart<7?p.weekStart:1};
  return out
@@ -156,20 +156,46 @@ export function recommendation(data,date){
  const rest=poorSleep?3:2,light=7-workout-rest;
  return {counts:{Workout:workout,Light:light,Rest:rest},reason:poorSleep?'More recovery based on recent sleep.':active?'Based on your recent exercise frequency and goal.':'A conservative starting mix; adjust it to your needs.'}
 }
+// Repeat snapshots are date-anchored, lazy and never log exercise.
+const validDate=s=>typeof s==='string'&&/^\d{4}-\d\d-\d\d$/.test(s)&&!Number.isNaN(Date.parse(s+'T12:00:00'))&&new Date(s+'T12:00:00').getFullYear()===Number(s.slice(0,4))&&dayKey(new Date(s+'T12:00:00'))===s;
+const dayDistance=(a,b)=>Math.round((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/86400000);
+function validScheduleRepeat(r){return !!r&&validDate(r.start)&&r.id===r.start&&Number.isInteger(r.interval)&&r.interval>=0&&r.interval<=52&&(r.until===null||validDate(r.until)&&r.until>=r.start)&&Array.isArray(r.pattern)&&r.pattern.length===7&&r.pattern.every(t=>t===null||kinds.includes(t))&&validCounts(r.counts)}
+function repeatRuleAt(data,date){return arr(data.scheduleRepeats).filter(r=>validScheduleRepeat(r)&&r.start<=date).sort((a,b)=>b.start.localeCompare(a.start))[0]||null}
+function repeatingAt(data,date){const r=repeatRuleAt(data,date);return r?.interval&&(!r.until||date<=r.until)?r:null}
+function recurringType(data,date){const r=repeatingAt(data,date);if(!r)return null;const n=dayDistance(r.start,date);return Math.floor(n/7)%r.interval===0?r.pattern[n%7]:null}
+export function scheduleTypeAt(data,date){const row=arr(data.scheduleDays).find(x=>x.date===date);return row?(kinds.includes(row.type)?row.type:null):recurringType(data,date)}
+export function setScheduleRepeat(data,date,{interval,ending='never',occurrences=4,until=null}){
+ const w=weekState(data,date),start=w.start,n=Number(interval);
+ if(!Number.isInteger(n)||n<0||n>52)throw Error('Choose an interval from 1 to 52 weeks.');
+ let end=null;if(n&&ending==='after'){const count=Number(occurrences);if(!Number.isInteger(count)||count<1||count>520)throw Error('Choose 1 to 520 occurrences.');end=shift(start,7*n*(count-1)+6)}
+ else if(n&&ending==='date'){if(!validDate(until)||until<start)throw Error('Choose an end date on or after this week starts.');end=until}
+ else if(n&&ending!=='never')throw Error('Choose a valid end option.');
+ const pattern=w.dates.map(d=>scheduleTypeAt(data,d));
+ if(n&&!pattern.some(Boolean))throw Error('Assign at least one schedule card before repeating.');
+ // Preserve the selected week when stopping or replacing a series.
+ for(const d of w.dates){const t=scheduleTypeAt(data,d);if(t&&!arr(data.scheduleDays).some(x=>x.date===d))data.scheduleDays.push({id:d,date:d,type:t})}
+ data.scheduleRepeats=arr(data.scheduleRepeats).filter(r=>r.start<start);
+ data.scheduleRepeats.push({id:start,start,interval:n,until:end,pattern,counts:{...w.counts}});
+ return data.scheduleRepeats.at(-1)
+}
+function writeScheduleDay(data,date,type){
+ data.scheduleDays=arr(data.scheduleDays).filter(x=>x.date!==date);
+ if(type!==null||recurringType(data,date))data.scheduleDays.push({id:date,date,type});
+}
 export function weekState(data,date){
  const start=weekStart(date,data.boardPrefs?.weekStart??1),dates=Array.from({length:7},(_,i)=>shift(start,i)),suggestion=recommendation(data,start);
- const days=arr(data.scheduleDays).filter(x=>dates.includes(x.date)),used=Object.fromEntries(kinds.map(k=>[k,days.filter(x=>x.type===k).length]));
- let counts=arr(data.weekPlans).find(x=>x.id===start)?.counts||suggestion.counts;
+ const days=dates.map(date=>({id:date,date,type:scheduleTypeAt(data,date)})).filter(x=>x.type),used=Object.fromEntries(kinds.map(k=>[k,days.filter(x=>x.type===k).length]));
+ const repeat=repeatingAt(data,start);let counts=arr(data.weekPlans).find(x=>x.id===start)?.counts||(repeat&&Math.floor(dayDistance(repeat.start,start)/7)%repeat.interval===0?repeat.counts:null)||suggestion.counts;
  // A changed week-start may group previously assigned days differently.
  if(kinds.some(k=>counts[k]<used[k])){counts={...used};let n=7-days.length;for(const k of ['Rest','Light','Workout']){const a=Math.min(n,Math.max(0,suggestion.counts[k]-counts[k]));counts[k]+=a;n-=a}counts.Rest+=n}
- return {start,dates,days,counts,used,remaining:Object.fromEntries(kinds.map(k=>[k,counts[k]-used[k]])),suggestion}
+ return {start,dates,days,counts,used,repeat,remaining:Object.fromEntries(kinds.map(k=>[k,counts[k]-used[k]])),suggestion}
 }
 export function setSchedule(data,date,type){
  if(!kinds.includes(type))throw Error('Invalid schedule type');
  const w=weekState(data,date),current=w.days.find(x=>x.date===date);if(current?.type===type)return false;
  if(w.remaining[type]<1)throw Error('No '+type.toLowerCase()+' cards remain this week.');
  if(!data.weekPlans.some(x=>x.id===w.start))data.weekPlans.push({id:w.start,counts:{...w.counts}});
- data.scheduleDays=data.scheduleDays.filter(x=>x.date!==date);data.scheduleDays.push({id:date,date,type});return true
+ writeScheduleDay(data,date,type);return true
 }
 // Transfer an assigned calendar card without changing the weekly inventory.
 export function moveSchedule(data,from,to){
@@ -178,9 +204,8 @@ export function moveSchedule(data,from,to){
  if(to!==null&&!w.dates.includes(to))throw Error('Move within the same week.');
  const other=to===null?null:w.days.find(x=>x.date===to);
  if(!data.weekPlans.some(x=>x.id===w.start))data.weekPlans.push({id:w.start,counts:{...w.counts}});
- data.scheduleDays=data.scheduleDays.filter(x=>x.date!==from&&x.date!==to);
- if(to!==null)data.scheduleDays.push({id:to,date:to,type:source.type});
- if(other)data.scheduleDays.push({id:from,date:from,type:other.type});
+ writeScheduleDay(data,from,other?.type||null);
+ if(to!==null)writeScheduleDay(data,to,source.type);
  return true;
 }
 export function setWeekCounts(data,date,counts){const w=weekState(data,date);if(!validCounts(counts))throw Error('Choose exactly seven cards.');if(kinds.some(k=>counts[k]<w.used[k]))throw Error('Remove assigned days before reducing their card count.');data.weekPlans=data.weekPlans.filter(x=>x.id!==w.start);data.weekPlans.push({id:w.start,counts:{...counts}})}
@@ -193,8 +218,7 @@ export function dayBalance(data,date,today=dayKey()){
 }
 export function monthState(data,date,today=dayKey()){
  const d=new Date(date+'T12:00:00'),start=dayKey(new Date(d.getFullYear(),d.getMonth(),1,12)),end=new Date(d.getFullYear(),d.getMonth()+1,0,12).getDate(),first=data.boardPrefs?.weekStart??1;
- const assignments=new Map(arr(data.scheduleDays).filter(x=>kinds.includes(x.type)).map(x=>[x.date,x.type]));
- const cells=Array.from({length:end},(_,i)=>{const key=shift(start,i);return {key,day:i+1,value:dayBalance(data,key,today),scheduleType:assignments.get(key)||null}});
+ const cells=Array.from({length:end},(_,i)=>{const key=shift(start,i);return {key,day:i+1,value:dayBalance(data,key,today),scheduleType:scheduleTypeAt(data,key)}});
  const offset=(new Date(start+'T12:00:00').getDay()-first+7)%7,padded=[...Array(offset).fill(null),...cells];while(padded.length%7)padded.push(null);
  const sum=xs=>{const known=xs.filter(x=>x&&x.value!==null);return known.length?known.reduce((n,x)=>n+x.value,0):null};
  const weeks=Array.from({length:padded.length/7},(_,i)=>{const days=padded.slice(i*7,i*7+7);return {days,total:sum(days)}});
@@ -280,7 +304,7 @@ export function createPlanner({get,date,setDate,save,render,toast,uid,target,nav
  const tile=t=>'<span class="schedule-calendar-art"><i></i><i></i>'+icon(typeIcon(t))+'</span>';
  const arrow='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/></svg>';
  return '<section data-schedule-design="owner-blueprint-v3" class="aurora-glass planner-schedule schedule-blueprint '+(full?'planner-full':'planner-dashboard')+'"><div class="schedule-blueprint-inner">'+heading('calendar','Schedule','BUILD THIS WEEK',full?'<button class="planner-text-button" data-board="schedule-settings" aria-label="Schedule settings">⚙</button>':'<button class="planner-text-button" data-go="schedule">Open ›</button>')+
- '<div class="planner-schedule-title"><small>'+esc(w.start)+' — '+esc(w.dates[6])+'</small><button class="planner-auto" data-board="recommend">'+icon('spark')+' Auto</button></div>'+
+ '<div class="planner-schedule-title"><div class="schedule-week-nav"><button type="button" data-board="schedule-week" data-value="-1" aria-label="Previous week">‹</button><small title="'+esc(w.start+' — '+w.dates[6])+'">'+esc(new Date(w.start+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'}))+'–'+esc(new Date(w.dates[6]+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'}))+'</small><button type="button" data-board="schedule-week" data-value="1" aria-label="Next week">›</button></div><button type="button" class="schedule-repeat-toggle" data-board="schedule-repeat" aria-haspopup="dialog" aria-pressed="'+!!w.repeat+'" title="'+(w.repeat?'Repeating every '+w.repeat.interval+' week(s)':'Repeat schedule')+'">↻ Repeat</button><button class="planner-auto" data-board="recommend">'+icon('spark')+' Auto</button></div>'+
  '<div class="planner-week-builder">'+w.dates.map(d=>{const a=w.days.find(x=>x.date===d);return '<div><small>'+esc(new Date(d+'T12:00:00').toLocaleDateString(undefined,{weekday:'short'}))+'</small><button type="button" class="schedule-token '+(a?a.type.toLowerCase():'unassigned')+'" data-board="schedule-drop" data-id="'+d+'" data-drop-kind="schedule" data-drop-id="'+d+'" '+(a?'data-drag-kind="schedule-day" data-drag-id="'+d+'" data-schedule-type="'+a.type+'" draggable="false" ':'')+'aria-pressed="'+selected('schedule-day',d)+'" aria-label="'+d+' '+(a?.type||'Unassigned')+'">'+icon(a?typeIcon(a.type):'plus')+(a?'<b>'+a.type+'</b>':'')+'</button></div>'}).join('')+'</div>'+
  (full?'<div class="planner-pool-label">'+arrow+'<b>Drag &amp; drop planner</b><small>'+ (chosen?.kind==='schedule'?'Choose a day for '+esc(chosen.id):chosen?.kind==='schedule-day'?'Choose a day or return to pool':'Tap or drag a schedule into any day')+'</small></div>':'')+
  '<div class="schedule-pool" data-drop-kind="schedule-pool">'+kinds.map(t=>'<button type="button" class="schedule-pool-token '+t.toLowerCase()+'" data-board="schedule-pick" data-id="'+t+'" data-drag-kind="schedule" data-drag-id="'+t+'" data-schedule-type="'+t+'" draggable="false" aria-pressed="'+selected('schedule',t)+'" '+(w.remaining[t]<=0&&(full||chosen?.kind!=='schedule-day')?'disabled':'')+' '+(!full&&chosen?.kind==='schedule-day'?'aria-label="Return selected day to pool"':'')+'>'+tile(t)+'<span class="schedule-pool-copy"><span>'+t+'</span><b>×'+w.remaining[t]+'</b></span><span class="schedule-grip" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span></button>').join('')+'</div>'+
@@ -365,6 +389,13 @@ export function createPlanner({get,date,setDate,save,render,toast,uid,target,nav
  if(kind==='workout')delete slot.plannedExercises;const result=logShortcut(state(),kind,item,slot,date(),uid);chosen=null;justCreated=isNew?result.id:null;commit(kind==='meal'?'Meal logged':'Workout logged as performed');setTimeout(()=>{justCreated=null},500)
  }
  function settings(k){dialog((k==='meal'?'Meal':'Workout')+' preferences','<label>Saved card view<select name="view">'+selectOptions(views,prefs()[k+'View']||'scroller')+'</select></label><label>Drop shape<select name="shape">'+selectOptions(shapes[k],prefs()[k+'Shape']||shapes[k][0])+'</select></label><p class="muted">'+(k==='meal'?'Circle or faceted rupee diamond.':'Rounded square or 12-sided weight.')+'</p>',v=>{state().boardPrefs={...prefs(),[k+'View']:v.get('view'),[k+'Shape']:v.get('shape')};commit('Preferences saved')})}
+ function repeatSettings(){
+ const w=weekState(state(),date()),r=w.repeat,interval=r?.interval||0;
+ const options=[[0,'Does Not Repeat'],[1,'Every Week'],[2,'Every 2 Weeks'],[3,'Every 3 Weeks'],[4,'Every 4 Weeks'],[-1,'Custom Interval']];
+ const d=dialog('Repeat Schedule','<label>Repeat<select name="frequency">'+options.map(([n,label])=>'<option value="'+n+'" '+((interval>4?-1:interval)===n?'selected':'')+'>'+label+'</option>').join('')+'</select></label><label data-repeat-custom>Every <input name="interval" type="number" min="1" max="52" step="1" value="'+(interval||1)+'"> Weeks</label><label data-repeat-end>Ends<select name="ending"><option value="never">Never</option><option value="after">After A Number Of Occurrences</option><option value="date" '+(r?.until?'selected':'')+'>On A Date</option></select></label><label data-repeat-count>Occurrences (Including This Week)<input name="occurrences" type="number" min="1" max="520" step="1" value="4"></label><label data-repeat-date>End Date<input type="date" name="until" min="'+w.start+'" value="'+(r?.until||shift(w.start,27))+'"></label><p class="muted">Repeats this week’s assigned days. Changes to individual dates apply only to those dates. Saving a new repeat replaces the pattern from this week onward. Turning repeat off keeps this week and earlier assignments.</p>',v=>{const n=Number(v.get('frequency'));setScheduleRepeat(state(),w.start,{interval:n===-1?Number(v.get('interval')):n,ending:v.get('ending'),occurrences:v.get('occurrences'),until:v.get('until')});chosen=null;commit(n?'Repeat schedule saved':'Schedule repeat turned off')});
+ d.classList.add('schedule-repeat-dialog');const form=d.querySelector('form'),frequency=form.elements.frequency,ending=form.elements.ending;
+ const update=()=>{const on=frequency.value!=='0';d.querySelector('[data-repeat-custom]').hidden=frequency.value!=='-1';d.querySelector('[data-repeat-end]').hidden=!on;d.querySelector('[data-repeat-count]').hidden=!on||ending.value!=='after';d.querySelector('[data-repeat-date]').hidden=!on||ending.value!=='date';for(const key of ['interval','occurrences','until'])form.elements[key].disabled=form.elements[key].closest('label').hidden};frequency.onchange=ending.onchange=update;update();
+ }
  function scheduleSettings(recommend=false){const w=weekState(state(),date()),counts=recommend?w.suggestion.counts:w.counts;dialog(recommend?'Recommended schedule':'Schedule settings','<p class="muted">'+esc(w.suggestion.reason)+'</p><div class="fields">'+kinds.map(k=>'<label>'+k+'<input type="number" name="'+k+'" min="0" max="7" step="1" required value="'+counts[k]+'"></label>').join('')+'</div><label>Week starts<select name="start">'+Array.from({length:7},(_,i)=>'<option value="'+i+'" '+(i===(prefs().weekStart??1)?'selected':'')+'>'+new Date(2026,0,4+i).toLocaleDateString(undefined,{weekday:'long'})+'</option>').join('')+'</select></label><p class="muted">Seven cards total. Each day uses one available card. Scheduling does not log exercise; log a workout when performed. New weeks receive their own pool; historical assignments stay on their dates.</p>',v=>{const c=Object.fromEntries(kinds.map(k=>[k,Number(v.get(k))])),old=prefs().weekStart;state().boardPrefs={...prefs(),weekStart:Number(v.get('start'))};try{setWeekCounts(state(),date(),c)}catch(e){state().boardPrefs.weekStart=old;throw e}commit('Weekly plan saved')})}
  function click(b){const {board:a,kind:k,id,value}=b.dataset;const rail=k==='workout'?b.closest('.workout-board')?.querySelector('.workout-pool-tabs'):null,railLeft=rail?.scrollLeft||0;const restoreRail=()=>{if(rail){const next=document.querySelector('.workout-board .workout-pool-tabs');if(next)next.scrollLeft=railLeft}};try{if(Date.now()<suppressClick&&['pick','exercise-pick','drop','planned-workout','deck-main','deck-return','schedule-pick','schedule-drop','schedule-return'].includes(a))return;
  switch(a){
@@ -380,11 +411,13 @@ export function createPlanner({get,date,setDate,save,render,toast,uid,target,nav
  case 'remove-slot':if(confirm('Remove this slot and its linked journal entries?')){const key=k==='meal'?'foods':'moves';state()[key]=state()[key].filter(x=>x.slotId!==id);state().boardSlots=state().boardSlots.filter(x=>x.id!==id);commit('Slot removed')}break;
  case 'month':{const d=new Date(date()+'T12:00:00');d.setDate(1);d.setMonth(d.getMonth()+Number(value));setDate(dayKey(d));render();break}
  case 'today':setDate(dayKey());render();break;case 'date':setDate(value);render();break;
+ case 'schedule-week':chosen=null;setDate(shift(date(),Number(value)*7));render();break;
+ case 'schedule-repeat':repeatSettings();break;
  case 'recommend':scheduleSettings(true);break;case 'schedule-settings':scheduleSettings();break;
  case 'schedule-pick':if(chosen?.kind==='schedule-day'&&b.closest('.planner-dashboard')){drop('schedule-pool',null);break}chosen=chosen?.kind==='schedule'&&chosen.id===id?null:{kind:'schedule',id};render();break;
  case 'schedule-drop':if(['schedule','schedule-day'].includes(chosen?.kind))drop('schedule',id);else{const w=weekState(state(),id),current=w.days.find(x=>x.date===id);if(current){chosen={kind:'schedule-day',id};render()}else dialog('Choose day type','<label>Type<select name="type">'+selectOptions(kinds.filter(t=>w.remaining[t]>0))+'</select></label>',v=>{setSchedule(state(),id,v.get('type'));commit('Schedule updated')})}break;
  case 'schedule-return':if(chosen?.kind==='schedule-day')drop('schedule-pool',null);else toast('Select or drag an assigned day to return it.');break;
- case 'schedule-clear':state().scheduleDays=state().scheduleDays.filter(x=>x.date!==id);commit('Card returned to pool');break;
+ case 'schedule-clear':if(moveSchedule(state(),id,null))commit('Card returned to pool');break;
  }}catch(e){toast(e.message)}}
  function targetAt(x,y){return document.elementFromPoint(x,y)?.closest('[data-drop-kind]')}
  const accepts=(el,payload)=>!!el&&!!payload&&(el.dataset.dropKind===payload.kind||el.dataset.dropKind==='workout'&&['exercise','deck-exercise'].includes(payload.kind)||el.dataset.dropKind==='exercise-pool'&&payload.kind==='deck-exercise'||['schedule','schedule-pool'].includes(el.dataset.dropKind)&&payload.kind==='schedule-day');

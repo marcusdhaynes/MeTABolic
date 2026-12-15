@@ -1557,9 +1557,9 @@ dialog.exercise-detail-card .exercise-detail-heading h2:focus-visible{outline:1p
 .schedule-blueprint .schedule-token.unassigned{background:#284e8b59;border:1px dashed #c0d7ff88;cursor:pointer}
 .schedule-blueprint .schedule-token .planner-icon{width:4.55cqw;height:4.55cqw;min-width:0;color:var(--schedule-ink,#d7eaff);stroke-width:1.8;filter:drop-shadow(0 .17cqw .24cqw #19386d55)}
 .schedule-blueprint .schedule-token b{font-size:1.9cqw;line-height:1.0;font-weight:700;letter-spacing:-.025em;white-space:nowrap}
-.schedule-blueprint .workout,.schedule-drag-preview.workout,.planner-day.schedule-mark-workout{--schedule-fill:linear-gradient(145deg,#9886e6c8,#5553b4cb 56%,#7664c3c2);--schedule-edge:#dcc4fff0;--schedule-glow:rgba(207,176,255,var(--glow,.68));--schedule-ink:#f1e8ff;--schedule-accent:#bba7fa;--schedule-body:#6a61c5}
-.schedule-blueprint .light,.schedule-drag-preview.light,.planner-day.schedule-mark-light{--schedule-fill:linear-gradient(145deg,#52b1b9c9,#287894c7 55%,#3c9fafa8);--schedule-edge:#a5f3edee;--schedule-glow:rgba(151,249,239,var(--glow,.68));--schedule-ink:#d7fffb;--schedule-accent:#7bdee4;--schedule-body:#3189a8}
-.schedule-blueprint .rest,.schedule-drag-preview.rest,.planner-day.schedule-mark-rest{--schedule-fill:linear-gradient(145deg,#779ce3bf,#3c67b5b8 56%,#477cc4b5);--schedule-edge:#b7e0ffee;--schedule-glow:rgba(161,215,255,var(--glow,.68));--schedule-ink:#e5f1ff;--schedule-accent:#a6bff7;--schedule-body:#527bc9}
+.schedule-blueprint .workout,.schedule-drag-preview.workout,.planner-day.schedule-mark-workout{--schedule-fill:linear-gradient(145deg,#9886e6,#5553b4 56%,#7664c3);--schedule-edge:#dcc4fff0;--schedule-glow:rgba(207,176,255,var(--glow,.68));--schedule-ink:#f1e8ff;--schedule-accent:#bba7fa;--schedule-body:#6a61c5}
+.schedule-blueprint .light,.schedule-drag-preview.light,.planner-day.schedule-mark-light{--schedule-fill:linear-gradient(145deg,#52b1b9,#287894 55%,#3c9faf);--schedule-edge:#a5f3edee;--schedule-glow:rgba(151,249,239,var(--glow,.68));--schedule-ink:#d7fffb;--schedule-accent:#7bdee4;--schedule-body:#3189a8}
+.schedule-blueprint .rest,.schedule-drag-preview.rest,.planner-day.schedule-mark-rest{--schedule-fill:linear-gradient(145deg,#779ce3,#3c67b5 56%,#477cc4);--schedule-edge:#b7e0ffee;--schedule-glow:rgba(161,215,255,var(--glow,.68));--schedule-ink:#e5f1ff;--schedule-accent:#a6bff7;--schedule-body:#527bc9}
 .schedule-blueprint .planner-pool-label{top:var(--poolLabelY);height:4.1%;display:flex;gap:1.65cqw;align-items:center;color:#f1f7ff;line-height:1.1;white-space:nowrap}
 .schedule-blueprint .planner-pool-label>svg{width:3.2cqw;height:3.2cqw;flex:none}
 .schedule-blueprint .planner-pool-label b{font-size:2.22cqw;font-weight:740;white-space:nowrap}
@@ -1584,7 +1584,7 @@ dialog.exercise-detail-card .exercise-detail-heading h2:focus-visible{outline:1p
 .schedule-blueprint .schedule-lifted{opacity:.52}
 .schedule-drag-preview{background:var(--schedule-fill);border-color:var(--schedule-edge);box-shadow:0 4px 18px #172b735c;color:var(--schedule-ink)}
 .schedule-blueprint{--left:3.8%;--right:3.4%;--headY:3.3%;--headH:11.1%;--dateY:15.2%;--dateH:7.8%;--weekY:24.4%;--weekH:19%;--dayGap:.84cqw;--poolLabelY:47%;--poolY:53.3%;--poolH:20.9%;--returnY:76.4%;--returnH:7.2%;--footerY:86.5%;--footerH:9.3%;--titleSize:3.8cqw;--labelSize:2.08cqw;--bodySize:1.67cqw;--glow:.68;--bgA:.74;--bgB:.38;--poolInset:2.38cqw;--radius:4.25cqw;--dayRadius:2cqw;--countSize:3.03cqw;--poolTitle:2.22cqw}
-.planner-calendar .planner-day[data-schedule-type]:not([data-schedule-type=""]){background:var(--schedule-fill)!important;border-color:var(--schedule-edge)!important;box-shadow:inset 0 0 0 1px var(--schedule-edge);color:#fff}
+.planner-calendar .planner-day[data-schedule-type]:not([data-schedule-type=""]){background:var(--schedule-fill)!important;border-color:var(--schedule-edge)!important;box-shadow:inset 0 0 6px var(--schedule-glow);color:#fff}
 .planner-calendar .planner-day[data-schedule-type]:not([data-schedule-type=""])>b{color:#fff}
 
 /* Exercise legend TCG: framed title, type sigils, art, target panels, rules and provenance. */
@@ -1790,3 +1790,22 @@ dialog.fit-guide{box-sizing:border-box;width:min(530px,calc(100vw - 24px));max-h
 .fit-guide-scale{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center}.fit-guide-scale>div{min-width:0}.fit-guide-scale b{display:grid;place-items:center;height:30px;border-radius:6px;background:var(--guide-color);color:white;font-size:16px}.fit-guide-scale small{display:block;margin-top:4px;font-size:9px;line-height:1.15;overflow-wrap:anywhere}
 .fit-guide-emphasis{border-left:3px solid var(--accent2);padding-left:9px}.fit-guide-factors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.fit-guide-factors>div,.fit-guide-examples>article{padding:9px;border:1px solid #8ea9d04a;border-radius:8px}.fit-guide-factors b{display:block;margin-bottom:3px}.fit-guide-examples{display:grid;gap:8px}.fit-guide-example-head{display:flex;align-items:center;justify-content:space-between;gap:6px}.fit-guide-targets{display:flex;gap:8px;margin:6px 0;font-size:11px;color:var(--muted)}.fit-guide-targets b{color:var(--text)}.fit-guide-meter{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 36px;align-items:center;gap:5px;font-size:10px;margin-top:4px}.fit-guide-meter>b{text-align:right}.fit-guide-track{display:block;height:6px;background:#829acb35;border-radius:9px;overflow:hidden}.fit-guide-track i{display:block;height:100%;background:#55a18d;border-radius:9px}.fit-guide-meter:nth-last-child(-n+2) .fit-guide-track i{background:#d1a15d}.fit-guide-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}.fit-guide-actions button{min-height:34px;padding:6px 12px}
 @media(max-width:360px){dialog.fit-guide{padding:10px}.fit-guide section{padding:9px}.fit-guide-scale small{font-size:8px}}
+
+/* Week navigation and repeat controls share the schedule card geometry. */
+.schedule-blueprint .schedule-week-nav{display:flex;align-items:center;min-width:0;flex:1;gap:.65cqw;justify-content:space-between}
+.schedule-blueprint .schedule-week-nav small{font-size:2.35cqw;min-width:0;white-space:nowrap}
+.schedule-blueprint .schedule-week-nav button{flex:none;display:grid;place-items:center;width:5.4cqw;height:5.4cqw;border-radius:1.2cqw;border:1px solid #a8d7ff70;background:#174a7e93;padding:0;font-size:4.1cqw}
+.schedule-blueprint .schedule-repeat-toggle{flex:none;white-space:nowrap;height:5.65cqw;padding:0 1.3cqw;border-radius:99px;font-size:2.5cqw;font-weight:700;border:1px solid #a8d7ff65;background:#174a7e93}
+.schedule-blueprint .schedule-repeat-toggle[aria-pressed=true]{outline:none;background:linear-gradient(130deg,#318d91,#256d86);border-color:#b0fff2;color:#fff;box-shadow:inset 0 0 5px #b4fff080,0 0 5px #60e4d875}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .planner-head{right:58%;grid-template-columns:5.3cqw minmax(0,1fr) 8.5cqw;gap:.6cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .planner-head .planner-emblem{width:5.3cqw;max-height:5.3cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .planner-head h2{font-size:3.15cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .planner-head small{font-size:1.4cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .planner-schedule-title{left:43%;right:3%;gap:.5cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .schedule-week-nav{gap:.2cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .schedule-week-nav button{width:3.6cqw;height:4.4cqw;font-size:3.1cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .schedule-week-nav small{font-size:1.95cqw;letter-spacing:-.04em}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .schedule-repeat-toggle{font-size:2.05cqw;height:4.4cqw;padding:0 .55cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .planner-auto{width:9cqw;font-size:2.05cqw;padding:0 .3cqw}
+dialog.schedule-repeat-dialog{width:min(340px,calc(100vw - 28px));max-height:calc(100dvh - 30px);overflow:auto}
+.schedule-repeat-dialog label[hidden]{display:none!important}.schedule-repeat-dialog .muted{font-size:12px;line-height:1.45}

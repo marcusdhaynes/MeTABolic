@@ -52,7 +52,7 @@ window.metabolicConnect=async(identity,user)=>{
  if(accountId===user.id&&syncClient)return;
  const guest=JSON.parse(JSON.stringify(data)),cached=localStorage.getItem('metabolic-sync:'+user.id);
  const remote=await identity.rpc('metabolic_read');
- const hasGuest=['foods','moves','water','weights','meals','wellness','plans','boardSlots','workoutCards','exercisePool','weekPlans','scheduleDays'].some(k=>guest[k]?.length)||guest.metabolicProfile||guest.target;
+ const hasGuest=['foods','moves','water','weights','meals','wellness','plans','boardSlots','workoutCards','exercisePool','weekPlans','scheduleDays','scheduleRepeats'].some(k=>guest[k]?.length)||guest.metabolicProfile||guest.target;
  const bring=!accountId&&!cached&&!remote.journal&&!!hasGuest&&confirm('Copy this device’s existing guest journal into your Somniel account?');
  syncClient?.close();accountId=user.id;window.metabolicVerifiedId=user.id;
  const client=new JournalSync(identity,user.id,()=>data,value=>{data=restoreJournal(value);if(setupStep<0)render()},syncStatus);syncClient=client;
