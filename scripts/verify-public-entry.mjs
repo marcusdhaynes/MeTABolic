@@ -1,38 +1,70 @@
-// Read-only verification of the actual public launch route after Pages publishes.
-// Somniel deliberately uses a handoff page for MeTABolic; follow only the
-// reviewed official URL, never accept an unrelated redirect or a stale shell.
+// Verify the documented apex-to-www handoff, and the exact published release.
+// Keep the origin allowlist narrow; never accept an arbitrary redirected host.
 import assert from 'node:assert/strict';
 const official='https://marcusdhaynes.github.io/MeTABolic/';
 const entry='https://somniel.com/metabolic/';
-const expected=process.env.GITHUB_SHA;
-assert.match(expected||'',/^[a-f0-9]{40}$/);
-async function get(url){
- const u=new URL(url);u.searchParams.set('verify-release',expected+'-'+Date.now());
- const response=await fetch(u,{cache:'no-store',headers:{'Cache-Control':'no-cache'},signal:AbortSignal.timeout(15000)});
- assert.ok(response.ok,'HTTP '+response.status+' at '+url);
- return {url:response.url,body:await response.text()};
+const portalOrigins=new Set(['https://somniel.com','https://www.somniel.com']);
+const isPortal=url=>portalOrigins.has(url.origin)&&/^\/metabolic\/?$/.test(url.pathname);
+const isOfficial=url=>url.origin===new URL(official).origin&&/^\/MeTABolic\/(?:index\.html)?$/.test(url.pathname);
+async function verify(get,expected){
+ const landing=await get(entry),url=new URL(landing.url);
+ assert.ok(isPortal(url)||isOfficial(url),'Unexpected public launch destination: '+url.origin+url.pathname);
+ let shell=landing;
+ if(isPortal(url)&&!landing.body.includes('name="metabolic-build"')){
+  assert.ok(landing.body.includes('data-somniel-project="metabolic"'),'Somniel route is not a MeTABolic launch page: '+url.origin+url.pathname);
+  assert.ok(landing.body.includes('data-project-mode="handoff"'),'Unexpected Somniel project mode');
+  assert.ok(landing.body.includes('href="'+official+'"'),'Somniel does not launch the reviewed Pages origin');
+  shell=await get(official);
+ }
+ const shellUrl=new URL(shell.url);
+ assert.ok(isPortal(shellUrl)||isOfficial(shellUrl),'Unexpected application origin: '+shellUrl.origin+shellUrl.pathname);
+ assert.ok(shell.body.includes('name="metabolic-build" content="'+expected+'"'),'Public entry point does not deliver expected commit');
+ const app=shell.body.match(/src="(app-release-[a-f0-9]{16}\.mjs)"/)?.[1];
+ assert.ok(app,'Versioned application entry missing');
+ const appSource=(await get(new URL(app,shell.url))).body;
+ const planner=appSource.match(/planner-release-[a-f0-9]{16}\.mjs/)?.[0];
+ assert.ok(planner,'Versioned planner import missing');
+ assert.ok((await get(new URL(planner,shell.url))).body.includes('data-schedule-design="owner-blueprint-v3"'),'Public entry does not deliver redesigned planner');
+ return shellUrl;
 }
-let last;
-for(let attempt=0;attempt<6;attempt++){
- try{
-  const landing=await get(entry),url=new URL(landing.url);
-  let shell=landing;
-  if(url.hostname==='somniel.com'&&!landing.body.includes('name="metabolic-build"')){
-   assert.ok(/data-somniel-project="metabolic"/.test(landing.body),'Somniel route is not a MeTABolic launch page');
-   assert.ok(/href="https:\/\/marcusdhaynes\.github\.io\/MeTABolic\/"/.test(landing.body),'Somniel does not launch the reviewed Pages origin');
-   shell=await get(official);
-  }
-  const shellUrl=new URL(shell.url);
-  assert.ok(shellUrl.hostname==='somniel.com'||shellUrl.hostname==='marcusdhaynes.github.io','Unexpected application origin');
-  assert.ok(shell.body.includes('name="metabolic-build" content="'+expected+'"'),'Public entry point does not deliver expected commit');
-  const app=shell.body.match(/src="(app-release-[a-f0-9]{16}\.mjs)"/)?.[1];
-  assert.ok(app,'Versioned application entry missing');
-  const appSource=(await get(new URL(app,shell.url))).body;
-  const planner=appSource.match(/planner-release-[a-f0-9]{16}\.mjs/)?.[0];
-  assert.ok(planner,'Versioned planner import missing');
-  assert.ok((await get(new URL(planner,shell.url))).body.includes('data-schedule-design="owner-blueprint-v3"'),'Public entry does not deliver redesigned planner');
-  console.log('PASS verified public launch '+entry+' → '+shellUrl.origin+shellUrl.pathname+' at '+expected);
-  process.exit(0);
- }catch(e){last=e;console.error('Public launch verification '+(attempt+1)+': '+e.message);if(attempt<5)await new Promise(r=>setTimeout(r,5000))}
+// Offline deterministic regression cases for the documented production route.
+async function selfTest(){
+ const sha='a'.repeat(40),id='b'.repeat(16),handoff='<main data-somniel-project="metabolic" data-project-mode="handoff"><a href="'+official+'">Open</a></main>',html='<meta name="metabolic-build" content="'+sha+'"><script src="app-release-'+id+'.mjs"></script>';
+ const fixture=(landingUrl,body=handoff,shell=html)=>async input=>{
+  const u=new URL(input);
+  if(u.href===entry)return {url:landingUrl,body};
+  if(u.href===official)return {url:official,body:shell};
+  if(u.pathname.endsWith('/app-release-'+id+'.mjs'))return {url:u.href,body:'import "./planner-release-'+id+'.mjs"'};
+  if(u.pathname.endsWith('/planner-release-'+id+'.mjs'))return {url:u.href,body:'data-schedule-design="owner-blueprint-v3"'};
+  throw Error('Unexpected fixture request '+u.href);
+ };
+ for(const url of [entry,'https://www.somniel.com/metabolic/'])assert.equal((await verify(fixture(url),sha)).href,official);
+ assert.equal((await verify(fixture(official,html),sha)).href,official);
+ await assert.rejects(verify(fixture('https://unreviewed.example/metabolic/'),sha),/Unexpected public launch destination/);
+ await assert.rejects(verify(fixture('https://www.somniel.com/login'),sha),/Unexpected public launch destination/);
+ await assert.rejects(verify(fixture('https://www.somniel.com/metabolic/',handoff.replace(official,'https://example.com/')),sha),/reviewed Pages origin/);
+ await assert.rejects(verify(fixture('https://www.somniel.com/metabolic/',handoff,html.replace(sha,'c'.repeat(40))),sha),/expected commit/);
+ console.log('PASS 7 public-entry regression cases (apex, www, direct, wrong origin, wrong route, wrong handoff, stale release)');
 }
-throw last;
+if(process.argv.includes('--self-test'))await selfTest();
+else{
+ const expected=process.env.GITHUB_SHA;
+ assert.match(expected||'',/^[a-f0-9]{40}$/);
+ async function get(url){
+  const u=new URL(url);u.searchParams.set('verify-release',expected+'-'+Date.now());
+  const response=await fetch(u,{cache:'no-store',headers:{'Cache-Control':'no-cache'},signal:AbortSignal.timeout(15000)});
+  assert.ok(response.ok,'HTTP '+response.status+' at '+u.origin+u.pathname);
+  // Never accept silently redirected module assets.
+  if(/\.(mjs|css)$/.test(u.pathname))assert.equal(new URL(response.url).origin+new URL(response.url).pathname,u.origin+u.pathname,'Unexpected release asset redirect');
+  return {url:response.url,body:await response.text()};
+ }
+ let last;
+ for(let attempt=0;attempt<6;attempt++){
+  try{
+   const shell=await verify(get,expected);
+   console.log('PASS verified public launch '+entry+' → '+shell.origin+shell.pathname+' at '+expected);
+   last=null;break;
+  }catch(e){last=e;console.error('Public launch verification '+(attempt+1)+': '+e.message);if(attempt<5)await new Promise(r=>setTimeout(r,5000))}
+ }
+ if(last)throw last;
+}
