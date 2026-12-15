@@ -4,6 +4,6 @@ import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises
  const {readFile:readExerciseCatalog}=await import('node:fs/promises');
  const catalogForScores=JSON.parse(await readExerciseCatalog(new URL('../public/exercises.json',import.meta.url),'utf8'));
  let qualifiedScores=0;
- for(const exercise of catalogForScores.items){const r=exerciseScores(exercise);if(![...r.primary,...r.secondary].every(x=>Number.isInteger(x.score)&&x.score>=0&&x.score<=10))throw Error('Invalid exercise score '+exercise.id);const d=workoutScore([exercise]);if(d.score!==null&&(!Number.isFinite(d.score)||d.score<0||d.score>10))throw Error('Invalid workout score '+exercise.id);qualifiedScores++}
+ for(const exercise of catalogForScores.items){const r=exerciseScores(exercise);if(!Number.isFinite(r.overall)||r.overall<0||r.overall>10)throw Error('Missing or invalid overall exercise score '+exercise.id);if(![...r.primary,...r.secondary].every(x=>Number.isInteger(x.score)&&x.score>=0&&x.score<=10))throw Error('Invalid exercise score '+exercise.id);const d=workoutScore([exercise]);if(d.score!==null&&(!Number.isFinite(d.score)||d.score<0||d.score>10))throw Error('Invalid workout score '+exercise.id);qualifiedScores++}
  if(qualifiedScores<800)throw Error('Incomplete rated exercise catalog: '+qualifiedScores);
  console.log('PASS all '+qualifiedScores+' exercise rating records and deck score bounds');

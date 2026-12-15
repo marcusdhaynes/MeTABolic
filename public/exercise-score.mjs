@@ -8,7 +8,19 @@ export function exerciseScores(e={}){
  const all=[...primary,...secondary],has=list=>all.some(m=>list.includes(m)),types=SCORE_TYPES.filter(t=>({Full:has(upper)&&has(lower),Upper:has(upper),Lower:has(lower),Arms:has(arms),Chest:all.includes('chest'),Legs:has(lower),Cardio:kind==='cardio',Stretch:kind==='stretch',Core:has(core)})[t]);
  const direct=kind==='stretch'?8:kind==='cardio'?7:mechanic==='isolation'?9:8,indirect=kind==='stretch'||kind==='cardio'||mechanic==='isolation'?4:5;
  const rated=(ms,score,role)=>ms.map(muscle=>({muscle,score,role}));
- return {types,kind,primary:rated(primary,direct,'primary'),secondary:rated(secondary,indirect,'secondary'),support,known:primary.length>0&&Array.isArray(e.secondaryMuscles)};
+ const r={types,kind,primary:rated(primary,direct,'primary'),secondary:rated(secondary,indirect,'secondary'),support,known:primary.length>0&&Array.isArray(e.secondaryMuscles)};
+ return {...r,overall:overallExerciseScore(r)};
+}
+// One bounded 0–10 estimate of total documented exercise contribution.
+ // Mean primary effectiveness dominates; additional distinct targets add
+ // diminishing coverage, never an unlimited muscle-count bonus. Overlapping
+ // type labels (e.g. Upper/Arms/Chest) never count as additional muscles.
+export function overallExerciseScore(r){
+ if(!r.known||!r.primary.length)return null;
+ const mean=r.primary.reduce((s,x)=>s+x.score/10,0)/r.primary.length;
+ const coverage=rows=>1-rows.reduce((remaining,x)=>remaining*(1-x.score/10),1);
+ const [quality,primary,secondary]=r.kind==='cardio'||r.kind==='stretch'?[.75,.20,.05]:r.types.includes('Full')?[.55,.30,.15]:[.65,.25,.10];
+ return Math.round(100*(quality*mean+primary*coverage(r.primary)+secondary*coverage(r.secondary)))/10;
 }
 export function cleanSelections(value){return Object.fromEntries(Object.entries(value&&typeof value==='object'?value:{}).filter(([k,v])=>/^[a-z ]+\|(left|right)$/.test(k)&&['target','light','avoid','eliminate'].includes(v)))}
 export function projectedSelections(value){const out={},rank={target:1,light:2,avoid:3,eliminate:4};for(const [key,v] of Object.entries(value||{})){const m=key.split('|')[0];if(rank[v]&&(!out[m]||rank[v]>rank[out[m]]))out[m]=v}return out}
