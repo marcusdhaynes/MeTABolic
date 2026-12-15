@@ -1411,11 +1411,11 @@ dialog.exercise-detail-card::backdrop{background:#08162e91!important;backdrop-fi
 }
 .fitness-discovery .fit-map-maximize svg{width:15px;height:15px;pointer-events:none}
 .fitness-discovery .fit-map-panel .fit-anatomy-sidebar>.fit-top-actions{
- position:relative;inset:auto;display:grid;grid-template-columns:23px minmax(0,1fr) 23px;gap:2px;align-items:center;width:100%;flex:0 0 auto;min-height:23px;
+ position:relative;inset:auto;display:grid;grid-template-columns:minmax(0,1fr) 23px 23px;gap:2px;align-items:center;width:100%;flex:0 0 auto;min-height:23px;
 }
-.fitness-discovery .fit-top-actions>[data-fit=library]{grid-column:1;grid-row:1}
-.fitness-discovery .fit-top-actions>.fit-searchform{grid-column:2;grid-row:1;height:23px;min-height:23px;min-width:0}
-.fitness-discovery .fit-top-actions>[data-fit=clear]{grid-column:3;grid-row:1}
+.fitness-discovery .fit-top-actions>[data-fit=info]{grid-column:3;grid-row:1}
+.fitness-discovery .fit-top-actions>.fit-searchform{grid-column:1;grid-row:1;height:23px;min-height:23px;min-width:0}
+.fitness-discovery .fit-top-actions>[data-fit=clear]{grid-column:2;grid-row:1}
 .fitness-discovery .fit-map-panel .fit-top-actions>button{width:23px;height:23px;min-width:23px;min-height:23px}
 .fitness-discovery .fit-map-panel .fit-top-actions .fit-searchform button{width:17px;height:17px;min-width:17px;min-height:17px;flex:0 0 17px}
 .fitness-discovery .fit-map-panel .fit-split .fit-anatomy-sidebar,.fitness-discovery .fit-map-panel.fit-split>.fit-anatomy-sidebar{padding-top:0;gap:3px}
@@ -1557,9 +1557,9 @@ dialog.exercise-detail-card .exercise-detail-heading h2:focus-visible{outline:1p
 .schedule-blueprint .schedule-token.unassigned{background:#284e8b59;border:1px dashed #c0d7ff88;cursor:pointer}
 .schedule-blueprint .schedule-token .planner-icon{width:4.55cqw;height:4.55cqw;min-width:0;color:var(--schedule-ink,#d7eaff);stroke-width:1.8;filter:drop-shadow(0 .17cqw .24cqw #19386d55)}
 .schedule-blueprint .schedule-token b{font-size:1.9cqw;line-height:1.0;font-weight:700;letter-spacing:-.025em;white-space:nowrap}
-.schedule-blueprint .workout,.schedule-drag-preview.workout{--schedule-fill:linear-gradient(145deg,#9886e6c8,#5553b4cb 56%,#7664c3c2);--schedule-edge:#dcc4fff0;--schedule-glow:rgba(207,176,255,var(--glow,.68));--schedule-ink:#f1e8ff;--schedule-accent:#bba7fa;--schedule-body:#6a61c5}
-.schedule-blueprint .light,.schedule-drag-preview.light{--schedule-fill:linear-gradient(145deg,#52b1b9c9,#287894c7 55%,#3c9fafa8);--schedule-edge:#a5f3edee;--schedule-glow:rgba(151,249,239,var(--glow,.68));--schedule-ink:#d7fffb;--schedule-accent:#7bdee4;--schedule-body:#3189a8}
-.schedule-blueprint .rest,.schedule-drag-preview.rest{--schedule-fill:linear-gradient(145deg,#779ce3bf,#3c67b5b8 56%,#477cc4b5);--schedule-edge:#b7e0ffee;--schedule-glow:rgba(161,215,255,var(--glow,.68));--schedule-ink:#e5f1ff;--schedule-accent:#a6bff7;--schedule-body:#527bc9}
+.schedule-blueprint .workout,.schedule-drag-preview.workout,.planner-day.schedule-mark-workout{--schedule-fill:linear-gradient(145deg,#9886e6c8,#5553b4cb 56%,#7664c3c2);--schedule-edge:#dcc4fff0;--schedule-glow:rgba(207,176,255,var(--glow,.68));--schedule-ink:#f1e8ff;--schedule-accent:#bba7fa;--schedule-body:#6a61c5}
+.schedule-blueprint .light,.schedule-drag-preview.light,.planner-day.schedule-mark-light{--schedule-fill:linear-gradient(145deg,#52b1b9c9,#287894c7 55%,#3c9fafa8);--schedule-edge:#a5f3edee;--schedule-glow:rgba(151,249,239,var(--glow,.68));--schedule-ink:#d7fffb;--schedule-accent:#7bdee4;--schedule-body:#3189a8}
+.schedule-blueprint .rest,.schedule-drag-preview.rest,.planner-day.schedule-mark-rest{--schedule-fill:linear-gradient(145deg,#779ce3bf,#3c67b5b8 56%,#477cc4b5);--schedule-edge:#b7e0ffee;--schedule-glow:rgba(161,215,255,var(--glow,.68));--schedule-ink:#e5f1ff;--schedule-accent:#a6bff7;--schedule-body:#527bc9}
 .schedule-blueprint .planner-pool-label{top:var(--poolLabelY);height:4.1%;display:flex;gap:1.65cqw;align-items:center;color:#f1f7ff;line-height:1.1;white-space:nowrap}
 .schedule-blueprint .planner-pool-label>svg{width:3.2cqw;height:3.2cqw;flex:none}
 .schedule-blueprint .planner-pool-label b{font-size:2.22cqw;font-weight:740;white-space:nowrap}
@@ -1584,9 +1584,8 @@ dialog.exercise-detail-card .exercise-detail-heading h2:focus-visible{outline:1p
 .schedule-blueprint .schedule-lifted{opacity:.52}
 .schedule-drag-preview{background:var(--schedule-fill);border-color:var(--schedule-edge);box-shadow:0 4px 18px #172b735c;color:var(--schedule-ink)}
 .schedule-blueprint{--left:3.8%;--right:3.4%;--headY:3.3%;--headH:11.1%;--dateY:15.2%;--dateH:7.8%;--weekY:24.4%;--weekH:19%;--dayGap:.84cqw;--poolLabelY:47%;--poolY:53.3%;--poolH:20.9%;--returnY:76.4%;--returnH:7.2%;--footerY:86.5%;--footerH:9.3%;--titleSize:3.8cqw;--labelSize:2.08cqw;--bodySize:1.67cqw;--glow:.68;--bgA:.74;--bgB:.38;--poolInset:2.38cqw;--radius:4.25cqw;--dayRadius:2cqw;--countSize:3.03cqw;--poolTitle:2.22cqw}
-.planner-day.schedule-mark-workout{box-shadow:inset 0 0 0 1px #c6a6ff80,inset 0 -5px 12px #a58bea38}
-.planner-day.schedule-mark-light{box-shadow:inset 0 0 0 1px #97eae980,inset 0 -5px 12px #60cfcb38}
-.planner-day.schedule-mark-rest{box-shadow:inset 0 0 0 1px #a7d0ff80,inset 0 -5px 12px #8baffe38}
+.planner-calendar .planner-day[data-schedule-type]:not([data-schedule-type=""]){background:var(--schedule-fill)!important;border-color:var(--schedule-edge)!important;box-shadow:inset 0 0 0 1px var(--schedule-edge);color:#fff}
+.planner-calendar .planner-day[data-schedule-type]:not([data-schedule-type=""])>b{color:#fff}
 
 /* Exercise legend TCG: framed title, type sigils, art, target panels, rules and provenance. */
 dialog.exercise-tcg-legend{width:min(94vw,490px);max-width:490px;padding:12px;border:2px solid #a9c8f1;border-radius:21px;background:linear-gradient(145deg,#6678ac,#294e80 30%,#293d73 72%,#52639a);box-shadow:0 24px 80px #07172d99,inset 0 0 0 4px #adc7ed30;color:#edf6ff;overflow:auto}
@@ -1782,3 +1781,12 @@ dialog.exercise-tcg-legend .legend-target-panel.role-secondary .legend-meter i{b
 .fitness-discovery .fit-leaf-top>.exercise-score-bubble{margin-left:auto;pointer-events:none}
 dialog.exercise-tcg-legend .legend-overall{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:6px;padding:5px 8px;background:#30275a;border:1px solid #b9a6f0;border-radius:8px;color:#fff;font-size:12px;font-weight:650}
 dialog.exercise-tcg-legend .legend-overall .exercise-score-bubble{min-width:42px;height:25px;background:#e2c6ff;color:#241c48;font-size:16px;border-color:#f1e2ff}
+
+/* Exercise guide */
+dialog.fit-guide{box-sizing:border-box;width:min(530px,calc(100vw - 24px));max-height:calc(100dvh - 32px);overflow:auto;padding:16px;color:var(--text);font-size:13px;line-height:1.45}
+.fit-guide::backdrop{background:#0b1429b0;backdrop-filter:blur(5px)}
+.fit-guide h2{font-size:20px;margin:0}.fit-guide h3{font-size:15px;margin:0 0 8px}.fit-guide p{margin:8px 0 0}.fit-guide section{margin:14px 0;padding:12px;border:1px solid #8ea9d04a;border-radius:12px;background:#7697cf12}
+.fit-guide-steps{display:grid;gap:9px}.fit-guide-steps>div{display:flex;gap:9px;align-items:flex-start}.fit-guide-steps .fit-glyph{flex:none;width:22px;height:22px;color:var(--accent2)}.fit-guide-steps small,.fit-guide-factors small{display:block;color:var(--muted);font-size:12px}
+.fit-guide-scale{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center}.fit-guide-scale>div{min-width:0}.fit-guide-scale b{display:grid;place-items:center;height:30px;border-radius:6px;background:var(--guide-color);color:white;font-size:16px}.fit-guide-scale small{display:block;margin-top:4px;font-size:9px;line-height:1.15;overflow-wrap:anywhere}
+.fit-guide-emphasis{border-left:3px solid var(--accent2);padding-left:9px}.fit-guide-factors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.fit-guide-factors>div,.fit-guide-examples>article{padding:9px;border:1px solid #8ea9d04a;border-radius:8px}.fit-guide-factors b{display:block;margin-bottom:3px}.fit-guide-examples{display:grid;gap:8px}.fit-guide-example-head{display:flex;align-items:center;justify-content:space-between;gap:6px}.fit-guide-targets{display:flex;gap:8px;margin:6px 0;font-size:11px;color:var(--muted)}.fit-guide-targets b{color:var(--text)}.fit-guide-meter{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 36px;align-items:center;gap:5px;font-size:10px;margin-top:4px}.fit-guide-meter>b{text-align:right}.fit-guide-track{display:block;height:6px;background:#829acb35;border-radius:9px;overflow:hidden}.fit-guide-track i{display:block;height:100%;background:#55a18d;border-radius:9px}.fit-guide-meter:nth-last-child(-n+2) .fit-guide-track i{background:#d1a15d}.fit-guide-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}.fit-guide-actions button{min-height:34px;padding:6px 12px}
+@media(max-width:360px){dialog.fit-guide{padding:10px}.fit-guide section{padding:9px}.fit-guide-scale small{font-size:8px}}
