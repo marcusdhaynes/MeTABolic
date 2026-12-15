@@ -1809,3 +1809,6 @@ dialog.fit-guide{box-sizing:border-box;width:min(530px,calc(100vw - 24px));max-h
 .aurora-home .dashboard-summary-stack .schedule-blueprint .planner-auto{width:9cqw;font-size:2.05cqw;padding:0 .3cqw}
 dialog.schedule-repeat-dialog{width:min(340px,calc(100vw - 28px));max-height:calc(100dvh - 30px);overflow:auto}
 .schedule-repeat-dialog label[hidden]{display:none!important}.schedule-repeat-dialog .muted{font-size:12px;line-height:1.45}
+
+/* Single worldwide food search */
+.food-search-options{margin:3px 0 5px}.food-search-options summary{font-size:12px;cursor:pointer;color:var(--muted);padding:6px 0}.food-search-options .fields{margin-top:5px}.food-search-status{font-size:11px;margin:6px 0}.food-recipe-details{margin:5px 0;font-size:12px}.food-estimate-ingredient{padding:3px 0;color:var(--muted)}

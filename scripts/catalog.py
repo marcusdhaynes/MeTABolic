@@ -1,4 +1,5 @@
-import json,zipfile,urllib.request,io,math,pathlib,time
+import json,zipfile,urllib.request,io,math,pathlib,time,csv,re
+from global_foods import extend_catalog
 SOURCES=[
  ("SR Legacy","https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_sr_legacy_food_json_2018-04.zip"),
  ("Foundation Foods","https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_foundation_food_json_2026-10-29.zip"),
@@ -60,6 +61,7 @@ for name,url in SOURCES:
   print(name,'unavailable:',str(e))
   counts[name]=0
 if counts.get('SR Legacy',0)<6000:raise SystemExit('USDA SR Legacy catalog did not meet minimum coverage')
+extend_catalog(out,counts,fetch)
 pathlib.Path('public/catalog.json').write_text(json.dumps({'sources':counts,'items':out},ensure_ascii=False,separators=(',',':')),encoding='utf-8')
 print('Catalog counts:',counts,'total',len(out))
 
