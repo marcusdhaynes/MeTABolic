@@ -257,3 +257,6 @@ jobs:
                       raise
                   time.sleep(5)
           PY
+
+      - name: Verify actual Somniel public launch and release identity
+        run: node scripts/verify-public-entry.mjs

@@ -120,7 +120,71 @@ document.addEventListener('change',async e=>{if(e.target.id==='scan-image'&&e.ta
 if('scrollRestoration' in history)history.scrollRestoration='manual';window.addEventListener('hashchange',()=>{window.scrollTo({top:0,left:0,behavior:'instant'});render();});window.addEventListener('online',()=>syncClient?.run());document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncClient?.run()});
 // Show the real dashboard immediately; authentication and cloud refresh never gate the UI.
 render();document.documentElement.dataset.appReady='true';window.dispatchEvent(new Event('metabolic:app-ready'));
-if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>{if(navigator.onLine)reg.update().catch(()=>{})}).catch(()=>{});
+// A cached shell is kept atomic for offline operation. Detect the actual
+// controlling release and refresh the page once the replacement is installed.
+// Never clear site data or interrupt an unsaved form, drag, modal or setup.
+if('serviceWorker'in navigator){
+ const sw=navigator.serviceWorker,release=document.querySelector('meta[name=metabolic-build]')?.content||'';
+ const packaged=/^[a-f0-9]{12,64}$/i.test(release);
+ const native=window.Capacitor?.isNativePlatform?.()===true||location.protocol==='metabolic:';
+ let reg=null,pending=null,reloading=false,lastCheck=0,lastInteraction=performance.now(),checking=false;
+ const dirty=new Set(),pointers=new Set();
+ const interaction=()=>{lastInteraction=performance.now()};
+ for(const type of ['pointerdown','pointerup','pointercancel','keydown','input','change','submit'])document.addEventListener(type,e=>{
+  interaction();
+  if(type==='pointerdown')pointers.add(e.pointerId);
+  if(type==='pointerup'||type==='pointercancel')pointers.delete(e.pointerId);
+  if(type==='input'||type==='change'){const form=e.target.closest?.('form');if(form)dirty.add(form)}
+  // Successful forms are normally replaced by render() or closed; retained
+  // forms remain protected until their input is reset or the user leaves them.
+  if(type==='submit'){const form=e.target;setTimeout(()=>{if(!form.isConnected||!form.closest('dialog[open]')&&!form.matches(':focus-within')&&form.dataset.updateSafe==='true')dirty.delete(form)},0)}
+ },true);
+ document.addEventListener('reset',e=>dirty.delete(e.target),true);
+ const safe=()=>{
+  for(const form of dirty)if(!form.isConnected||form.closest('dialog:not([open])'))dirty.delete(form);
+  return !document.hidden&&document.documentElement.dataset.appReady==='true'&&setupStep<0&&!document.querySelector('dialog[open],.planner-drag-ghost,.tcg-drag-ghost')&&!dirty.size&&!pointers.size&&!document.activeElement?.matches('input,select,textarea,[contenteditable=true]')&&performance.now()-lastInteraction>=5000;
+ };
+ function persistBeforeReload(){
+  try{
+   if(syncClient){syncClient.changed();return syncClient.persist()===true}
+   if(accountId)return false;
+   const snapshot=JSON.stringify(data);localStorage.setItem('metabolic-v1',snapshot);return localStorage.getItem('metabolic-v1')===snapshot;
+  }catch{return false}
+ }
+ function probe(){
+  if(!packaged||native||!sw.controller)return;
+  const controller=sw.controller,channel=new MessageChannel();
+  const timeout=setTimeout(()=>channel.port1.close(),1000);
+  channel.port1.onmessage=e=>{
+   clearTimeout(timeout);channel.port1.close();
+   if(controller!==sw.controller)return;
+   const next=e.data?.release;
+   if(typeof next==='string'&&/^[a-f0-9]{12,64}$/i.test(next)){
+    document.documentElement.dataset.controllingRelease=next;
+    pending=next!==release?next:null;
+    document.documentElement.dataset.releaseState=pending?'pending-idle-refresh':'current';
+   }
+  };
+  try{controller.postMessage({type:'METABOLIC_SHELL_VERSION'},[channel.port2])}catch{clearTimeout(timeout);channel.port1.close()}
+ }
+ async function check(force=false){
+  if(!reg||checking||!navigator.onLine||(!force&&Date.now()-lastCheck<60000))return;
+  checking=true;lastCheck=Date.now();
+  try{await reg.update()}catch{}finally{checking=false;probe()}
+ }
+ sw.addEventListener('controllerchange',probe);
+ sw.register('./sw.js',{updateViaCache:'none'}).then(r=>{reg=r;probe();if(navigator.onLine)check(true)}).catch(()=>{});
+ if(packaged&&!native){
+  window.addEventListener('focus',()=>{probe();check()});
+  window.addEventListener('online',()=>check(true));
+  window.addEventListener('blur',()=>pointers.clear());
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){probe();check()}});
+  // A bounded periodic update check covers a long-running foreground tab.
+  setInterval(()=>{if(!document.hidden){check();if(pending&&safe()&&!reloading&&persistBeforeReload()){reloading=true;document.documentElement.dataset.releaseState='refreshing';location.reload()}}},1000);
+  // Diagnostic only: no banner, no Settings UI and no native updater changes.
+  document.documentElement.dataset.runningRelease=release;
+ }
+}
 
 // Native dialogs: dismiss on a genuine outside tap, not a drag that starts inside.
 let outsideDialog=null;

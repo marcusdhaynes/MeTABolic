@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
-import {cp,mkdtemp,readFile,rm} from 'node:fs/promises';
+import {cp,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,extname} from 'node:path';
 import http from 'node:http';
 import {versionShell} from './version-shell.mjs';
 const dir=await mkdtemp(join(tmpdir(),'metabolic-upgrade-'));
-let browser,server;
+let browser,server,secondDir;let servedDir=dir;
 try{
  await cp('public',dir,{recursive:true});
  const withAnatomy=process.argv.includes('--with-anatomy');
@@ -14,7 +14,7 @@ try{
  if(withAnatomy)assert.ok(assets['anatomy-engine.mjs'],'must test the packaged original 3D engine');
  let upgraded=false,networkDown=false,blockedRequests=0;const legacyWorker="self.addEventListener('install',e=>e.waitUntil(self.skipWaiting()));self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));self.addEventListener('fetch',e=>{if(e.request.url.endsWith('/app.mjs')||e.request.url.endsWith('/style.css'))e.respondWith(new Response('/* obsolete cached asset */',{headers:{'Content-Type':e.request.url.endsWith('.css')?'text/css':'text/javascript'}}))});";
  const types={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.jpg':'image/jpeg','.png':'image/png','.json':'application/json','.webmanifest':'application/manifest+json'};
- server=http.createServer(async(req,res)=>{if(networkDown){blockedRequests++;req.socket.destroy();return}try{const p=new URL(req.url,'http://localhost').pathname;res.setHeader('Cache-Control','no-store');if(!upgraded&&p==='/'){res.setHeader('Content-Type','text/html');res.end('<h1>Legacy</h1><script>navigator.serviceWorker.register("/sw.js")</script>');return}if(!upgraded&&p==='/sw.js'){res.setHeader('Content-Type','text/javascript');res.end(legacyWorker);return}const name=p==='/'?'index.html':p.slice(1);res.setHeader('Content-Type',types[extname(name)]||'application/octet-stream');res.end(await readFile(join(dir,name)))}catch{res.statusCode=404;res.end('not found')}});
+ server=http.createServer(async(req,res)=>{if(networkDown){blockedRequests++;req.socket.destroy();return}try{const p=new URL(req.url,'http://localhost').pathname;res.setHeader('Cache-Control','no-store');if(!upgraded&&p==='/'){res.setHeader('Content-Type','text/html');res.end('<h1>Legacy</h1><script>navigator.serviceWorker.register("/sw.js")</script>');return}if(!upgraded&&p==='/sw.js'){res.setHeader('Content-Type','text/javascript');res.end(legacyWorker);return}const name=p==='/'?'index.html':p.slice(1);res.setHeader('Content-Type',types[extname(name)]||'application/octet-stream');res.end(await readFile(join(servedDir,name)))}catch{res.statusCode=404;res.end('not found')}});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const url='http://127.0.0.1:'+server.address().port+'/';
  browser=await chromium.launch(withAnatomy?{args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'}),p=await context.newPage();
  await p.goto(url);await p.evaluate(()=>navigator.serviceWorker.ready);await p.waitForFunction(()=>!!navigator.serviceWorker.controller);
@@ -111,5 +111,28 @@ try{
   }finally{await broken.close()}
  }
  await fresh.close();
+ if(!withAnatomy){
+  networkDown=false;
+  secondDir=await mkdtemp(join(tmpdir(),'metabolic-next-'));
+  await cp('public',secondDir,{recursive:true});
+  const next=await versionShell(secondDir,'b'.repeat(40));
+  assert.notEqual(next.version,version);
+  // A real open tab on release A must advance to B without a user reload.
+  // While a draft exists the new worker may claim control, but the page
+  // must not refresh until the draft is removed.
+  await p.evaluate(()=>{const form=document.createElement('form');form.id='upgrade-draft-fixture';const input=document.createElement('input');form.append(input);document.body.append(form);input.value='unsaved';input.dispatchEvent(new Event('input',{bubbles:true}));input.focus()});
+  servedDir=secondDir;
+  await p.evaluate(async()=>{await (await navigator.serviceWorker.getRegistration()).update()});
+  await p.waitForFunction(()=>document.documentElement.dataset.releaseState==='pending-idle-refresh',{},{timeout:30000});
+  await p.waitForTimeout(5500);
+  assert.equal(await p.locator('meta[name=metabolic-build]').getAttribute('content'),'a'.repeat(40));
+  assert.equal(await p.locator('#upgrade-draft-fixture input').inputValue(),'unsaved');
+  await p.evaluate(()=>document.getElementById('upgrade-draft-fixture').remove());
+  await p.waitForFunction(()=>document.querySelector('meta[name=metabolic-build]')?.content==='b'.repeat(40)&&document.documentElement.dataset.appReady==='true',{},{timeout:30000});
+  assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('metabolic-v1')).target),2100);
+  assert.equal(await p.locator('[data-schedule-design=owner-blueprint-v3]').count(),1);
+  await p.waitForFunction(()=>document.documentElement.dataset.controllingRelease==='b'.repeat(40),{},{timeout:15000});
+  console.log('PASS active cached tab advances to next qualified release automatically; draft protected and journal preserved');
+ }
  console.log('PASS mobile upgrade from stale worker and legacy cache, three actual network-outage reloads, offline new tab and preserved journal');
-}finally{await browser?.close();if(server)await new Promise(r=>server.close(r));await rm(dir,{recursive:true,force:true})}
+}finally{await browser?.close();if(server)await new Promise(r=>server.close(r));await rm(dir,{recursive:true,force:true});if(secondDir)await rm(secondDir,{recursive:true,force:true})}

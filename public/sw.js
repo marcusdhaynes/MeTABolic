@@ -1,7 +1,7 @@
 const SCOPE=new URL(self.registration.scope);
 const OLD_PREFIX='metabolic-shell-v9:'+encodeURIComponent(SCOPE.href)+':';
 const PREFIX='metabolic-aurora-shell-v10:'+encodeURIComponent(SCOPE.href)+':';
-const BUILD='METABOLIC_BUILD_ID',CACHE=PREFIX+BUILD;
+const BUILD='METABOLIC_BUILD_ID',RELEASE='METABOLIC_RELEASE_SHA',CACHE=PREFIX+BUILD;
 const resolve=path=>new URL(path,SCOPE).href;
 const PACKAGED_ANATOMY=/* PACKAGED_ANATOMY */ [];
 const SHELL=[...PACKAGED_ANATOMY,'./index.html','./style.css','./metabolism.mjs','./aurora.mjs','./planner.mjs','./fitness-search.mjs','./exercise-score.mjs','./fitness-taxonomy.mjs','./fitness-facets.mjs','./fitness-facets.css','./fitness-anatomy.mjs','./fitness-ui.mjs','./somniel.mjs','./updates.mjs','./journal-sync.mjs','./somniel-identity.mjs','./somniel-panel.mjs','./somniel-account-manager.mjs','./media/aurora.svg','./motion.mjs','./dev-preview.mjs','./app.mjs','./core.mjs','./catalog.mjs','./catalog-config.mjs','./scanner.mjs','./icon.svg','./brand.svg','./brand-dark.svg','./media/strength.jpg','./media/bodyweight.jpg','./media/cardio.jpg','./media/lower-body.jpg','./media/workout-picker-approved-18101459.png','./manifest.webmanifest'].map(resolve);
@@ -24,7 +24,7 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
 // guessing from navigator.serviceWorker.ready or a cache name.
 self.addEventListener('message',event=>{
  if(event.data?.type==='METABOLIC_SHELL_VERSION'&&event.ports[0])
-  event.ports[0].postMessage({build:BUILD});
+  event.ports[0].postMessage({build:BUILD,release:RELEASE});
 });
 self.addEventListener('fetch',event=>{
  const req=event.request,url=new URL(req.url),index=resolve('./index.html');
