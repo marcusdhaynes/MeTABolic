@@ -1675,3 +1675,69 @@ dialog.exercise-tcg-legend .exercise-detail-heading h2{white-space:nowrap;overfl
 
 /* Override generic dashboard button treatments that otherwise flatten the dashed return zone. */
 .aurora-home .planner-schedule.schedule-blueprint .schedule-return-zone,.planner-page .planner-schedule.schedule-blueprint .schedule-return-zone{border:max(1px,.12cqw) dashed #c5e1ffbb;background:#30639b20;box-shadow:none;border-radius:2.2cqw}
+
+
+/* Dashboard-only owner layout: equal Today/Schedule panels, half-height schedule,
+   shared horizontal/vertical gap. The dedicated schedule retains its blueprint. */
+.schedule-return-short{display:none}
+.aurora-home .aurora-more{grid-template-columns:minmax(0,1fr);align-items:start;gap:var(--dashboard-card-gap)}
+.aurora-home .dashboard-summary-stack{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--dashboard-card-gap);min-width:0;align-self:start}
+.aurora-home .dashboard-summary-stack>.daily-summary,
+:root[data-theme=calm][data-page=today]:not([data-plan-screen]) .aurora-home .dashboard-summary-stack>.daily-summary{
+ box-sizing:border-box;width:100%;aspect-ratio:1421/519;min-height:0;min-width:0;max-height:none;
+ display:grid;grid-template-rows:auto minmax(0,1fr);gap:4px;padding:clamp(6px,2.2%,10px);align-content:stretch;container-type:inline-size;overflow:hidden
+}
+.aurora-home .dashboard-summary-stack>.daily-summary .glass-heading,
+:root[data-theme=calm][data-page=today]:not([data-plan-screen]) .aurora-home .dashboard-summary-stack>.daily-summary .glass-heading{margin:0;padding:0;gap:6px}
+.aurora-home .dashboard-summary-stack>.daily-summary .glass-heading .glass-icon{width:clamp(20px,8cqw,30px);height:clamp(20px,8cqw,30px)}
+.aurora-home .dashboard-summary-stack>.daily-summary .glass-heading .glyph{width:clamp(13px,4.8cqw,18px);height:clamp(13px,4.8cqw,18px)}
+.aurora-home .dashboard-summary-stack>.daily-summary .summary-metrics{min-height:0;gap:3px;align-items:stretch}
+.aurora-home .dashboard-summary-stack>.daily-summary .summary-metrics>div,
+:root[data-theme=calm][data-page=today]:not([data-plan-screen]) .aurora-home .dashboard-summary-stack>.daily-summary .summary-metrics>div{
+ min-width:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;align-content:center;justify-items:center;text-align:center;gap:2px;padding:2px 2px 7px
+}
+.aurora-home .dashboard-summary-stack>.daily-summary .summary-metrics .glyph{grid-row:auto;width:clamp(12px,5cqw,20px);height:clamp(12px,5cqw,20px)}
+.aurora-home .dashboard-summary-stack>.daily-summary .summary-metrics small{white-space:normal;font-size:clamp(8px,2.65cqw,11px);line-height:1.1}
+.aurora-home .dashboard-summary-stack>.daily-summary .summary-metrics b{font-size:clamp(10px,3.5cqw,15px);line-height:1.1;overflow-wrap:anywhere}
+.aurora-home .dashboard-summary-stack>.daily-summary .summary-metrics>div:not(:last-child):after,
+:root[data-theme=calm][data-page=today]:not([data-plan-screen]) .aurora-home .dashboard-summary-stack>.daily-summary .summary-metrics>div:not(:last-child):after{left:5px;right:5px;height:3px;bottom:0}
+.aurora-home .dashboard-summary-stack>.planner-schedule.schedule-blueprint{margin:0;align-self:start}
+.aurora-home .dashboard-summary-stack .schedule-blueprint-inner{aspect-ratio:1421/519;border-radius:4.25cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint{--left:3%;--right:3%;--headY:3%;--headH:16%;--dateY:3%;--dateH:16%;--weekY:22%;--weekH:30%;--poolLabelY:53%;--poolY:61%;--poolH:24%;--returnY:88%;--returnH:9%;--footerY:88%;--footerH:9%;--titleSize:3.55cqw;--labelSize:2.2cqw;--dayRadius:1.6cqw;--poolInset:1.1cqw;--poolTitle:2.15cqw;--countSize:2.6cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .planner-head{left:3%;right:49%;grid-template-columns:6.1cqw minmax(0,1fr) 10cqw;gap:1.2cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .planner-head .planner-emblem{width:6.1cqw;max-height:6.1cqw;border-radius:1.6cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .planner-emblem .planner-icon{width:3.8cqw;height:3.8cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .planner-head small{font-size:1.75cqw;margin-top:.12cqw;letter-spacing:.035em;white-space:nowrap}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .planner-text-button{font-size:2.35cqw;height:4.4cqw;padding:0 .5cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .planner-schedule-title{left:53%;right:3%;gap:.5cqw;justify-content:flex-end}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .planner-schedule-title small{font-size:2.15cqw;letter-spacing:-.025em}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .planner-auto{width:11.5cqw;height:4.4cqw;font-size:2.25cqw;padding:0 .4cqw;gap:.35cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .planner-auto .planner-icon{width:2.3cqw;height:2.3cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .planner-week-builder>div{grid-template-rows:2.5cqw minmax(0,1fr);gap:.45cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .schedule-token{gap:.25cqw;padding:.18cqw .05cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .schedule-token .planner-icon{width:3.45cqw;height:3.45cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .schedule-token b{font-size:1.95cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .planner-pool-label{height:7%;gap:.8cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .planner-pool-label>svg{width:2.4cqw;height:2.4cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .planner-pool-label b{font-size:2.05cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .planner-pool-label small{font-size:1.8cqw;padding-left:1.2cqw;margin-left:.4cqw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .schedule-pool{padding:.65cqw 1.1cqw;gap:1.4cqw;border-radius:1.8cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .schedule-pool-token{grid-template-columns:5.65cqw minmax(0,1fr) 1.2cqw;gap:1cqw;padding:.25cqw .9cqw;border-radius:1.4cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .schedule-calendar-art{width:5.65cqw;height:5.3cqw;padding-top:.7cqw;border-radius:.85cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .schedule-calendar-art i{top:-.75cqw;height:1.4cqw;width:.7cqw;left:1cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .schedule-calendar-art i+i{left:auto;right:1cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .schedule-calendar-art .planner-icon{width:3cqw;height:3cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .schedule-pool-copy{gap:.25cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .schedule-grip{grid-template-columns:repeat(2,.42cqw);gap:.35cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .schedule-grip i{width:.42cqw;height:.42cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .schedule-return-zone{left:3%;right:53%;padding:0 .6cqw;gap:.8cqw;font-size:2cqw;border-radius:1cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .schedule-return-symbol{width:3.2cqw;height:2.3cqw;border-radius:.6cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .schedule-return-symbol .planner-icon{width:1.8cqw;height:1.8cqw}
+.aurora-home .dashboard-summary-stack .schedule-return-long{display:none}
+.aurora-home .dashboard-summary-stack .schedule-return-short{display:inline;white-space:nowrap}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .planner-settings-link{left:49%;right:3%;padding:0 .5cqw;font-size:2cqw;white-space:nowrap}
+@media(min-width:861px){
+ .aurora-home .aurora-more{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .aurora-home .dashboard-summary-stack{grid-column:1;grid-row:1}
+ .aurora-home .aurora-more>.planner-calendar{grid-column:2;grid-row:1;align-self:stretch}
+}
