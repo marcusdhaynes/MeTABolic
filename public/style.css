@@ -1812,3 +1812,5 @@ dialog.schedule-repeat-dialog{width:min(340px,calc(100vw - 28px));max-height:cal
 
 /* Single worldwide food search */
 .food-search-options{margin:3px 0 5px}.food-search-options summary{font-size:12px;cursor:pointer;color:var(--muted);padding:6px 0}.food-search-options .fields{margin-top:5px}.food-search-status{font-size:11px;margin:6px 0}.food-recipe-details{margin:5px 0;font-size:12px}.food-estimate-ingredient{padding:3px 0;color:var(--muted)}
+
+.food-more-products{width:100%;margin-top:8px}
