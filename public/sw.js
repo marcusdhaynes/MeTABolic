@@ -42,7 +42,14 @@ self.addEventListener('fetch',event=>{
   // Do not depend on network status or a failing navigation fetch.
   // Browser service-worker update checks install the next release separately.
   const saved=await cache.match(nav?index:req);
-  if((nav||shell)&&saved)return saved;
+  if(nav&&saved){
+   // This response identity proves the installed cache actually supplied the
+   // document, independently of browser automation's navigation attribution.
+   const headers=new Headers(saved.headers);
+   headers.set('X-MeTABolic-Shell',BUILD);
+   return new Response(saved.body,{status:saved.status,statusText:saved.statusText,headers});
+  }
+  if(shell&&saved)return saved;
   if(oldModule){
    for(const key of (await caches.keys()).filter(k=>k.startsWith(PREFIX)&&k!==CACHE)){
     const exact=await (await caches.open(key)).match(req);

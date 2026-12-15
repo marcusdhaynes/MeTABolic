@@ -16,7 +16,7 @@ try{
  const types={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.jpg':'image/jpeg','.png':'image/png','.json':'application/json','.webmanifest':'application/manifest+json'};
  server=http.createServer(async(req,res)=>{if(networkDown){blockedRequests++;req.socket.destroy();return}try{const p=new URL(req.url,'http://localhost').pathname;if(p==='/'||p==='/index.html')documentRequests++;res.setHeader('Cache-Control','no-store');if(!upgraded&&p==='/'){res.setHeader('Content-Type','text/html');res.end('<h1>Legacy</h1><script>navigator.serviceWorker.register("/sw.js")</script>');return}if(!upgraded&&p==='/sw.js'){res.setHeader('Content-Type','text/javascript');res.end(legacyWorker);return}const name=p==='/'?'index.html':p.slice(1);res.setHeader('Content-Type',types[extname(name)]||'application/octet-stream');res.end(await readFile(join(servedDir,name)))}catch{res.statusCode=404;res.end('not found')}});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const url='http://127.0.0.1:'+server.address().port+'/';
- browser=await chromium.launch(withAnatomy?{args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'}),p=await context.newPage();
+ browser=await chromium.launch(withAnatomy?{args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});let p=await context.newPage();
  await p.goto(url);await p.evaluate(()=>navigator.serviceWorker.ready);await p.waitForFunction(()=>!!navigator.serviceWorker.controller);
  await p.evaluate(async()=>{localStorage.setItem('metabolic-v1',JSON.stringify({target:2100,uiRevision:7,theme:'calm'}));const c=await caches.open('metabolic-shell-v9:'+encodeURIComponent(location.origin+'/')+':old');await c.put(location.origin+'/index.html',new Response('<h1>Legacy</h1>'))});
  upgraded=true;await p.reload();await p.locator('html[data-app-ready=true]').waitFor();assert.equal(await p.locator('.aurora-home').count(),1);assert.equal(await p.locator('.brand-light').count(),0);assert.equal(await p.locator('html').getAttribute('data-theme'),'calm');assert.ok(await p.locator('.planner-calendar').count());assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('metabolic-v1')).target),2100);
@@ -44,23 +44,30 @@ try{
   return (await Promise.all(['index.html',assets['app.mjs'],assets['style.css'],'media/workout-picker-approved-18101459.png',...(withAnatomy?[assets['anatomy-engine.mjs'],'anatomy-surface.glb','anatomy-vocabulary.json','anatomy-licenses.txt']:[])].map(path=>cache.match(new URL(path,location.origin+'/').href)))).every(response=>response?.ok);
  },{version,assets,withAnatomy});
  assert.equal(cached,true,'controlling release must have its complete navigation and entry assets cached');
- // Prove that an ordinary online navigation is controlled before cutting
- // connectivity. Use a fresh same-scope URL rather than the first reload
- // of a document originally loaded through the legacy worker: Chromium
- // can inherit that document's reload/bypass state. Verify independently
- // that the origin did not receive the new document request.
+ // The legacy page above has independently proved real migration and
+ // controlling-worker identity. Start subsequent navigation tests in a
+ // normal new tab in the SAME profile; do not inherit Chromium's legacy
+ // document reload/bypass state. Keep all cached assets and journal data.
+ const legacyPage=p;p=await context.newPage();
  const beforeNavigation=documentRequests;
  const online=await p.goto(url+'?shell-qualification=installed',{waitUntil:'load'});
- assert.ok(online?.fromServiceWorker(),'ordinary online navigation must be served by the installed worker');
+ const requireCachedNavigation=async(response,label)=>{
+  assert.ok(response,label+' must have a document response');
+  const marker=await response.headerValue('x-metabolic-shell');
+  assert.equal(marker,version,label+' must be served by the actual installed release; browser attribution='+response.fromServiceWorker());
+ };
+ await requireCachedNavigation(online,'ordinary online navigation');
  assert.equal(documentRequests,beforeNavigation,'installed navigation must not fetch a document from the origin');
  await p.locator('html[data-app-ready=true]').waitFor();
  assert.equal(await p.locator('meta[name=metabolic-build]').getAttribute('content'),'a'.repeat(40));
  await p.waitForFunction(()=>document.documentElement.dataset.controllingRelease==='a'.repeat(40),{},{timeout:15000});
- // Keep the real reload tests under an unreachable origin; do not retry
- // or waive their service-worker assertions.
+ await legacyPage.close();
+ // Retain three real reloads under a physically unreachable origin. A
+ // worker-issued cache marker is stricter than a browser attribution flag:
+ // it is never emitted by the HTTP server or the legacy worker.
  const reload=async page=>{
   const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load'}),page.evaluate(()=>{location.reload()})]);
-  assert.ok(response?.fromServiceWorker(),'offline reload must be served by the installed worker: '+response?.url());
+  await requireCachedNavigation(response,'offline reload');
   return response;
  };
  // No requests can succeed at the server, including uncached probes.
@@ -72,16 +79,18 @@ try{
   assert.equal(await page.locator('.aurora-home').count(),1);assert.equal(await page.locator('.brand-light').count(),0);
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('metabolic-v1')).target),2100);
   assert.equal(await page.evaluate(()=>navigator.serviceWorker.controller?.state),'activated');
+  assert.equal(await page.locator('meta[name=metabolic-build]').getAttribute('content'),'a'.repeat(40));
+  assert.equal(documentRequests,beforeNavigation,'no document may be supplied by the origin during outage');
  };
  for(let i=0;i<3;i++){
   await reload(p);
   await checkOffline(p);
  }
  const fresh=await context.newPage(),response=await fresh.goto(url);
- assert.ok(response?.fromServiceWorker(),'offline new tab must be served by the actual worker');
+ await requireCachedNavigation(response,'offline new tab');
  await checkOffline(fresh);
  const indexed=await fresh.goto(url+'index.html?mobile-preview=1');
- assert.ok(indexed?.fromServiceWorker(),'offline direct index with query must be served by the worker');
+ await requireCachedNavigation(indexed,'offline direct index with query');
  await checkOffline(fresh);
  const artwork=await fresh.evaluate(async()=>{
   const r=await fetch('./media/workout-picker-approved-18101459.png');if(!r.ok)throw Error('Approved artwork unavailable offline');
