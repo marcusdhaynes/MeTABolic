@@ -1,5 +1,5 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {exerciseScores,overallExerciseScore,workoutScore,excluded,targetFit,projectedSelections} from '../public/exercise-score.mjs';import {applyAnatomySelection} from '../public/fitness-anatomy.mjs';
-const press={id:'p',name:'Press',category:'strength',mechanic:'compound',primaryMuscles:['chest'],secondaryMuscles:['triceps','shoulders']},curl={id:'c',name:'Curl',category:'strength',mechanic:'isolation',primaryMuscles:['biceps'],secondaryMuscles:['forearms']};
+import test from 'node:test';import assert from 'node:assert/strict';import {exerciseScores,overallExerciseScore,exerciseCost,exerciseManageability,workoutScore,excluded,targetFit,projectedSelections} from '../public/exercise-score.mjs';import {applyAnatomySelection} from '../public/fitness-anatomy.mjs';
+const press={id:'p',name:'Press',category:'strength',mechanic:'compound',level:'beginner',primaryMuscles:['chest'],secondaryMuscles:['triceps','shoulders']},curl={id:'c',name:'Curl',category:'strength',mechanic:'isolation',level:'beginner',primaryMuscles:['biceps'],secondaryMuscles:['forearms']};
 test('role counts and scores, multiple categories',()=>{const r=exerciseScores(press);assert.deepEqual(r.types,['Upper','Arms','Chest']);assert.equal(r.primary[0].score,8);assert.equal(r.secondary.length,2);assert.equal(r.secondary[0].score,5)});
 test('secondary vs primary and permanent exclusion',()=>{assert.ok(targetFit(press,{triceps:'light'})>targetFit(curl,{triceps:'light'}));assert.equal(excluded(press,{triceps:'eliminate'}),true);assert.equal(excluded(curl,{triceps:'eliminate'}),false);assert.equal(excluded({name:'unknown'},{triceps:'avoid'}),true)});
 test('duplicate and unrelated movements cannot inflate a chest deck',()=>{const a=workoutScore([press],'Chest');assert.ok(a.score>0&&a.score<=10);assert.ok(workoutScore([press,press],'Chest').score<=a.score);assert.ok(workoutScore([press,curl],'Chest').score<a.score);assert.equal(workoutScore([press],'Chest',{chest:'eliminate'}).score,null)});
@@ -16,12 +16,30 @@ test('overall contribution is bounded, category-aware and rewards documented dis
  for(const category of ['strength','stretching','cardio','plyometrics','strongman'])for(const mechanic of ['compound','isolation','']){const n=exerciseScores({...press,category,mechanic}).overall;assert.ok(Number.isInteger(n)&&n>=0&&n<=10)}
 });
 
-test('absolute scale supports all whole numbers without manufacturing weak catalog entries',()=>{
+
+test('whole-number anchors distinguish low return from excellent manageable coverage',()=>{
  const rating=(score,muscle='chest')=>({score,muscle,role:'primary'});
- const narrow=score=>overallExerciseScore({known:true,kind:'strength',types:['Upper','Chest'],primary:[rating(score)],secondary:[]});
- assert.equal(narrow(0),0);assert.equal(narrow(4),1);assert.equal(narrow(6),2);assert.equal(narrow(8),3);
- const broad=overallExerciseScore({known:true,kind:'strength',types:['Full'],primary:[rating(10)],secondary:Array.from({length:6},(_,i)=>rating(10,'secondary-'+i))});
- assert.equal(broad,10);
+ const weak={known:true,kind:'strength',primary:[rating(2)],secondary:[rating(1,'triceps')],difficulty:10,demand:10};
+ const ideal={known:true,kind:'strength',primary:[rating(10),rating(10,'shoulders')],secondary:[rating(9,'triceps'),rating(8,'forearms'),rating(8,'middle back')],difficulty:2,demand:3};
+ assert.equal(overallExerciseScore(weak),1);
+ assert.equal(overallExerciseScore(ideal),10);
+ assert.equal(overallExerciseScore({...weak,primary:[rating(0)],secondary:[]}),0);
+ const hard={...ideal,difficulty:9},demanding={...ideal,demand:9};
+ assert.ok(overallExerciseScore(hard)<overallExerciseScore(ideal));
+ assert.ok(overallExerciseScore(demanding)<overallExerciseScore(ideal));
+ assert.ok(overallExerciseScore({...hard,demand:9})<overallExerciseScore(hard));
+ const narrow=score=>overallExerciseScore({known:true,kind:'strength',primary:[rating(score)],secondary:[],difficulty:2,demand:3});
  const values=Array.from({length:11},(_,i)=>narrow(i));assert.ok(values.every((v,i)=>Number.isInteger(v)&&(!i||v>=values[i-1])));
- const deck=workoutScore([press,curl],'Upper');assert.ok(Number.isInteger(deck.score));
+});
+test('difficulty and physical demand independently lower the same movement score',()=>{
+ const easy={...press,level:'beginner',equipment:'machine'},hard={...easy,level:'expert'},demanding={...easy,category:'powerlifting'};
+ assert.ok(exerciseScores(easy).overall>exerciseScores(hard).overall);
+ assert.ok(exerciseScores(easy).overall>exerciseScores(demanding).overall);
+ assert.ok(exerciseScores(easy).overall>exerciseScores({...easy,secondaryMuscles:[]}).overall);
+ assert.equal(exerciseScores(easy).primary[0].score,exerciseScores(hard).primary[0].score);
+ assert.ok(exerciseCost(hard).difficulty>exerciseCost(easy).difficulty);
+ assert.ok(exerciseCost(demanding).demand>exerciseCost(easy).demand);
+ assert.ok(exerciseManageability(exerciseCost(easy))>exerciseManageability(exerciseCost(hard)));
+ assert.ok(workoutScore([easy],'Chest').score>workoutScore([hard],'Chest').score);
+ assert.ok(Number.isInteger(workoutScore([press,curl],'Upper').score));
 });
