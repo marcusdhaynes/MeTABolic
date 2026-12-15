@@ -125,6 +125,9 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    outputs:
+      engine_sha256: ${{ steps.integrity.outputs.engine_sha256 }}
+      shell_version: ${{ steps.integrity.outputs.shell_version }}
     permissions:
       contents: read
       pages: read
@@ -147,6 +150,20 @@ jobs:
         run: node scripts/check-data.mjs
       - name: Version the complete Aurora application shell
         run: node scripts/version-shell.mjs public && node --check public/sw.js
+      - name: Record integrity of the qualified packaged renderer
+        id: integrity
+        run: |
+          python3 - <<'PY'
+          import glob, hashlib, os, re
+          paths = glob.glob('public/anatomy-engine-release-*.mjs')
+          assert len(paths) == 1, paths
+          version = re.search(r'-release-([a-f0-9]{16})\.mjs$', paths[0]).group(1)
+          with open(paths[0], 'rb') as f:
+              digest = hashlib.sha256(f.read()).hexdigest()
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              out.write('engine_sha256=' + digest + '\n')
+              out.write('shell_version=' + version + '\n')
+          PY
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
@@ -169,6 +186,8 @@ jobs:
       - name: Verify published redesign and commit
         env:
           PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+          EXPECTED_ENGINE_SHA: ${{ needs.package.outputs.engine_sha256 }}
+          EXPECTED_SHELL_VERSION: ${{ needs.package.outputs.shell_version }}
         run: |
           python3 - <<'PY'
           import os, time, urllib.request
@@ -182,6 +201,10 @@ jobs:
                           return response.read().decode()
                   html = get('')
                   import re
+                  version = os.environ['EXPECTED_SHELL_VERSION']
+                  assert re.fullmatch(r'[a-f0-9]{16}', version), version
+                  def module(name):
+                      return get(name + '-release-' + version + '.mjs')
                   css = get(re.search(r'href="(style-release-[a-f0-9]+\.css)"',html).group(1))
                   app = get(re.search(r'src="(app-release-[a-f0-9]+\.mjs)"',html).group(1))
                   assert 'class="brand-light"' not in html
@@ -192,7 +215,7 @@ jobs:
                   assert '--dashboard-card-gap:8px' in css and '--dashboard-panel-width:360px' not in css
                   assert 'scrollbar-width:none !important' in css and '::-webkit-scrollbar' in css
                   assert 'id="metabolic-scrollbar-policy"' in html
-                  assert 'motionAfter' in get('motion.mjs') and 'mobile-preview' in get('dev-preview.mjs')
+                  assert 'motionAfter' in module('motion') and 'mobile-preview' in module('dev-preview')
                   assert 'class="aurora-home"' in app and 'four-dials' in app and 'workoutGallery' in app
                   fitness = get(re.search(r'fitness-ui-release-[a-f0-9]+\.mjs', app).group(0))
                   assert 'fit-anatomy-controls' in fitness and 'fit-mode-pill' in fitness and 'fit-target-segment' in fitness
@@ -201,7 +224,9 @@ jobs:
                   assert engine_name in worker and 'PACKAGED_ANATOMY=["./' in worker
                   assert 'createAnatomyView' in get(engine_name)
                   import hashlib
-                  assert hashlib.sha256(get(engine_name).encode()).hexdigest() == 'fbde1ecff01b15a3eb198fed16ded5e17930a08dd4429b1091b338e386229715'
+                  expected_engine = os.environ['EXPECTED_ENGINE_SHA']
+                  assert re.fullmatch(r'[a-f0-9]{64}', expected_engine), expected_engine
+                  assert hashlib.sha256(get(engine_name).encode()).hexdigest() == expected_engine
                   with urllib.request.urlopen(base + 'anatomy-surface.glb?verify=' + sha, timeout=30) as mesh:
                       assert hashlib.sha256(mesh.read()).hexdigest() == 'ce9859de013c2ee9713dbe3158275208b57be1b4ff31957eca87195b991c0ab1'
                   with urllib.request.urlopen(base + 'anatomy-vocabulary.json?verify=' + sha, timeout=30) as vocab:
@@ -213,9 +238,12 @@ jobs:
                       assert hashlib.sha256(artwork.read()).hexdigest() == '18101459a70f11422db323cd63d8c3bb13ca57e791daa0000fd1cd09933e901b'
                   assert 'exercise-detail-card' in fitness and 'exercise-tcg' in planner and 'exercisePool' in planner
                   assert '#ffdf32' in css and 'dialog.exercise-detail-card::backdrop' in css
+                  assert 'data-schedule-design="owner-blueprint-v3"' in planner and 'schedule-calendar-art' in planner and 'Drag &amp; drop planner' in planner
+                  assert 'schedule-return-zone' in planner and 'moveSchedule' in planner and 'schedule-blueprint' in css
+                  assert 'exercise-score-release-' + version + '.mjs' in worker
                   assert 'Create Workout' not in planner
                   assert 'aspect-ratio:504/722' in css and 'max-height:none' in css
-                  assert 'FRUITS' in get('metabolism.mjs') and 'shapePanel' in get('aurora.mjs')
+                  assert 'FRUITS' in module('metabolism') and 'shapePanel' in module('aurora')
                   assert 'id="header-quick"' in html and 'horizon-header' in html
                   for name in ('strength','bodyweight','cardio','lower-body'):
                       with urllib.request.urlopen(base + 'media/' + name + '.jpg?verify=' + sha, timeout=15) as photo:

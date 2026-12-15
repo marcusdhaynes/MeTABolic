@@ -1666,3 +1666,9 @@ dialog.exercise-tcg-legend .exercise-detail-heading h2{white-space:nowrap;overfl
 .schedule-blueprint .schedule-pool-copy b{grid-column:auto!important}
 .schedule-blueprint .schedule-pool-token,.schedule-blueprint .schedule-token{transition:opacity .15s,outline-color .15s}
 .schedule-blueprint button:focus-visible{outline:2px solid #e3f9ff;outline-offset:1px}
+
+/* Reference schedule: retain calendar depth and color even at compact scale. */
+.schedule-blueprint .schedule-calendar-art{box-shadow:inset 0 0 .65cqw #f0eeff65,0 .25cqw .6cqw #23466d60}
+.schedule-blueprint .schedule-pool-token:disabled{opacity:1;cursor:default}
+.schedule-blueprint .schedule-pool-token:disabled .schedule-pool-copy b{opacity:.72}
+.schedule-blueprint .schedule-token:not(.unassigned){box-shadow:inset 0 0 1.65cqw var(--schedule-glow),0 0 .75cqw var(--schedule-glow),0 .18cqw .8cqw #1f34704a}
