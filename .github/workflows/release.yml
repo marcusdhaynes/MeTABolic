@@ -265,7 +265,43 @@ jobs:
                   time.sleep(5)
           PY
 
-      - name: Test public launch verifier against documented redirects and invalid releases
+  public-entry:
+    name: Public delivery / ${{ matrix.host }}
+    needs: [deploy]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - host: apex
+            url: https://somniel.com/metabolic/
+          - host: www
+            url: https://www.somniel.com/metabolic/
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24'
+      - name: Test strict public delivery verifier
         run: node scripts/verify-public-entry.mjs --self-test
-      - name: Verify actual Somniel public launch and release identity
+      - name: Verify actual public entry and published release
+        env:
+          PUBLIC_ENTRY_URL: ${{ matrix.url }}
         run: node scripts/verify-public-entry.mjs
+      - name: Record network diagnostics on failure
+        if: failure()
+        env:
+          PUBLIC_ENTRY_URL: ${{ matrix.url }}
+        run: |
+          host="$(node -p 'new URL(process.env.PUBLIC_ENTRY_URL).hostname')"
+          getent ahosts "$host" || true
+          for family in -4 -6; do
+            curl "$family" --silent --show-error --head --location --max-redirs 5 --proto '=https' --proto-redir '=https' --connect-timeout 8 --max-time 15 --write-out '\nHTTP %{http_code} final %{url_effective}\n' "$PUBLIC_ENTRY_URL" || true
+          done
+          echo "::error::Public delivery failed for $host. Pages publication is separate; retry this failed job after the route is restored."
