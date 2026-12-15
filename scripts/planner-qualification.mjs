@@ -33,8 +33,18 @@ for(const board of [meal,work]){
  assert.equal(g.label,'');assert.ok(Math.abs(g.width-34)<1&&Math.abs(g.height-34)<1);assert.ok(Math.abs(g.slotCenter-g.bubbleCenter)<1,JSON.stringify(g));assert.ok(Math.abs(g.iconX)<1&&Math.abs(g.iconY)<1,JSON.stringify(g));
 }
 await p.setViewportSize({width:1280,height:900});
-const geometry=await p.evaluate(()=>{const r=s=>document.querySelector(s).getBoundingClientRect(),t=r('.dashboard-summary-stack>.daily-summary'),w=r('.dashboard-summary-stack>.planner-schedule'),c=r('.aurora-more>.planner-calendar');return {sameWidth:Math.abs(t.width-w.width)<1&&Math.abs(c.width-w.width)<1,sameHeight:Math.abs(t.height-w.height)<1,halfHeight:Math.abs(w.width/w.height-1421/519)<.02,top:Math.abs(t.top-c.top)<1,verticalGap:w.top-t.bottom,horizontalGap:c.left-w.right}});
-assert.ok(geometry.sameWidth&&geometry.sameHeight&&geometry.halfHeight&&geometry.top&&Math.abs(geometry.verticalGap-8)<1&&Math.abs(geometry.horizontalGap-8)<1,JSON.stringify(geometry));await p.setViewportSize({width:390,height:844});
+const checkCalendarStack=async()=>{
+ const geometry=await p.evaluate(()=>{const r=s=>document.querySelector(s).getBoundingClientRect(),t=r('.dashboard-summary-stack>.daily-summary'),w=r('.dashboard-summary-stack>.planner-schedule'),c=r('.aurora-more>.planner-calendar'),inner=r('.dashboard-summary-stack .schedule-blueprint-inner');return {sameWidth:Math.abs(t.width-w.width)<1&&Math.abs(c.width-w.width)<1,sameHeight:Math.abs(t.height-w.height)<1,sharedHeight:Math.abs(c.height-t.height-w.height-8)<1,top:Math.abs(t.top-c.top)<1,bottom:Math.abs(w.bottom-c.bottom)<1,innerHeight:Math.abs(inner.height-w.height)<1,verticalGap:w.top-t.bottom,horizontalGap:c.left-w.right}});
+ assert.ok(geometry.sameWidth&&geometry.sameHeight&&geometry.sharedHeight&&geometry.top&&geometry.bottom&&geometry.innerHeight&&Math.abs(geometry.verticalGap-8)<1&&Math.abs(geometry.horizontalGap-8)<1,JSON.stringify(geometry));
+ assert.equal(await p.locator('.aurora-more>.planner-calendar h2').textContent(),'Calendar');
+};
+await checkCalendarStack();
+// Test the actual changing calendar grid across a full year, including months
+// with different week counts, then restore the originally selected day.
+const calendar=p.locator('.aurora-more>.planner-calendar');
+for(let i=0;i<12;i++){await calendar.getByRole('button',{name:'Next month'}).click();await checkCalendarStack()}
+await calendar.locator('.planner-month-nav').getByRole('button',{name:'Today',exact:true}).click();
+await checkCalendarStack();await p.setViewportSize({width:390,height:844});
 await meal.locator('[data-board=pick]').first().click();await meal.locator('[data-drop-id=first] [data-board=drop]').click();assert.equal(await meal.locator('.planner-slot.filled').count(),1);await meal.locator('[data-board=pick]').nth(1).click();await meal.locator('[data-drop-id=new]').click();assert.equal(await meal.locator('.planner-slot.filled').count(),2);assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('metabolic-v1')).foods.length),2);
 await p.setViewportSize({width:390,height:1200});await work.evaluate(el=>el.scrollIntoView({block:'start'}));
 const source=work.locator('[data-drag-kind=workout]').first(),target=work.locator('[data-drop-id=first]'),hold=target.locator('[data-auto-hold]');

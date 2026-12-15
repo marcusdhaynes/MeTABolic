@@ -1737,7 +1737,24 @@ dialog.exercise-tcg-legend .exercise-detail-heading h2{white-space:nowrap;overfl
 .aurora-home .dashboard-summary-stack .schedule-return-short{display:inline;white-space:nowrap}
 .aurora-home .dashboard-summary-stack .schedule-blueprint .planner-settings-link{left:49%;right:3%;padding:0 .5cqw;font-size:2cqw;white-space:nowrap}
 @media(min-width:861px){
- .aurora-home .aurora-more{grid-template-columns:repeat(2,minmax(0,1fr))}
- .aurora-home .dashboard-summary-stack{grid-column:1;grid-row:1}
- .aurora-home .aurora-more>.planner-calendar{grid-column:2;grid-row:1;align-self:stretch}
+ /* One row owns the shared outer height. The calendar can grow for longer
+    months; the equal-height left panels follow it rather than leaving a gap.
+    The minimum preserves the previous compact proportions when possible. */
+ .aurora-home .aurora-more{grid-template-columns:repeat(2,minmax(0,1fr));container-type:inline-size}
+ .aurora-home .dashboard-summary-stack{
+  grid-column:1;grid-row:1;align-self:stretch;
+  min-height:calc((100cqw - var(--dashboard-card-gap)) * .3652357495 + var(--dashboard-card-gap));
+  grid-template-rows:repeat(2,minmax(0,1fr))
+ }
+ .aurora-home .dashboard-summary-stack>.daily-summary,
+ :root[data-theme=calm][data-page=today]:not([data-plan-screen]) .aurora-home .dashboard-summary-stack>.daily-summary{
+  height:100%;aspect-ratio:auto;min-height:0;align-self:stretch
+ }
+ .aurora-home .dashboard-summary-stack>.planner-schedule.schedule-blueprint{height:100%;min-height:0;align-self:stretch}
+ .aurora-home .dashboard-summary-stack .schedule-blueprint-inner{height:100%;aspect-ratio:auto}
+ .aurora-home .aurora-more>.planner-calendar{
+  grid-column:2;grid-row:1;align-self:stretch;box-sizing:border-box;
+  grid-template-rows:auto auto minmax(min-content,1fr) auto;align-content:stretch
+ }
+ .aurora-home .aurora-more>.planner-calendar .planner-month-grid{grid-template-rows:auto;grid-auto-rows:minmax(27px,1fr)}
 }
