@@ -17,9 +17,10 @@ export function exerciseCost(e={},types=[]){
 }
 export function exerciseManageability(profile={}){
  const difficulty=numeric(profile.difficulty,5),demand=numeric(profile.demand,5);
- // No penalty for beginner-level skill or modest physical demand; larger
- // costs progressively reduce return, even for broad compound movements.
- return clamp(1-.48*Math.max(0,difficulty-2)/8-.40*Math.max(0,demand-3)/7,.12,1);
+ // Ordinary skill and demand together cost at most 15%; unusually high
+ // simultaneous costs incur an additional nonlinear penalty.
+ const skill=Math.max(0,difficulty-2)/8,effort=Math.max(0,demand-3)/7;
+ return clamp(1-.08*skill**1.6-.07*effort**1.6-.35*skill**2*effort**2,.5,1);
 }
 export const SCORE_TYPES=['Full','Upper','Lower','Arms','Chest','Legs','Cardio','Stretch','Core'];
 export function exerciseScores(e={}){
@@ -32,21 +33,26 @@ export function exerciseScores(e={}){
  const direct=kind==='stretch'?7:kind==='cardio'?6:category==='plyometrics'?7:mechanic==='isolation'?9:mechanic==='compound'||kind==='power'?8:7;
  const indirect=kind==='stretch'?3:kind==='cardio'||category==='plyometrics'?4:mechanic==='isolation'?3:mechanic==='compound'||kind==='power'?5:4;
  const rated=(ms,score,role)=>ms.map(muscle=>({muscle,score,role}));
- const r={types,kind,primary:rated(primary,direct,'primary'),secondary:rated(secondary,indirect,'secondary'),support,known:primary.length>0&&Array.isArray(e.secondaryMuscles),...exerciseCost(e,types)};
+ // Structural loading proxy, not a judgment of equipment efficacy. Band-only
+ // lower-body compound work has less predictable heavy-load progression.
+ const stimulusFactor=category==='strength'&&mechanic==='compound'&&clean(e.equipment)==='bands'&&primary.some(m=>lower.includes(m))?.88:kind==='cardio'?.8:1;
+ const r={types,kind,stimulusFactor,primary:rated(primary,direct,'primary'),secondary:rated(secondary,indirect,'secondary'),support,known:primary.length>0&&Array.isArray(e.secondaryMuscles),...exerciseCost(e,types)};
  return {...r,overall:overallExerciseScore(r)};
 }
-// Overall usefulness = effective documented muscle coverage × manageability.
-// Rank distinct targets by contribution; extra targets have diminishing
-// returns. Use one reference across categories for muscular usefulness.
+// Absolute muscular usefulness; contribution combines role count and
+// effectiveness, with diminishing returns for additional targets.
 export function overallExerciseScore(r){
  if(!r.known||!r.primary.length)return null;
  const normalized=x=>numeric(x.score,0)/10;
  const quality=r.primary.reduce((sum,x)=>sum+normalized(x),0)/r.primary.length;
- const contribution=(rows,weight)=>rows.map(normalized).sort((a,b)=>b-a).reduce((sum,x,i)=>sum+weight*x*.94**i,0);
- const dose=contribution(r.primary,1)+contribution(r.secondary,.75);
- if(dose===0)return 0;
- const benefit=Math.min(1,dose/2)*(.75+.25*quality);
- return clamp(Math.round(10*benefit*exerciseManageability(r)),1,10);
+ const contribution=(rows,weight)=>rows.map(normalized).sort((a,b)=>b-a).reduce((sum,x,i)=>sum+weight*x*.90**i,0);
+ const dose=contribution(r.primary,1)+contribution(r.secondary,.9);
+ const factor=typeof r.stimulusFactor==='number'&&Number.isFinite(r.stimulusFactor)?clamp(r.stimulusFactor,0,1):1;
+ const benefit=Math.min(1,(dose/2.55)**.85)*(.9+.1*quality)*factor;
+ // A perfect rating requires exceptional breadth, strong targets and
+ // manageable difficulty/demand, not merely rounding up.
+ const ceiling=dose>=2.8&&quality>=.8&&numeric(r.difficulty,5)<=2&&numeric(r.demand,5)<=5&&factor===1?10:9;
+ return clamp(Math.round(10*benefit*exerciseManageability(r)),1,ceiling);
 }
 export function cleanSelections(value){return Object.fromEntries(Object.entries(value&&typeof value==='object'?value:{}).filter(([k,v])=>/^[a-z ]+\|(left|right)$/.test(k)&&['target','light','avoid','eliminate'].includes(v)))}
 export function projectedSelections(value){const out={},rank={target:1,light:2,avoid:3,eliminate:4};for(const [key,v] of Object.entries(value||{})){const m=key.split('|')[0];if(rank[v]&&(!out[m]||rank[v]>rank[out[m]]))out[m]=v}return out}

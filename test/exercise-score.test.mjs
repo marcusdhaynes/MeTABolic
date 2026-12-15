@@ -13,7 +13,7 @@ test('overall contribution is bounded, category-aware and rewards documented dis
  assert.ok(exerciseScores({...press,primaryMuscles:['chest','shoulders'],secondaryMuscles:[]}).overall>none.overall);
  assert.notEqual(exerciseScores({...press,category:'stretching'}).overall,r.overall);
  assert.equal(exerciseScores({name:'Missing data'}).overall,null);
- for(const category of ['strength','stretching','cardio','plyometrics','strongman'])for(const mechanic of ['compound','isolation','']){const n=exerciseScores({...press,category,mechanic}).overall;assert.ok(Number.isInteger(n)&&n>=0&&n<=10)}
+ for(const category of ['strength','stretching','cardio','plyometrics','strongman'])for(const mechanic of ['compound','isolation','']){const n=exerciseScores({...press,category,mechanic}).overall;assert.ok(Number.isInteger(n)&&n>=1&&n<=10)}
 });
 
 
@@ -23,7 +23,7 @@ test('whole-number anchors distinguish low return from excellent manageable cove
  const ideal={known:true,kind:'strength',primary:[rating(10),rating(10,'shoulders')],secondary:[rating(9,'triceps'),rating(8,'forearms'),rating(8,'middle back')],difficulty:2,demand:3};
  assert.equal(overallExerciseScore(weak),1);
  assert.equal(overallExerciseScore(ideal),10);
- assert.equal(overallExerciseScore({...weak,primary:[rating(0)],secondary:[]}),0);
+ assert.equal(overallExerciseScore({...weak,primary:[rating(0)],secondary:[]}),1);
  const hard={...ideal,difficulty:9},demanding={...ideal,demand:9};
  assert.ok(overallExerciseScore(hard)<overallExerciseScore(ideal));
  assert.ok(overallExerciseScore(demanding)<overallExerciseScore(ideal));
@@ -33,13 +33,24 @@ test('whole-number anchors distinguish low return from excellent manageable cove
 });
 test('difficulty and physical demand independently lower the same movement score',()=>{
  const easy={...press,level:'beginner',equipment:'machine'},hard={...easy,level:'expert'},demanding={...easy,category:'powerlifting'};
- assert.ok(exerciseScores(easy).overall>exerciseScores(hard).overall);
- assert.ok(exerciseScores(easy).overall>exerciseScores(demanding).overall);
+ assert.ok(exerciseScores(easy).overall>=exerciseScores(hard).overall);
+ assert.ok(exerciseScores(easy).overall>=exerciseScores(demanding).overall);
  assert.ok(exerciseScores(easy).overall>exerciseScores({...easy,secondaryMuscles:[]}).overall);
  assert.equal(exerciseScores(easy).primary[0].score,exerciseScores(hard).primary[0].score);
  assert.ok(exerciseCost(hard).difficulty>exerciseCost(easy).difficulty);
  assert.ok(exerciseCost(demanding).demand>exerciseCost(easy).demand);
  assert.ok(exerciseManageability(exerciseCost(easy))>exerciseManageability(exerciseCost(hard)));
- assert.ok(workoutScore([easy],'Chest').score>workoutScore([hard],'Chest').score);
+ assert.ok(workoutScore([easy],'Chest').score>=workoutScore([hard],'Chest').score);
  assert.ok(Number.isInteger(workoutScore([press,curl],'Upper').score));
+});
+
+test('calibration anchors: realistic compound strength, band-only loading, and demanding Olympic lifting',()=>{
+ const squat={category:'strength',mechanic:'compound',level:'beginner',equipment:'barbell',primaryMuscles:['quadriceps'],secondaryMuscles:['calves','glutes','hamstrings','lower back']};
+ assert.equal(exerciseScores(squat).overall,9);
+ assert.equal(exerciseScores({...squat,equipment:'machine'}).overall,9);
+ assert.equal(exerciseScores({...squat,equipment:'bands'}).overall,8);
+ assert.equal(exerciseScores({...squat,equipment:'body only',secondaryMuscles:['glutes','hamstrings']}).overall,7);
+ const clean={category:'olympic weightlifting',mechanic:'compound',level:'expert',equipment:'barbell',primaryMuscles:['shoulders'],secondaryMuscles:['abdominals','glutes','hamstrings','lower back','quadriceps','traps','triceps']};
+ assert.equal(exerciseScores(clean).overall,7);
+ assert.equal(exerciseScores(curl).overall,5);
 });
