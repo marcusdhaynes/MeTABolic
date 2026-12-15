@@ -52,7 +52,10 @@ export function overallExerciseScore(r){
  // A perfect rating requires exceptional breadth, strong targets and
  // manageable difficulty/demand, not merely rounding up.
  const ceiling=dose>=2.8&&quality>=.8&&numeric(r.difficulty,5)<=2&&numeric(r.demand,5)<=5&&factor===1?10:9;
- return clamp(Math.round(10*benefit*exerciseManageability(r)),1,ceiling);
+ const raw=clamp(Math.round(10*benefit*exerciseManageability(r)),1,ceiling);
+ // Fixed seven-band presentation: legacy 3–9 become 1–7.
+ // Future outliers saturate at the endpoints; unknown remains null.
+ return clamp(raw-2,1,7);
 }
 export function cleanSelections(value){return Object.fromEntries(Object.entries(value&&typeof value==='object'?value:{}).filter(([k,v])=>/^[a-z ]+\|(left|right)$/.test(k)&&['target','light','avoid','eliminate'].includes(v)))}
 export function projectedSelections(value){const out={},rank={target:1,light:2,avoid:3,eliminate:4};for(const [key,v] of Object.entries(value||{})){const m=key.split('|')[0];if(rank[v]&&(!out[m]||rank[v]>rank[out[m]]))out[m]=v}return out}

@@ -8,12 +8,12 @@ test('category and rating bounds',()=>{for(const category of ['strength','stretc
 
 test('overall contribution is bounded, category-aware and rewards documented distinct targets',()=>{
  const r=exerciseScores(press),none=exerciseScores({...press,secondaryMuscles:[]}),one=exerciseScores({...press,secondaryMuscles:['triceps']});
- assert.ok(r.overall>one.overall&&one.overall>none.overall);
+ assert.ok(r.overall>=one.overall&&one.overall>=none.overall&&r.overall>none.overall);
  assert.equal(exerciseScores({...press,primaryMuscles:['chest','chest'],secondaryMuscles:['triceps','shoulders','chest','triceps']}).overall,r.overall);
  assert.ok(exerciseScores({...press,primaryMuscles:['chest','shoulders'],secondaryMuscles:[]}).overall>none.overall);
  assert.notEqual(exerciseScores({...press,category:'stretching'}).overall,r.overall);
  assert.equal(exerciseScores({name:'Missing data'}).overall,null);
- for(const category of ['strength','stretching','cardio','plyometrics','strongman'])for(const mechanic of ['compound','isolation','']){const n=exerciseScores({...press,category,mechanic}).overall;assert.ok(Number.isInteger(n)&&n>=1&&n<=10)}
+ for(const category of ['strength','stretching','cardio','plyometrics','strongman'])for(const mechanic of ['compound','isolation','']){const n=exerciseScores({...press,category,mechanic}).overall;assert.ok(Number.isInteger(n)&&n>=1&&n<=7)}
 });
 
 
@@ -22,11 +22,11 @@ test('whole-number anchors distinguish low return from excellent manageable cove
  const weak={known:true,kind:'strength',primary:[rating(2)],secondary:[rating(1,'triceps')],difficulty:10,demand:10};
  const ideal={known:true,kind:'strength',primary:[rating(10),rating(10,'shoulders')],secondary:[rating(9,'triceps'),rating(8,'forearms'),rating(8,'middle back')],difficulty:2,demand:3};
  assert.equal(overallExerciseScore(weak),1);
- assert.equal(overallExerciseScore(ideal),10);
+ assert.equal(overallExerciseScore(ideal),7);
  assert.equal(overallExerciseScore({...weak,primary:[rating(0)],secondary:[]}),1);
  const hard={...ideal,difficulty:9},demanding={...ideal,demand:9};
- assert.ok(overallExerciseScore(hard)<overallExerciseScore(ideal));
- assert.ok(overallExerciseScore(demanding)<overallExerciseScore(ideal));
+ assert.ok(overallExerciseScore(hard)<=overallExerciseScore(ideal));
+ assert.ok(overallExerciseScore(demanding)<=overallExerciseScore(ideal));
  assert.ok(overallExerciseScore({...hard,demand:9})<overallExerciseScore(hard));
  const narrow=score=>overallExerciseScore({known:true,kind:'strength',primary:[rating(score)],secondary:[],difficulty:2,demand:3});
  const values=Array.from({length:11},(_,i)=>narrow(i));assert.ok(values.every((v,i)=>Number.isInteger(v)&&(!i||v>=values[i-1])));
@@ -46,11 +46,11 @@ test('difficulty and physical demand independently lower the same movement score
 
 test('calibration anchors: realistic compound strength, band-only loading, and demanding Olympic lifting',()=>{
  const squat={category:'strength',mechanic:'compound',level:'beginner',equipment:'barbell',primaryMuscles:['quadriceps'],secondaryMuscles:['calves','glutes','hamstrings','lower back']};
- assert.equal(exerciseScores(squat).overall,9);
- assert.equal(exerciseScores({...squat,equipment:'machine'}).overall,9);
- assert.equal(exerciseScores({...squat,equipment:'bands'}).overall,8);
- assert.equal(exerciseScores({...squat,equipment:'body only',secondaryMuscles:['glutes','hamstrings']}).overall,7);
+ assert.equal(exerciseScores(squat).overall,7);
+ assert.equal(exerciseScores({...squat,equipment:'machine'}).overall,7);
+ assert.equal(exerciseScores({...squat,equipment:'bands'}).overall,6);
+ assert.equal(exerciseScores({...squat,equipment:'body only',secondaryMuscles:['glutes','hamstrings']}).overall,5);
  const clean={category:'olympic weightlifting',mechanic:'compound',level:'expert',equipment:'barbell',primaryMuscles:['shoulders'],secondaryMuscles:['abdominals','glutes','hamstrings','lower back','quadriceps','traps','triceps']};
- assert.equal(exerciseScores(clean).overall,7);
- assert.equal(exerciseScores(curl).overall,5);
+ assert.equal(exerciseScores(clean).overall,5);
+ assert.equal(exerciseScores(curl).overall,3);
 });
