@@ -11,16 +11,23 @@ export function exerciseScores(e={}){
  const r={types,kind,primary:rated(primary,direct,'primary'),secondary:rated(secondary,indirect,'secondary'),support,known:primary.length>0&&Array.isArray(e.secondaryMuscles)};
  return {...r,overall:overallExerciseScore(r)};
 }
-// One bounded 0–10 estimate of total documented exercise contribution.
- // Mean primary effectiveness dominates; additional distinct targets add
- // diminishing coverage, never an unlimited muscle-count bonus. Overlapping
- // type labels (e.g. Upper/Arms/Chest) never count as additional muscles.
+// Absolute, whole-number contribution scale. Muscle count and effectiveness
+// both matter; a narrowly targeted exercise is not an ineffective exercise.
+// It can receive a high role rating while covering less total musculature.
 export function overallExerciseScore(r){
  if(!r.known||!r.primary.length)return null;
- const mean=r.primary.reduce((s,x)=>s+x.score/10,0)/r.primary.length;
- const coverage=rows=>1-rows.reduce((remaining,x)=>remaining*(1-x.score/10),1);
- const [quality,primary,secondary]=r.kind==='cardio'||r.kind==='stretch'?[.75,.20,.05]:r.types.includes('Full')?[.55,.30,.15]:[.65,.25,.10];
- return Math.round(100*(quality*mean+primary*coverage(r.primary)+secondary*coverage(r.secondary)))/10;
+ const normalized=x=>Math.max(0,Math.min(10,Number(x.score)||0))/10;
+ const quality=r.primary.reduce((sum,x)=>sum+normalized(x),0)/r.primary.length;
+ // Sort each distinct role by effectiveness; each additional target has
+ // 94% of the preceding target's weight. Secondary contribution is 70%
+ // of equivalent primary contribution. Never count overlapping type labels.
+ const contribution=(rows,weight)=>rows.map(normalized).sort((a,b)=>b-a).reduce((sum,x,i)=>sum+weight*x*.94**i,0);
+ const dose=contribution(r.primary,1)+contribution(r.secondary,.7);
+ // Lower contribution references for cardio/stretch respect their narrower
+ // documented roles. They do not claim to measure endurance or flexibility.
+ const reference=r.kind==='stretch'?1.8:r.kind==='cardio'?2.2:2.8;
+ const breadth=r.types.includes('Full')?1.05:1;
+ return Math.round(10*Math.min(1,dose/reference*breadth)*(.85+.15*quality));
 }
 export function cleanSelections(value){return Object.fromEntries(Object.entries(value&&typeof value==='object'?value:{}).filter(([k,v])=>/^[a-z ]+\|(left|right)$/.test(k)&&['target','light','avoid','eliminate'].includes(v)))}
 export function projectedSelections(value){const out={},rank={target:1,light:2,avoid:3,eliminate:4};for(const [key,v] of Object.entries(value||{})){const m=key.split('|')[0];if(rank[v]&&(!out[m]||rank[v]>rank[out[m]]))out[m]=v}return out}
@@ -36,5 +43,5 @@ export function workoutScore(entries,type,selection={}){
   for(const x of hits)dose[x.muscle]=1-(1-(dose[x.muscle]||0))*(1-x.score/10);
  }
  const weights=permitted.map(m=>selection[m]==='target'?2:1),coverage=permitted.length?permitted.reduce((s,m,i)=>s+(dose[m]||0)*weights[i],0)/weights.reduce((s,w)=>s+w,0):goals.length?0:Math.min(1,relevant/3);
- return {score:rows.length&&known&&!blocked?Math.round(100*(.8*coverage+.2*relevant/rows.length))/10:null,type:kind,muscles:[...all],coverage,known,total:rows.length,blocked};
+ return {score:rows.length&&known&&!blocked?Math.round(10*(.8*coverage+.2*relevant/rows.length)):null,type:kind,muscles:[...all],coverage,known,total:rows.length,blocked};
 }

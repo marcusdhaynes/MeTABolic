@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises
  const {exerciseScores,workoutScore}=await import('../public/exercise-score.mjs');
  const {readFile:readExerciseCatalog}=await import('node:fs/promises');
  const catalogForScores=JSON.parse(await readExerciseCatalog(new URL('../public/exercises.json',import.meta.url),'utf8'));
- let qualifiedScores=0;
- for(const exercise of catalogForScores.items){const r=exerciseScores(exercise);if(!Number.isFinite(r.overall)||r.overall<0||r.overall>10)throw Error('Missing or invalid overall exercise score '+exercise.id);if(![...r.primary,...r.secondary].every(x=>Number.isInteger(x.score)&&x.score>=0&&x.score<=10))throw Error('Invalid exercise score '+exercise.id);const d=workoutScore([exercise]);if(d.score!==null&&(!Number.isFinite(d.score)||d.score<0||d.score>10))throw Error('Invalid workout score '+exercise.id);qualifiedScores++}
+ let qualifiedScores=0;const overallHistogram=Array(11).fill(0);
+ for(const exercise of catalogForScores.items){const r=exerciseScores(exercise);if(!Number.isInteger(r.overall)||r.overall<0||r.overall>10)throw Error('Missing or invalid overall exercise score '+exercise.id);if(![...r.primary,...r.secondary].every(x=>Number.isInteger(x.score)&&x.score>=0&&x.score<=10))throw Error('Invalid exercise score '+exercise.id);const d=workoutScore([exercise]);if(d.score!==null&&(!Number.isInteger(d.score)||d.score<0||d.score>10))throw Error('Invalid workout score '+exercise.id);overallHistogram[r.overall]++;qualifiedScores++}
  if(qualifiedScores<800)throw Error('Incomplete rated exercise catalog: '+qualifiedScores);
- console.log('PASS all '+qualifiedScores+' exercise rating records and deck score bounds');
+ const occupied=overallHistogram.filter(n=>n>0).length;
+ if(occupied<6||!overallHistogram.slice(0,5).some(Boolean)||!overallHistogram.slice(9).some(Boolean))throw Error('Exercise scores compressed: '+JSON.stringify(overallHistogram));
+ console.log('PASS all '+qualifiedScores+' whole-number exercise ratings and deck score bounds; distribution '+JSON.stringify(overallHistogram));
