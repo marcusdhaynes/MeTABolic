@@ -1039,8 +1039,8 @@ html,body,#main,.fit-table-scroll{overflow-anchor:none;scroll-behavior:auto}
 
 
 /* Workout Pool category rail and optically centered single workout slot. */
-.workout-board .workout-pool-tabs{display:flex;flex-flow:row nowrap;align-items:center;gap:3px;overflow-x:auto;overflow-y:hidden;min-width:0;width:100%;padding:2px 1px 4px;scrollbar-width:none;overscroll-behavior-x:contain}
-.workout-board .workout-pool-tabs button{flex:1 0 auto;min-width:0;min-height:23px;padding:3px 6px;font-size:10px;line-height:1.1;white-space:nowrap;text-align:center}
+:is(.workout-board,.meal-board) .workout-pool-tabs{display:flex;flex-flow:row nowrap;align-items:center;gap:3px;overflow-x:auto;overflow-y:hidden;min-width:0;width:100%;padding:2px 1px 4px;scrollbar-width:none;overscroll-behavior-x:contain}
+:is(.workout-board,.meal-board) .workout-pool-tabs button{flex:1 0 auto;min-width:0;min-height:23px;padding:3px 6px;font-size:10px;line-height:1.1;white-space:nowrap;text-align:center}
 .workout-board .workout-single-slot{justify-content:center;position:relative}
 .workout-board .workout-single-slot .planner-slot-pair{position:relative;display:block;width:min(42%,136px);min-width:96px}
 .planner-page .workout-board .workout-single-slot .planner-slot-pair{width:min(42%,156px)}
@@ -1053,21 +1053,21 @@ html,body,#main,.fit-table-scroll{overflow-anchor:none;scroll-behavior:auto}
 .workout-board .planner-view-switch .planner-create-workout{margin-left:auto;white-space:nowrap}
 .planner-pool-help{padding:15px}
 .planner-pool-help p{font-size:13px;line-height:1.5}
-@media(max-width:590px){.workout-board .workout-pool-tabs{gap:2px}.workout-board .workout-pool-tabs button{font-size:9px;padding:3px 4px;min-height:22px}.workout-board .planner-view-switch .planner-create-workout{padding-inline:6px;font-size:10px}}
-@media(max-width:360px){.workout-board .workout-pool-tabs button{font-size:8px;padding-inline:3px}}
+@media(max-width:590px){:is(.workout-board,.meal-board) .workout-pool-tabs{gap:2px}:is(.workout-board,.meal-board) .workout-pool-tabs button{font-size:9px;padding:3px 4px;min-height:22px}.workout-board .planner-view-switch .planner-create-workout{padding-inline:6px;font-size:10px}}
+@media(max-width:360px){:is(.workout-board,.meal-board) .workout-pool-tabs button{font-size:8px;padding-inline:3px}}
 
 
 /* One compact category rail, with an independent fixed layout selector. */
-.workout-board .workout-pool-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px;min-width:0;width:100%;direction:ltr}
-.workout-board .workout-pool-controls .workout-pool-tabs{grid-column:1;grid-row:1;min-width:0;width:100%;box-sizing:border-box;overflow-x:auto;overflow-y:hidden;flex-wrap:nowrap;align-items:center;padding:2px 1px;scroll-behavior:auto;scroll-snap-type:none;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
-.workout-board .workout-pool-controls .workout-pool-tabs button{flex:0 0 auto}
-.workout-board .workout-view-pill{grid-column:2;grid-row:1;display:grid;grid-template-columns:repeat(3,24px);align-items:center;gap:1px;padding:2px;margin:0;box-sizing:border-box;flex:none;border:1px solid #a9d8ff75;border-radius:999px;background:linear-gradient(155deg,#6ca9e859,#2759928c);box-shadow:inset 0 1px 5px #dcf1ff25}
-.workout-board .workout-view-pill button{display:grid;place-items:center;box-sizing:border-box;width:24px;height:24px;min-height:24px;padding:0;margin:0;border-radius:999px;border:1px solid transparent;background:transparent;box-shadow:none;line-height:1;transform:none!important;transition:none}
-.workout-board .workout-view-pill button[aria-pressed=true]{background:linear-gradient(140deg,#51dcdd70,#285d9670);border-color:#a9fff5;box-shadow:inset 0 0 5px #9bf9ef44;color:var(--text)}
-.workout-board .workout-view-pill .planner-icon{display:block;width:15px;height:15px;margin:0;stroke-width:1.8;pointer-events:none}
+:is(.workout-board,.meal-board) .workout-pool-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px;min-width:0;width:100%;direction:ltr}
+:is(.workout-board,.meal-board) .workout-pool-controls .workout-pool-tabs{grid-column:1;grid-row:1;min-width:0;width:100%;box-sizing:border-box;overflow-x:auto;overflow-y:hidden;flex-wrap:nowrap;align-items:center;padding:2px 1px;scroll-behavior:auto;scroll-snap-type:none;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+:is(.workout-board,.meal-board) .workout-pool-controls .workout-pool-tabs button{flex:0 0 auto}
+:is(.workout-board,.meal-board) .workout-view-pill{grid-column:2;grid-row:1;display:grid;grid-template-columns:repeat(3,24px);align-items:center;gap:1px;padding:2px;margin:0;box-sizing:border-box;flex:none;border:1px solid #a9d8ff75;border-radius:999px;background:linear-gradient(155deg,#6ca9e859,#2759928c);box-shadow:inset 0 1px 5px #dcf1ff25}
+:is(.workout-board,.meal-board) .workout-view-pill button{display:grid;place-items:center;box-sizing:border-box;width:24px;height:24px;min-height:24px;padding:0;margin:0;border-radius:999px;border:1px solid transparent;background:transparent;box-shadow:none;line-height:1;transform:none!important;transition:none}
+:is(.workout-board,.meal-board) .workout-view-pill button[aria-pressed=true]{background:linear-gradient(140deg,#51dcdd70,#285d9670);border-color:#a9fff5;box-shadow:inset 0 0 5px #9bf9ef44;color:var(--text)}
+:is(.workout-board,.meal-board) .workout-view-pill .planner-icon{display:block;width:15px;height:15px;margin:0;stroke-width:1.8;pointer-events:none}
 .workout-board .workout-pool-footer{display:flex;justify-content:flex-end;min-width:0}
 .workout-board .workout-pool-footer .planner-create-workout{font-size:10px;line-height:1.1;min-height:23px;padding:3px 8px;white-space:nowrap}
-@media(max-width:360px){.workout-board .workout-pool-controls{gap:2px}.workout-board .workout-view-pill{grid-template-columns:repeat(3,22px);padding:1px}.workout-board .workout-view-pill button{width:22px;height:22px;min-height:22px}.workout-board .workout-view-pill .planner-icon{width:14px;height:14px}}
+@media(max-width:360px){:is(.workout-board,.meal-board) .workout-pool-controls{gap:2px}:is(.workout-board,.meal-board) .workout-view-pill{grid-template-columns:repeat(3,22px);padding:1px}:is(.workout-board,.meal-board) .workout-view-pill button{width:22px;height:22px;min-height:22px}:is(.workout-board,.meal-board) .workout-view-pill .planner-icon{width:14px;height:14px}}
 
 
 /* Reversible fitness workspace: full-width artwork or a balanced split view. */
@@ -1852,3 +1852,13 @@ dialog.schedule-repeat-dialog{width:min(340px,calc(100vw - 28px));max-height:cal
 @media(max-width:610px){.food-grid .food-right-column{grid-column:1;gap:10px}.food-compact-result.food-search-result{column-gap:5px}.food-compact-result .food-quantity-controls{grid-template-columns:40px minmax(45px,70px) 25px}}
 
 .food-compact-result .food-result-chips{grid-column:1;grid-row:1}.food-compact-result .food-tab-badge{grid-column:2;grid-row:1}.food-compact-result .food-result-title{grid-column:1;grid-row:2}.food-compact-result .food-result-kcal{grid-column:2;grid-row:2}.food-compact-result .food-result-data-source{grid-column:1;grid-row:3}.food-compact-result .food-quantity-controls{grid-column:2;grid-row:3}.food-compact-result .food-attribution-chip{padding:1px 4px!important;max-width:100%;text-align:left;font-weight:500;min-height:17px!important;border-color:transparent;background:transparent}.food-compact-result .food-attribution-chip[aria-pressed=true]{border-color:#8bdfd7;background:#5baaaa55}.food-favorite-entry button:first-child[aria-pressed=true]{color:var(--text)}
+
+/* Saved Meals shares the Workout Pool's category rail and segmented view selector. */
+.meal-board .meal-pool-tabs .meal-customize{display:grid;place-items:center;width:25px;min-width:25px;min-height:23px;padding:2px;flex:none}
+.meal-board .meal-pool-tabs .meal-customize .planner-icon{width:16px;height:16px}
+.meal-pool-tabs [data-custom-meal-section]{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.meal-pool-tabs .section-holding{border-color:#b6f6ed!important;box-shadow:inset 0 0 5px #89e5e870!important;cursor:grab}
+.meal-pool-tabs .section-lifted{opacity:.4;cursor:grabbing}
+.meal-section-drag-ghost{position:fixed;z-index:10001;pointer-events:none;transform:translate(-50%,-50%);border:1px solid #a9fff5;border-radius:7px;padding:5px 9px;font-size:10px;white-space:nowrap;color:#effdff;background:linear-gradient(145deg,#4d8eaa,#2f597c);box-shadow:0 4px 12px #06172980}
+.meal-section-menu.planner-dialog{position:fixed;z-index:10002;display:grid;gap:4px;margin:0;padding:5px;min-width:112px;width:auto;max-width:calc(100vw - 16px);border:1px solid #a9d8ff80;border-radius:9px;background:linear-gradient(155deg,#466b96,#263f61);box-shadow:0 5px 18px #081c3f80;color:#f3f8ff}
+.meal-section-menu button{font-size:12px;min-height:30px;text-align:left;padding:5px 10px;border-radius:5px;background:#a9d8ff12;color:inherit}.meal-section-menu button[data-section-action=delete]{color:#ffb7c6}
