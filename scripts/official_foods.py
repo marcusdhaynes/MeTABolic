@@ -2,10 +2,10 @@
 import io,zipfile,re,html,http.cookiejar,urllib.request,urllib.parse,xml.etree.ElementTree as ET
 from xlsx_rows import sheets,cell
 from national_foods import food,number
-FR='https://ciqual.anses.fr/cms/sites/default/files/inline-files/Table%20Ciqual%202025_ENG_2025_11_03.xlsx'
+FR='https://zenodo.org/records/17550133/files/Table%20Ciqual%202025_ENG_2025_11_03.xlsx?download=1'
 FR_NAMES='https://zenodo.org/records/17550133/files/alim_2025_11_03.xml?download=1'
 AU='https://www.foodstandards.gov.au/sites/default/files/2025-09/AUSNUT%202023%20-%20Food%20nutrient%20profiles.xlsx?v=20250903'
-JP='https://www.mext.go.jp/content/20230428-mxt_kagsei-mext_01110_012.xlsx'
+JP='https://www.mext.go.jp/content/20260327-mxt_kagsei-mext-000029402_02.xlsx'
 def clean(v):return ' '.join(str(v or '').replace('µ','u').replace('μ','u').strip().split()).lower()
 def num(v):
  if isinstance(v,str):v=v.strip().replace(',','.')
@@ -82,8 +82,11 @@ def german_download():
  home=read(origin+'/').decode('utf-8','replace');token=re.search(r'[?&]token=([A-Za-z0-9-]{8,})',home)
  page=read(origin+'/download'+('?token='+token.group(1) if token else '')).decode('utf-8','replace')
  match=re.search(r'(?:href|src)="([^"]*BLS[^"]*\.zip[^"]*)"',page,re.I)
- if not match:raise ValueError('BLS public download link not found')
- url=urllib.parse.urljoin(origin,html.unescape(match.group(1)))
+ if match:url=urllib.parse.urljoin(origin,html.unescape(match.group(1)))
+ else:
+  token=token or re.search(r'[?&]token=([A-Za-z0-9-]{8,})',page)
+  if not token:raise ValueError('BLS public download link not found')
+  url=origin+'/assets/uploads/BLS_4_0_2025_DE.zip?token='+token.group(1)
  if urllib.parse.urlparse(url).hostname not in ('blsdb.de','www.blsdb.de'):raise ValueError('Unexpected BLS download host')
  return read(url)
 def australia(blob):
@@ -112,8 +115,23 @@ def australia(blob):
     if x:rows.append(x);seen.add(id)
    break
  return rows
+INDB='https://www.anuvaad.org.in/wp-content/uploads/2020/07/Anuvaad_INDB_2024.11.xlsx'
+def india(blob):
+ data=next(sheets(blob))[1]
+ headers={str(v or '').strip().lower():i for i,v in enumerate(data[0])}
+ if not {'food_code','food_name','energy_kcal'}<=headers.keys():raise ValueError('INDB header not identified')
+ mapping={'kcal':('energy_kcal',1),'protein':('protein_g',1),'fat':('fat_g',1),'carbs':('carb_g',1),'fiber':('fibre_g',1),'saturatedFat':('sfa_mg',.001),'sodium':('sodium_mg',1),'calcium':('calcium_mg',1),'iron':('iron_mg',1),'magnesium':('magnesium_mg',1),'potassium':('potassium_mg',1),'zinc':('zinc_mg',1),'vitaminC':('vitc_mg',1),'folate':('folate_ug',1)}
+ cols={k:(headers[h],factor) for k,(h,factor) in mapping.items() if h in headers}
+ rows=[];seen=set()
+ for r in data[1:]:
+  id=cell(r,headers['food_code']);name=cell(r,headers['food_name'])
+  if not id or not name or id in seen:continue
+  aliases=re.findall(r'\(([^()]+)\)',str(name))
+  x=food('indb:'+str(id),name,'india','Anuvaad Indian Nutrient Databank (INDB) 2024.11','https://www.anuvaad.org.in/indian-nutrient-databank/',row_values(r,cols),aliases)
+  if x:rows.append(x);seen.add(id)
+ return rows
 def extend_official(out,counts,fetch):
- for title,load,minimum in [('France Ciqual 2025',lambda:france(fetch),3000),('Japan MEXT 2023',lambda:japan(fetch(JP)),2000),('Australia AUSNUT 2023',lambda:australia(fetch(AU)),3000),('Germany BLS 4.0',lambda:germany(german_download()),6000)]:
+ for title,load,minimum in [('France Ciqual 2025',lambda:france(fetch),3000),('Japan MEXT 2023',lambda:japan(fetch(JP)),2000),('Australia AUSNUT 2023',lambda:australia(fetch(AU)),3000),('Germany BLS 4.0',lambda:germany(german_download()),6000),('India INDB 2024.11',lambda:india(fetch(INDB)),900)]:
   try:
    rows=load()
    if len({x['id'] for x in rows})<minimum:raise ValueError('qualified '+str(len(rows))+' of minimum '+str(minimum))
