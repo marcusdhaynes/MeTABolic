@@ -1854,11 +1854,13 @@ dialog.schedule-repeat-dialog{width:min(340px,calc(100vw - 28px));max-height:cal
 .food-compact-result .food-result-chips{grid-column:1;grid-row:1}.food-compact-result .food-tab-badge{grid-column:2;grid-row:1}.food-compact-result .food-result-title{grid-column:1;grid-row:2}.food-compact-result .food-result-kcal{grid-column:2;grid-row:2}.food-compact-result .food-result-data-source{grid-column:1;grid-row:3}.food-compact-result .food-quantity-controls{grid-column:2;grid-row:3}.food-compact-result .food-attribution-chip{padding:1px 4px!important;max-width:100%;text-align:left;font-weight:500;min-height:17px!important;border-color:transparent;background:transparent}.food-compact-result .food-attribution-chip[aria-pressed=true]{border-color:#8bdfd7;background:#5baaaa55}.food-favorite-entry button:first-child[aria-pressed=true]{color:var(--text)}
 
 /* Saved Meals shares the Workout Pool's category rail and segmented view selector. */
-.meal-board .meal-pool-tabs .meal-customize{display:grid;place-items:center;width:25px;min-width:25px;min-height:23px;padding:2px;flex:none}
-.meal-board .meal-pool-tabs .meal-customize .planner-icon{width:16px;height:16px}
-.meal-pool-tabs [data-custom-meal-section]{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-.meal-pool-tabs .section-holding{border-color:#b6f6ed!important;box-shadow:inset 0 0 5px #89e5e870!important;cursor:grab}
-.meal-pool-tabs .section-lifted{opacity:.4;cursor:grabbing}
+:is(.meal-board,.workout-board) .workout-pool-tabs .section-customize{display:grid;place-items:center;width:25px;min-width:25px;min-height:23px;padding:2px;flex:none}
+:is(.meal-board,.workout-board) .workout-pool-tabs .section-customize .planner-icon{width:16px;height:16px}
+.workout-pool-tabs [data-custom-section]{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.workout-pool-tabs .section-holding{border-color:#b6f6ed!important;box-shadow:inset 0 0 5px #89e5e870!important;cursor:grab}
+.workout-pool-tabs .section-lifted{opacity:.4;cursor:grabbing}
 .meal-section-drag-ghost{position:fixed;z-index:10001;pointer-events:none;transform:translate(-50%,-50%);border:1px solid #a9fff5;border-radius:7px;padding:5px 9px;font-size:10px;white-space:nowrap;color:#effdff;background:linear-gradient(145deg,#4d8eaa,#2f597c);box-shadow:0 4px 12px #06172980}
 .meal-section-menu.planner-dialog{position:fixed;z-index:10002;display:grid;gap:4px;margin:0;padding:5px;min-width:112px;width:auto;max-width:calc(100vw - 16px);border:1px solid #a9d8ff80;border-radius:9px;background:linear-gradient(155deg,#466b96,#263f61);box-shadow:0 5px 18px #081c3f80;color:#f3f8ff}
 .meal-section-menu button{font-size:12px;min-height:30px;text-align:left;padding:5px 10px;border-radius:5px;background:#a9d8ff12;color:inherit}.meal-section-menu button[data-section-action=delete]{color:#ffb7c6}
+
+.section-exercise-list{display:grid;gap:5px;max-height:190px;overflow:auto;border:1px solid #a9d8ff50;border-radius:8px;padding:8px}.section-exercise-list legend{font-size:11px}.section-exercise-list label{display:flex;align-items:center;gap:6px;font-size:11px}.section-exercise-list input[type=checkbox]{width:15px;height:15px;min-height:0;flex:none;margin:0}
