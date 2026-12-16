@@ -49,3 +49,7 @@ def extend_national(out,counts,fetch):
    out.extend(rows);counts[title]=len(rows);print(title,len(rows),'eligible source records')
   except Exception as e:
    counts[title]=0;print('National source unavailable:',title,e)
+
+ # Imported late to keep the canonical record helper available to the official adapters.
+ from official_foods import extend_official
+ extend_official(out,counts,fetch)

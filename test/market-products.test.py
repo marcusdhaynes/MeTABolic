@@ -14,4 +14,24 @@ class MarketTests(unittest.TestCase):
   self.assertEqual(len(rows),1);self.assertEqual(rows[0]['market'],'indonesia');self.assertEqual(rows[0]['nutrients']['kcal'],130);self.assertNotIn('image',rows[0])
   rows=n.uk(json.dumps({'foods':[{'id':'cofid:1','source':'uk_cofid','name':'Bread','energyKcal':250,'proteinG':9,'fibreG':5},{'id':'us:1','source':'usda_fndds','name':'Bread','energyKcal':250}]}).encode())
   self.assertEqual(len(rows),1);self.assertEqual(rows[0]['market'],'united-kingdom')
+ def test_official_workbook_parsers(self):
+  import sys,io,zipfile
+  sys.path.insert(0,str(P.parent))
+  from xlsx_rows import sheets
+  from official_foods import ciqual
+  from xml.sax.saxutils import escape
+  def book(rows,name):
+   data=io.BytesIO()
+   ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+   with zipfile.ZipFile(data,'w') as z:
+    z.writestr('xl/workbook.xml','<workbook xmlns="'+ns+'" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="'+name+'" r:id="r1"/></sheets></workbook>')
+    z.writestr('xl/_rels/workbook.xml.rels','<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Target="worksheets/sheet1.xml"/></Relationships>')
+    xml='<worksheet xmlns="'+ns+'"><sheetData>'
+    for i,row in enumerate(rows,1):
+     xml+='<row r="'+str(i)+'">'+''.join('<c r="'+chr(65+j)+str(i)+'" t="inlineStr"><is><t>'+escape(str(v))+'</t></is></c>' for j,v in enumerate(row))+'</row>'
+    z.writestr('xl/worksheets/sheet1.xml',xml+'</sheetData></worksheet>')
+   return data.getvalue()
+  b=book([['','','','','','','alim_code','name','','Energy, Regulation EU No 1169 2011 (kcal 100g)','Protein (g 100g)'],['','','','','','','1','Bread','','200','8']],'food composition')
+  self.assertEqual(list(sheets(b))[0][1][1][7],'Bread')
+  rows=ciqual(b,{'1':'Pain'});self.assertEqual(rows[0]['market'],'france');self.assertEqual(rows[0]['aliases'],['Pain']);self.assertEqual(rows[0]['nutrients']['kcal'],200)
 if __name__=='__main__':unittest.main()
