@@ -44,16 +44,27 @@ export function foodCategory(query){const q=foodSearchText(query);return priorit
 export function canonicalFoodQuery(query){const q=foodSearchText(query),tag=foodCategory(q);if(tag)return canonicalTerms.get(tag)||tag.replace(/^[a-z]+:/,'').replace(/-/g,' ');return q.split(' ').map(w=>{const t=priorityCategories.get(w)||categories.get(w);return t?(canonicalTerms.get(t)||t.replace(/^[a-z]+:/,'').replace(/-/g,' ')):w}).join(' ')}
 export function categoryAliases(tag){return categoryTerms.get(tag)||[]}
 export function loadFoodTaxonomy(rows){for(const row of Array.isArray(rows)?rows:[])if(Array.isArray(row)&&row.length>1)addCategory(row[0],row.slice(1).filter(x=>typeof x==='string'))}
-export const FOOD_FAVORITE_TYPES=['restaurant','store','brand','market','other'];
+export const FOOD_FAVORITE_TYPES=['market','other','store','restaurant','brand'];
 export function foodFavoriteId(type,name,market=''){return [type,foodSearchText(name),market].join('|')}
 export function cleanFoodFavorites(values){const out=new Map();for(const x of Array.isArray(values)?values:[]){if(!x||!FOOD_FAVORITE_TYPES.includes(x.type)||typeof x.name!=='string'||!x.name.trim()||x.name.length>100)continue;const market=FOOD_MARKETS.some(([k])=>k===x.market)?x.market:'';if(x.type==='market'&&!market)continue;const name=x.name.trim(),id=foodFavoriteId(x.type,name,market);const tag=typeof x.tag==='string'&&/^[\p{L}\p{N}:-]{1,100}$/u.test(x.tag)?x.tag:'';out.set(id,{id,type:x.type,name,market,tag})}return [...out.values()].slice(0,200)}
 export function favoriteMatches(food,fav){if(!fav)return true;const n=foodSearchText(fav.name),eq=v=>foodSearchText(v)===n,tagEq=v=>fav.tag&&String(v)===fav.tag;
  if(fav.type==='market')return food.market===fav.market||(food.countries||[]).includes('en:'+fav.market);
  if(fav.type==='store')return (food.stores||[]).some(eq)||(food.storeTags||[]).some(tagEq);
  if(fav.type==='brand')return String(food.brand||'').split(',').some(eq)||(food.brandTags||[]).some(tagEq);
- return [food.restaurant,food.brand,food.name,...(fav.type==='other'?[food.source]:[])].filter(Boolean).map(foodSearchText).some(s=>(' '+s+' ').includes(' '+n+' '));
+ return [food.restaurant,food.brand,food.name,...(fav.type==='other'?[food.otherSource,food.retailer,food.source]:[])].filter(Boolean).map(foodSearchText).some(s=>(' '+s+' ').includes(' '+n+' '));
 }
-export function foodResultSources(food,market=''){const rows=[];const add=(type,name,tag='')=>{if(name&&String(name).trim())rows.push({type,name:String(name).trim(),market,tag})};if(food.restaurant)add('restaurant',food.restaurant);String(food.brand||'').split(',').forEach(x=>add('brand',x,food.brandTags?.length===1?food.brandTags[0]:''));(food.stores||[]).forEach(x=>add('store',x,food.storeTags?.length===1?food.storeTags[0]:''));for(const [key,name] of FOOD_MARKETS){if(key&&foodInMarket(food,key))rows.push({type:'market',name,market:key})}if(food.source)add('other',food.source);return cleanFoodFavorites(rows)}
+// Source chips use genuine metadata, never infer a restaurant or a sales market.
+export function foodResultSources(food,market=''){
+ const rows=[],add=(type,name,tag='')=>{if(typeof name==='string'&&name.trim())rows.push({type,name:name.trim(),market,tag})};
+ for(const [key,name] of FOOD_MARKETS)if(key&&foodInMarket(food,key))rows.push({type:'market',name,market:key});
+ const other=food.otherSource||food.retailer||food.source;
+ if(typeof other==='string'&&other.trim())add('other',other);
+ for(const name of food.stores||[])add('store',name,food.storeTags?.length===1?food.storeTags[0]:'');
+ if(food.restaurant)add('restaurant',food.restaurant);
+ for(const name of String(food.brand||'').split(','))add('brand',name,food.brandTags?.length===1?food.brandTags[0]:'');
+ const ordered=cleanFoodFavorites(rows),seen=new Set();
+ return ordered.filter(x=>{const key=foodSearchText(x.name);if(seen.has(key))return false;seen.add(key);return true});
+}
 let pending;export function warmFoodCatalog(){if(!pending)pending=fetch(new URL('./catalog.json',import.meta.url)).then(r=>{if(!r.ok)throw Error('Local food catalog not installed');return r.json()}).then(d=>{loadFoodTaxonomy(d.taxonomy);return buildFoodIndex(d.items)}).catch(e=>{pending=null;throw e});return pending}
 export async function searchUSDA(query,market='',favorite=null){const index=await warmFoodCatalog();return rankFoodIndex(favorite?index.filter(r=>favoriteMatches(r.x,favorite)):index,query,market,40).map(x=>({...x,nutrients:normalize(x.nutrients)}))}
 export async function catalogRequest(kind,q,market='',page=1,filter={}){const u=new URL(CATALOG_URL);u.searchParams.set('kind',kind);u.searchParams.set('q',q);if(market)u.searchParams.set('market',market);if(page>1)u.searchParams.set('page',String(page));for(const key of ['category','scope','tag','lc'])if(filter[key])u.searchParams.set(key,filter[key]);const r=await fetch(u,{headers:{apikey:CATALOG_PUBLIC_KEY,Authorization:'Bearer '+CATALOG_PUBLIC_KEY},credentials:'omit',signal:AbortSignal.timeout(18000)});const d=await r.json().catch(()=>({}));if(!r.ok){const error=new Error(d.error||'Catalog service unavailable');error.status=r.status;error.retryAfter=Number(r.headers?.get?.('retry-after'))||0;throw error}return d}
