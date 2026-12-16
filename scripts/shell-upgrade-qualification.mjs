@@ -14,7 +14,7 @@ try{
  if(withAnatomy)assert.ok(assets['anatomy-engine.mjs'],'must test the packaged original 3D engine');
  let upgraded=false,networkDown=false,blockedRequests=0,documentRequests=0;const legacyWorker="self.addEventListener('install',e=>e.waitUntil(self.skipWaiting()));self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));self.addEventListener('fetch',e=>{if(e.request.url.endsWith('/app.mjs')||e.request.url.endsWith('/style.css'))e.respondWith(new Response('/* obsolete cached asset */',{headers:{'Content-Type':e.request.url.endsWith('.css')?'text/css':'text/javascript'}}))});";
  const types={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.jpg':'image/jpeg','.png':'image/png','.json':'application/json','.webmanifest':'application/manifest+json'};
- server=http.createServer(async(req,res)=>{if(networkDown){blockedRequests++;req.socket.destroy();return}try{const p=new URL(req.url,'http://localhost').pathname;if(p==='/'||p==='/index.html')documentRequests++;res.setHeader('Cache-Control','no-store');if(!upgraded&&p==='/'){res.setHeader('Content-Type','text/html');res.end('<h1>Legacy</h1><script>navigator.serviceWorker.register("/sw.js")</script>');return}if(!upgraded&&p==='/sw.js'){res.setHeader('Content-Type','text/javascript');res.end(legacyWorker);return}const name=p==='/'?'index.html':p.slice(1);res.setHeader('Content-Type',types[extname(name)]||'application/octet-stream');res.end(await readFile(join(servedDir,name)))}catch{res.statusCode=404;res.end('not found')}});
+ server=http.createServer(async(req,res)=>{if(networkDown){blockedRequests++;req.socket.destroy();return}try{const p=new URL(req.url,'http://localhost').pathname;if(p==='/'||p==='/index.html')documentRequests++;res.setHeader('Cache-Control','no-store');if(p==='/__shell-qualification-probe'){res.setHeader('Content-Type','text/html');res.end('<!doctype html><a id="navigate" href="/?shell-qualification=installed">Open installed app</a>');return}if(!upgraded&&p==='/'){res.setHeader('Content-Type','text/html');res.end('<h1>Legacy</h1><script>navigator.serviceWorker.register("/sw.js")</script>');return}if(!upgraded&&p==='/sw.js'){res.setHeader('Content-Type','text/javascript');res.end(legacyWorker);return}const name=p==='/'?'index.html':p.slice(1);res.setHeader('Content-Type',types[extname(name)]||'application/octet-stream');res.end(await readFile(join(servedDir,name)))}catch{res.statusCode=404;res.end('not found')}});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const url='http://127.0.0.1:'+server.address().port+'/';
  browser=await chromium.launch(withAnatomy?{args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}:{});const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});let p=await context.newPage();
  await p.goto(url);await p.evaluate(()=>navigator.serviceWorker.ready);await p.waitForFunction(()=>!!navigator.serviceWorker.controller);
@@ -24,7 +24,7 @@ try{
  // ready can refer to the legacy worker, and cache cleanup alone does
  // not establish control. Probe the actual controlling worker, wait for
  // its activation to finish, then verify the new shell is cached.
- await p.waitForFunction(async expected=>{
+ const waitForInstalledController=page=>page.waitForFunction(async expected=>{
   const controller=navigator.serviceWorker.controller;
   if(!controller||controller.state!=='activated')return false;
   const channel=new MessageChannel();
@@ -36,6 +36,7 @@ try{
   channel.port1.close();
   return actual===expected&&controller===navigator.serviceWorker.controller;
  },version,{timeout:30000});
+ await waitForInstalledController(p);
  await p.waitForFunction(async()=>!(await caches.keys()).some(k=>k.startsWith('metabolic-shell-v9:')),{},{timeout:30000});
  const cached=await p.evaluate(async({version,assets,withAnatomy})=>{
   const name='metabolic-aurora-shell-v10:'+encodeURIComponent(location.origin+'/')+':'+version;
@@ -44,13 +45,18 @@ try{
   return (await Promise.all(['index.html',assets['app.mjs'],assets['style.css'],'media/workout-picker-approved-18101459.png',...(withAnatomy?[assets['anatomy-engine.mjs'],'anatomy-surface.glb','anatomy-vocabulary.json','anatomy-licenses.txt']:[])].map(path=>cache.match(new URL(path,location.origin+'/').href)))).every(response=>response?.ok);
  },{version,assets,withAnatomy});
  assert.equal(cached,true,'controlling release must have its complete navigation and entry assets cached');
- // The legacy page above has independently proved real migration and
- // controlling-worker identity. Start subsequent navigation tests in a
- // normal new tab in the SAME profile; do not inherit Chromium's legacy
- // document reload/bypass state. Keep all cached assets and journal data.
+ // The legacy page above proved real migration and controlling-worker
+ // identity. A fresh DevTools-created tab may begin its first navigation
+ // before the browser associates it with the installed registration.
+ // Establish control on a same-origin, uncached non-app document first,
+ // then exercise an ordinary user-initiated navigation from that client.
+ // The probe has no release marker, no worker registration and no app code.
+ // A real cold new tab is independently tested below with the origin down.
  const legacyPage=p;p=await context.newPage();
+ await p.goto(url+'__shell-qualification-probe',{waitUntil:'load'});
+ await waitForInstalledController(p);
  const beforeNavigation=documentRequests;
- const online=await p.goto(url+'?shell-qualification=installed',{waitUntil:'load'});
+ const [online]=await Promise.all([p.waitForNavigation({waitUntil:'load'}),p.locator('#navigate').click()]);
  const requireCachedNavigation=async(response,label)=>{
   assert.ok(response,label+' must have a document response');
   const marker=await response.headerValue('x-metabolic-shell');
@@ -58,6 +64,7 @@ try{
  };
  await requireCachedNavigation(online,'ordinary online navigation');
  assert.equal(documentRequests,beforeNavigation,'installed navigation must not fetch a document from the origin');
+ console.log('PASS controlled ordinary online navigation served exclusively by installed release');
  await p.locator('html[data-app-ready=true]').waitFor();
  assert.equal(await p.locator('meta[name=metabolic-build]').getAttribute('content'),'a'.repeat(40));
  await p.waitForFunction(()=>document.documentElement.dataset.controllingRelease==='a'.repeat(40),{},{timeout:15000});
