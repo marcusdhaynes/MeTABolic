@@ -2,7 +2,7 @@ import {normalize,fromOFF,fromFDC,positive} from './core.mjs';
 import {CATALOG_URL,CATALOG_PUBLIC_KEY} from './catalog-config.mjs';
 // A single worldwide search. Local composition data is indexed once; network
 // providers are queried automatically after a brief pause; cached results are immediate.
-export const FOOD_MARKETS=[['','Worldwide'],['indonesia','Indonesia'],['iran','Iran'],['united-states','United States'],['united-kingdom','United Kingdom'],['canada','Canada'],['australia','Australia'],['germany','Germany'],['france','France'],['india','India'],['brazil','Brazil'],['mexico','Mexico'],['japan','Japan']];
+export const FOOD_MARKETS=[["","Worldwide"],["australia","Australia"],["brazil","Brazil"],["canada","Canada"],["france","France"],["germany","Germany"],["india","India"],["indonesia","Indonesia"],["iran","Iran"],["japan","Japan"],["mexico","Mexico"],["united-kingdom","United Kingdom"],["united-states","United States"]];
 export function foodSearchText(v){return String(v??'').normalize('NFKD').replace(/(\p{Script=Latin})\p{M}+/gu,'$1').replace(/[\u064B-\u065F\u0670]/g,'').normalize('NFC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[۰-۹٠-٩]/g,x=>String(x.charCodeAt(0)-(x.charCodeAt(0)>=0x6f0?0x6f0:0x660))).toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu,' ').trim()}
 export function foodIdentity(x){return x.barcode?'barcode:'+String(x.barcode).replace(/^0+(?=\d)/,''):x.id&&x.source?x.source+'|'+x.id:x.reference||[foodSearchText(x.name),foodSearchText(x.brand),x.source,x.basisUnit].join('|')}
 export function foodInMarket(food,market=''){return !market||food.market===market||(Array.isArray(food.countries)&&food.countries.some(c=>c===market||c==='en:'+market))}
