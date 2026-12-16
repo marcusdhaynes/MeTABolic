@@ -55,16 +55,20 @@ export function favoriteMatches(food,fav){if(!fav)return true;const n=foodSearch
 }
 // Source chips use genuine metadata, never infer a restaurant or a sales market.
 export function foodResultSources(food,market=''){
- const rows=[],add=(type,name,tag='')=>{if(typeof name==='string'&&name.trim())rows.push({type,name:name.trim(),market,tag})};
- for(const [key,name] of FOOD_MARKETS)if(key&&foodInMarket(food,key))rows.push({type:'market',name,market:key});
- const other=food.otherSource||food.retailer||food.source;
+ const rows=[],markets=FOOD_MARKETS.filter(([key])=>key&&foodInMarket(food,key)),scope=markets.length===1?markets[0][0]:'',add=(type,name,tag='')=>{if(typeof name==='string'&&name.trim())rows.push({type,name:name.trim(),market:scope,tag})};
+ for(const [key,name] of markets)rows.push({type:'market',name,market:key});
+ const other=food.otherSource||food.retailer;
  if(typeof other==='string'&&other.trim())add('other',other);
  for(const name of food.stores||[])add('store',name,food.storeTags?.length===1?food.storeTags[0]:'');
  if(food.restaurant)add('restaurant',food.restaurant);
  for(const name of String(food.brand||'').split(','))add('brand',name,food.brandTags?.length===1?food.brandTags[0]:'');
  const ordered=cleanFoodFavorites(rows),seen=new Set();
- return ordered.filter(x=>{const key=foodSearchText(x.name);if(seen.has(key))return false;seen.add(key);return true});
+ const unique=ordered.filter(x=>{const key=foodSearchText(x.name);if(seen.has(key))return false;seen.add(key);return true});
+ // The database attribution can itself be favorited as Other Source, but is shown once on the bottom line.
+ if(typeof food.source==='string'&&food.source.trim()&&!seen.has(foodSearchText(food.source))){const [entry]=cleanFoodFavorites([{type:'other',name:food.source,market:scope}]);if(entry)unique.push(entry)}
+ return unique;
 }
+export function foodSourceLayout(food,market=''){const sources=foodResultSources(food,market),key=foodSearchText(food.source),dataSource=sources.find(x=>x.type==='other'&&foodSearchText(x.name)===key&&key!==foodSearchText(food.otherSource||food.retailer))||null;return {chips:sources.filter(x=>x!==dataSource),dataSource,attribution:sources.some(x=>foodSearchText(x.name)===key)?'':food.source||''}}
 let pending;export function warmFoodCatalog(){if(!pending)pending=fetch(new URL('./catalog.json',import.meta.url)).then(r=>{if(!r.ok)throw Error('Local food catalog not installed');return r.json()}).then(d=>{loadFoodTaxonomy(d.taxonomy);return buildFoodIndex(d.items)}).catch(e=>{pending=null;throw e});return pending}
 export async function searchUSDA(query,market='',favorite=null){const index=await warmFoodCatalog();return rankFoodIndex(favorite?index.filter(r=>favoriteMatches(r.x,favorite)):index,query,market,40).map(x=>({...x,nutrients:normalize(x.nutrients)}))}
 export async function catalogRequest(kind,q,market='',page=1,filter={}){const u=new URL(CATALOG_URL);u.searchParams.set('kind',kind);u.searchParams.set('q',q);if(market)u.searchParams.set('market',market);if(page>1)u.searchParams.set('page',String(page));for(const key of ['category','scope','tag','lc'])if(filter[key])u.searchParams.set(key,filter[key]);const r=await fetch(u,{headers:{apikey:CATALOG_PUBLIC_KEY,Authorization:'Bearer '+CATALOG_PUBLIC_KEY},credentials:'omit',signal:AbortSignal.timeout(18000)});const d=await r.json().catch(()=>({}));if(!r.ok){const error=new Error(d.error||'Catalog service unavailable');error.status=r.status;error.retryAfter=Number(r.headers?.get?.('retry-after'))||0;throw error}return d}
