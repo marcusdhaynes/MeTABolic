@@ -70,5 +70,25 @@ export async function searchOFF(query,market='',page=1,favorite=null){
  }).filter(knownEnergy).filter(x=>foodInMarket(x,market)).filter(x=>!favorite||favoriteMatches(x,favorite));for(const x of items){recentProducts.set(foodIdentity(x),x);if(recentProducts.size>1600)recentProducts.delete(recentProducts.keys().next().value)}cached.set(key,{until:Date.now()+900000,items});if(cached.size>96)cached.delete(cached.keys().next().value);return items}).finally(()=>inflight.delete(key));inflight.set(key,task);return task
 }
 export async function searchFDC(query){const d=await catalogRequest('fdc',query);return (d.foods||[]).map(p=>({...fromFDC(p),brand:p.brandName||p.brandOwner||'',barcode:p.gtinUpc||'',kind:/branded/i.test(p.dataType||'')?'product':'food'})).filter(knownEnergy)}
+
+const priorityProductIndexes=new Map(),priorityMarkets=['iran','indonesia'];
+const marketSnapshotBase='https://raw.githubusercontent.com/marcusdhaynes/MeTABolic/market-catalogs/';
+export function warmMarketProducts(market){
+ if(!priorityMarkets.includes(market))return Promise.resolve([]);
+ if(priorityProductIndexes.has(market))return priorityProductIndexes.get(market);
+ const url=marketSnapshotBase+market+'.json';
+ const pending=(async()=>{let storage=null,saved=null;try{if(typeof caches!=='undefined'){storage=await caches.open('metabolic-off-market-snapshots-v1');saved=await storage.match(url)}}catch{}
+  const parse=async res=>{if(!res.ok)throw Error('Snapshot unavailable');const d=await res.json();if(d.market!==market||!Array.isArray(d.items)||d.items.length!==d.count||!d.count)throw Error('Invalid market snapshot');return buildFoodIndex(d.items.filter(x=>foodInMarket(x,market)))};
+  if(saved){try{const index=await parse(saved.clone());if(index.length)return index}catch{}}
+  const response=await fetch(url,{credentials:'omit',signal:AbortSignal.timeout(15000)});const index=await parse(response.clone());if(storage)try{await storage.put(url,response)}catch{}return index;
+ })().catch(()=>{priorityProductIndexes.delete(market);return []});
+ priorityProductIndexes.set(market,pending);return pending;
+}
+export async function searchMarketProducts(query,market='',favorite=null){
+ const selected=market?[market]:priorityMarkets;
+ const indexes=await Promise.all(selected.map(warmMarketProducts));
+ return combineFoods(indexes.map(index=>rankFoodIndex(index,query,market,70).filter(x=>!favorite||favoriteMatches(x,favorite))),query,market,70)
+}
+
 let exercisePending;export async function loadExerciseCatalog(){if(!exercisePending)exercisePending=fetch(new URL('./exercises.json',import.meta.url)).then(r=>{if(!r.ok)throw Error('Exercise catalog unavailable');return r.json()}).catch(e=>{exercisePending=null;throw e});return exercisePending}
 export async function searchExercises(q){const d=await loadExerciseCatalog();const words=q.toLowerCase().trim().split(/\s+/).filter(Boolean);return d.items.filter(e=>words.every(w=>[e.name,e.category,e.equipment,...(e.primaryMuscles||[]),...(e.secondaryMuscles||[])].join(' ').toLowerCase().includes(w))).sort((a,b)=>Number(b.name.toLowerCase().includes(q.toLowerCase()))-Number(a.name.toLowerCase().includes(q.toLowerCase()))||a.name.localeCompare(b.name)).slice(0,40).map(e=>({...e,source:d.source,license:d.license,reference:'https://github.com/yuhonas/free-exercise-db'}))}
