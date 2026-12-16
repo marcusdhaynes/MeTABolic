@@ -23,6 +23,9 @@ function stripSourceName(title,label,parentheticalOnly=false){
  const pattern=sourcePattern(label);if(!pattern)return title;
  let result=title.replace(new RegExp('\\s*[（(]\\s*'+pattern+'\\s*[)）]','giu'),' ').replace(/\s{2,}/g,' ').trim();
  if(!parentheticalOnly){
+  // Remove a source occupying its own comma/semicolon-delimited field, even
+  // when the following field is a genuine preparation/size description.
+  result=result.replace(new RegExp('([,;|])\\s*'+pattern+'\\s*([,;|])','giu'),'$1');
   const prefix=new RegExp('^'+pattern+edgeSeparator+'(?!style\\b|inspired\\b|copycat\\b)','iu'),suffix=new RegExp(edgeSeparator+pattern+'$','iu');
   const candidate=result.replace(prefix,'').trim().replace(suffix,'').trim();
   if(candidate&&!/^(?:style|inspired|copycat)(?:\b|[- ])/i.test(candidate))result=candidate;
@@ -34,10 +37,20 @@ export function foodSourceIdentity(food){
  if(!food||typeof food!=='object')return {name:'',restaurant:'',brand:'',stores:[],otherSource:''};
  const cached=titleCache.get(food);if(cached)return cached;
  let name=String(food.name||'').trim(),restaurant=canonicalRestaurant(food.restaurant),brand=String(food.brand||'').trim(),stores=Array.isArray(food.stores)?food.stores:[],otherSource=String(food.otherSource||food.retailer||'').trim();
- const original=name,explicitRestaurant=!!restaurant,usda=/^USDA\b/i.test(String(food.source||''));
+ const original=name,usda=/^USDA\b/i.test(String(food.source||''));
+ let explicitRestaurant=!!restaurant;
+ for(const match of original.matchAll(/[（(]\s*(Restaurant|Store|Brand|Other Source|Distributor|Retailer)\s*:\s*([^()（）]+)[)）]/giu)){
+  const type=match[1].toLowerCase(),value=match[2].trim();
+  if(!value||value.length>100)continue;
+  if(type==='restaurant'){if(restaurant&&sourceNameKey(restaurant)!==sourceNameKey(canonicalRestaurant(value)))continue;restaurant=canonicalRestaurant(value);explicitRestaurant=true}
+  else if(type==='store'){stores=[...new Set([...stores,value])]}
+  else if(type==='brand'){brand=[...new Set([...brand.split(',').map(v=>v.trim()).filter(Boolean),value])].join(', ')}
+  else{if(otherSource&&sourceNameKey(otherSource)!==sourceNameKey(value))continue;otherSource=value}
+  const cleaned=name.replace(match[0],' ').replace(/\s{2,}/g,' ').trim();if(cleaned)name=cleaned;
+ }
  if(!restaurant&&!food.barcode&&food.kind!=='product'){
   for(const match of original.matchAll(/[（(]([^()（）]+)[)）]/gu)){const known=restaurantAliases.get(sourceNameKey(match[1]));if(known){restaurant=known;break}}
-  if(!restaurant&&usda){const edge=name.match(restaurantPrefix)||name.match(restaurantSuffix);if(edge)restaurant=restaurantAliases.get(sourceNameKey(edge[1]))||''}
+  if(!restaurant&&usda){const field=original.split(/[,;|]/).map(v=>restaurantAliases.get(sourceNameKey(v))).find(Boolean);const edge=name.match(restaurantPrefix)||name.match(restaurantSuffix);restaurant=field||(edge?restaurantAliases.get(sourceNameKey(edge[1])):'')||''}
  }
  const labels=[];
  if(restaurant){

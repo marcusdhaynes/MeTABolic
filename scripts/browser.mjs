@@ -143,6 +143,21 @@ try{
  ok(kind+' compact Primary and Secondary columns fit; all recovered height goes to artwork; separate star/return footer across pool layouts and deck');
 }finally{await cardCtx.close()}
 
+// Exercise the source-label renderer with the reported flat USDA description
+// and explicit metadata for every other favorite type. No external provider
+// or existing journal data is needed.
+const sourceCtx=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce',serviceWorkers:'block'});
+try{
+ const fp=await sourceCtx.newPage();
+ const fixture={items:[{id:'source-mac',name:'Big Mac (McDonalds)',source:'USDA FNDDS 2021-2023',market:'united-states',basisUnit:'g',nutrients:{kcal:250},portions:[{label:'1 Burger',amount:214,unit:'g',kind:'source'}]},{id:'source-rice',name:'Distributor, Shop B, Cafe A, Brand C, Rice (Indonesia) (Cooked)',source:'Fixture Database',market:'indonesia',otherSource:'Distributor',stores:['Shop B'],restaurant:'Cafe A',brand:'Brand C',basisUnit:'g',nutrients:{kcal:130},portions:[]}],taxonomy:[]};
+ await fp.route('**/catalog.json',r=>r.fulfill({json:fixture}));
+ await fp.goto(base);await fp.locator('html[data-app-ready=true]').waitFor();await fp.getByRole('button',{name:'Nutrition',exact:true}).click();await fp.locator('#search .food-search-options summary').click();await fp.locator('#search [name=source]').selectOption('usda');await fp.locator('#search [name=q]').fill('Big Mac');
+ const row=fp.locator('#results .food-compact-result').first();await row.locator('.food-result-title b').waitFor();assert.equal(await row.locator('.food-result-title b').textContent(),'Big Mac');assert.deepEqual(await row.locator('.food-result-chips button').allTextContents(),['United States',"McDonald's"]);
+ const mac=row.getByRole('button',{name:"Restaurant: McDonald's",exact:true});await mac.click();assert.equal(await mac.getAttribute('aria-pressed'),'true');assert.equal(await fp.locator('#food-favorites [data-favorite-group=restaurant] [data-food-favorite-open]').textContent(),"McDonald'sUnited States");await mac.click();assert.equal(await mac.getAttribute('aria-pressed'),'false');
+ await fp.locator('#search [name=q]').fill('rice');await fp.waitForFunction(()=>document.querySelector('#results .food-result-title b')?.textContent==='Rice (Cooked)');assert.deepEqual(await row.locator('.food-result-chips button').allTextContents(),['Indonesia','Distributor','Shop B','Cafe A','Brand C']);
+ for(const type of ['Market: Indonesia','Other Source: Distributor','Store: Shop B','Restaurant: Cafe A','Brand: Brand C']){const chip=row.getByRole('button',{name:type,exact:true});await chip.click();assert.equal(await chip.getAttribute('aria-pressed'),'true');await chip.click();assert.equal(await chip.getAttribute('aria-pressed'),'false')}
+ ok(kind+' clean food title and all five directly favoritable source labels');
+}finally{await sourceCtx.close()}
 const desktop=await browser.newContext({viewport:{width:1280,height:900},reducedMotion:'no-preference',serviceWorkers:'block'});const dp=await desktop.newPage();await dp.goto(base);await dp.locator('html[data-app-ready=true]').waitFor({state:'attached'});
 const previewMode=await dp.locator('meta[name=metabolic-preview]').getAttribute('content');
 if(previewMode==='disabled'){assert.equal(await dp.locator('#dev-preview-toggle,.dev-preview-stage').count(),0);ok(kind+' production developer preview is disabled');
