@@ -55,10 +55,10 @@ export function favoriteMatches(food,fav){if(!fav)return true;const n=foodSearch
 }
 export function foodResultSources(food,market=''){const rows=[];const add=(type,name,tag='')=>{if(name&&String(name).trim())rows.push({type,name:String(name).trim(),market,tag})};if(food.restaurant)add('restaurant',food.restaurant);String(food.brand||'').split(',').forEach(x=>add('brand',x,food.brandTags?.length===1?food.brandTags[0]:''));(food.stores||[]).forEach(x=>add('store',x,food.storeTags?.length===1?food.storeTags[0]:''));for(const [key,name] of FOOD_MARKETS){if(key&&foodInMarket(food,key))rows.push({type:'market',name,market:key})}if(food.source)add('other',food.source);return cleanFoodFavorites(rows)}
 let pending;export function warmFoodCatalog(){if(!pending)pending=fetch(new URL('./catalog.json',import.meta.url)).then(r=>{if(!r.ok)throw Error('Local food catalog not installed');return r.json()}).then(d=>{loadFoodTaxonomy(d.taxonomy);return buildFoodIndex(d.items)}).catch(e=>{pending=null;throw e});return pending}
-export async function searchUSDA(query,market=''){return rankFoodIndex(await warmFoodCatalog(),query,market,40).map(x=>({...x,nutrients:normalize(x.nutrients)}))}
+export async function searchUSDA(query,market='',favorite=null){const index=await warmFoodCatalog();return rankFoodIndex(favorite?index.filter(r=>favoriteMatches(r.x,favorite)):index,query,market,40).map(x=>({...x,nutrients:normalize(x.nutrients)}))}
 export async function catalogRequest(kind,q,market='',page=1,filter={}){const u=new URL(CATALOG_URL);u.searchParams.set('kind',kind);u.searchParams.set('q',q);if(market)u.searchParams.set('market',market);if(page>1)u.searchParams.set('page',String(page));for(const key of ['category','scope','tag','lc'])if(filter[key])u.searchParams.set(key,filter[key]);const r=await fetch(u,{headers:{apikey:CATALOG_PUBLIC_KEY,Authorization:'Bearer '+CATALOG_PUBLIC_KEY},credentials:'omit',signal:AbortSignal.timeout(18000)});const d=await r.json().catch(()=>({}));if(!r.ok){const error=new Error(d.error||'Catalog service unavailable');error.status=r.status;error.retryAfter=Number(r.headers?.get?.('retry-after'))||0;throw error}return d}
 const cached=new Map(),inflight=new Map(),recentProducts=new Map();let last=0;
-export function cachedFoodSearch(query,market='',favorite=null){return rankFoodIndex(buildFoodIndex([...recentProducts.values()]),query,market,70).filter(x=>!favorite||favoriteMatches(x,favorite))}
+export function cachedFoodSearch(query,market='',favorite=null){return rankFoodIndex(buildFoodIndex([...recentProducts.values()].filter(x=>!favorite||favoriteMatches(x,favorite))),query,market,70)}
 export function foodRemoteWait(){return Math.max(0,8000-(Date.now()-last))}
 export async function searchOFF(query,market='',page=1,favorite=null){
  const q=String(query).trim(),barcode=/^\d{8,14}$/.test(q),category=barcode?'':foodCategory(q),scope=barcode?'':favorite?.type==='store'?'stores':favorite?.type==='brand'?'brands':'',tag=scope?(favorite.tag||favorite.name):'',lc=({indonesia:'id',iran:'fa',germany:'de',france:'fr',india:'hi',brazil:'pt',mexico:'es',japan:'ja'})[market]||'',key=JSON.stringify([category||canonicalFoodQuery(q)||q,market,page,category,scope,tag,favorite?.id||'']);const hit=cached.get(key);if(hit&&hit.until>Date.now())return hit.items;if(inflight.has(key))return inflight.get(key);
@@ -87,7 +87,7 @@ export function warmMarketProducts(market){
 export async function searchMarketProducts(query,market='',favorite=null){
  const selected=market?[market]:priorityMarkets;
  const indexes=await Promise.all(selected.map(warmMarketProducts));
- return combineFoods(indexes.map(index=>rankFoodIndex(index,query,market,70).filter(x=>!favorite||favoriteMatches(x,favorite))),query,market,70)
+ return combineFoods(indexes.map(index=>rankFoodIndex(favorite?index.filter(r=>favoriteMatches(r.x,favorite)):index,query,market,70)),query,market,70)
 }
 
 let exercisePending;export async function loadExerciseCatalog(){if(!exercisePending)exercisePending=fetch(new URL('./exercises.json',import.meta.url)).then(r=>{if(!r.ok)throw Error('Exercise catalog unavailable');return r.json()}).catch(e=>{exercisePending=null;throw e});return exercisePending}
