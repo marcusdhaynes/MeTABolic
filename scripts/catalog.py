@@ -55,7 +55,7 @@ for name,url in SOURCES:
     if item and u==item[1] and isinstance(a,(float,int)) and math.isfinite(a) and a>=0:n[item[0]]=round(a,5)
     if d.get('id') in (2047,2048) and u=='KCAL' and isinstance(a,(float,int)) and a>=0 and math.isfinite(a):n.setdefault('kcal',round(a,5))
    if 'kcal' not in n or not p.get('description'):continue
-   out.append({'id':str(p['fdcId']),'name':p['description'],'source':'USDA '+name,'reference':'https://fdc.nal.usda.gov/food-details/'+str(p['fdcId'])+'/nutrients','nutrients':n,'basisUnit':'g','portions':portion_records(p)})
+   out.append({'id':str(p['fdcId']),'name':p['description'],'source':'USDA '+name,'market':'united-states','reference':'https://fdc.nal.usda.gov/food-details/'+str(p['fdcId'])+'/nutrients','nutrients':n,'basisUnit':'g','portions':portion_records(p)})
   counts[name]=len(out)-before
  except Exception as e:
   print(name,'unavailable:',str(e))
@@ -75,7 +75,12 @@ try:
   if terms:taxonomy.append([tag,*list(dict.fromkeys(terms))])
  print('Multilingual OFF categories:',len(taxonomy))
 except Exception as e:print('Optional multilingual taxonomy unavailable:',e)
-pathlib.Path('public/catalog.json').write_text(json.dumps({'sources':counts,'items':out,'taxonomy':taxonomy},ensure_ascii=False,separators=(',',':')),encoding='utf-8')
+market_counts={}
+for item in out:
+ market=item.get('market')
+ if market:market_counts[market]=market_counts.get(market,0)+1
+print('Market reference counts:',market_counts)
+pathlib.Path('public/catalog.json').write_text(json.dumps({'sources':counts,'items':out,'taxonomy':taxonomy,'marketCounts':market_counts},ensure_ascii=False,separators=(',',':')),encoding='utf-8')
 print('Catalog counts:',counts,'total',len(out))
 
 exercise_url='https://raw.githubusercontent.com/yuhonas/free-exercise-db/1932bd844ae839ec2d9bcdc95be43f49636ee0d4/dist/exercises.json'

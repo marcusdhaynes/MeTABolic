@@ -1,0 +1,22 @@
+# National coverage and source acquisition
+
+Every selected market is a strict provenance filter, not a claim that all items are available in every store. All twelve have country-tagged Open Food Facts search. National tables provide regional food-composition references; restaurant menus need separate verified manufacturer or operator feeds.
+
+| Market | National sources / status |
+|---|---|
+| Iran | Iranian Food Composition Table 2017 — EuroFIR FoodEXplorer non-public, permission/export required; expanded clearly marked regional recipe estimates; priority bulk OFF snapshot |
+| Indonesia | 1,346-row CC0-labelled TKPI-derived dataset from Hanif/aceedu, validated importer; official TKPI 2020 full table permission not verified; priority bulk OFF snapshot |
+| United States | USDA SR Legacy, Foundation Foods, FNDDS already bundled, now correctly tagged; bulk branded FDC optional |
+| United Kingdom | CoFID 2021, OGL 3.0, pinned normalized subset imported |
+| Canada | Canadian Nutrient File 2026 existing import, verify actual counts |
+| Australia | FSANZ AFCD Release 3 and AUSNUT 2023 — open data reference; separate official importer still needed |
+| Germany | BLS 4.0, Max Rubner-Institut, CC BY 4.0 — official importer still needed |
+| France | ANSES Ciqual 2025, Etalab Open Licence 2.0 — official importer still needed |
+| India | INDB / IFCT — confirm data-file license and acquire source export before import |
+| Brazil | TACO 4th ed. NEPA/UNICAMP reproduction with attribution, pinned CSV import; TBCA permissions differ |
+| Mexico | INCMNSZ food composition / equivalent system; licensed machine-readable export needed |
+| Japan | MEXT Standard Tables 8th edition with supplement; official importer still needed |
+
+Sources: https://www.fao.org/food-composition/tables-and-databases/en/ ; https://www.eurofir.org/food-information/food-composition-databases/ ; https://repository.kemkes.go.id/book/668 ; https://github.com/aceedu/nutrisi-pangan-indonesia ; https://fdc.nal.usda.gov/ ; https://www.gov.uk/government/publications/composition-of-foods-integrated-dataset-cofid ; https://www.foodstandards.gov.au/science-data/food-nutrient-databases/afcd/data-files ; https://doi.org/10.57745/RDMHWY ; https://blsdb.de/ ; https://www.anuvaad.org.in/indian-nutrient-databank/ ; https://nepa.unicamp.br/publicacoes/ ; https://www.mext.go.jp/a_menu/syokuhinseibun/ ; https://huggingface.co/datasets/openfoodfacts/product-database .
+
+Build logs report actual valid counts, never published source totals as ingested totals. No invented nutrition or fabricated country tags. Import adapters retain original source records; missing nutrition remains unknown.

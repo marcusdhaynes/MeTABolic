@@ -1,5 +1,6 @@
 """Source-preserving food catalog adapters. No invented nutrient values."""
 import csv,io,zipfile,re,math
+from national_foods import extend_national
 CNF_URL='https://open.canada.ca/data/dataset/1b6139bd-ed7e-4043-bc28-ff00e10f3109/resource/019f2a90-e3a9-489d-b6e1-f74f4ba1d006/download/cnf_fcen_all-files-data_2026.zip'
 CNF_REF='https://open.canada.ca/data/en/dataset/1b6139bd-ed7e-4043-bc28-ff00e10f3109'
 def key(s):return re.sub(r'[^a-z0-9]','',str(s).lower())
@@ -91,7 +92,17 @@ ING={
 'lime':r'^lime juice, raw$',
 'garlic':r'^garlic, raw$',
 'sugar':r'^sugars, granulated$',
-'water':r'^water, tap, drinking$'
+'water':r'^water, tap, drinking$',
+'cheese':r'^cheese, mozzarella, whole milk$',
+'flour':r'^wheat flour, white, all-purpose, enriched, bleached$',
+'barley':r'^barley, pearled, cooked$',
+'pomegranate':r'^pomegranates, raw$',
+'mint':r'^spearmint, fresh$',
+'dill':r'^dill weed, fresh$',
+'eggplant':r'^eggplant, cooked, boiled, drained, without salt$',
+'bulgur':r'^bulgur, cooked$',
+'butter':r'^butter, without salt$',
+'milk':r'^milk, whole, 3.25% milkfat, with added vitamin D$'
 }
 ALIASES={
 'rice':['nasi putih','برنج پخته','berenj','chelo','cooked white rice'],
@@ -117,6 +128,28 @@ ALIASES={
 # Explicit example recipes: ingredient grams represent finished components.
 # They are not claimed as exact traditional recipes or restaurant products.
 RECIPES=[
+('iran','Persian-Style Chicken Pizza (Example Recipe)',['پیتزا مرغ','پیتزا','pizza morgh','chicken pizza'],{'bread':100,'chicken':85,'cheese':70,'tomato':40,'oil':7}),
+('iran','Persian-Style Beef Pizza (Example Recipe)',['پیتزا گوشت','پیتزا','pizza goosht','beef pizza'],{'bread':100,'beef':85,'cheese':70,'tomato':40,'onion':20,'oil':7}),
+('iran','Doogh-Style Yogurt Drink',['دوغ','doogh'],{'yogurt':120,'water':180,'mint':2}),
+('iran','Mirza Ghasemi-Style Eggplant',['میرزا قاسمی','mirza ghasemi'],{'eggplant':180,'tomato':80,'egg':50,'garlic':8,'oil':10}),
+('iran','Kuku Sabzi-Style Herb Omelet',['کوکو سبزی','kuku sabzi','kookoo sabzi'],{'egg':150,'parsley':50,'dill':30,'spinach':50,'walnut':15,'oil':12}),
+('iran','Kuku Sibzamini-Style Potato Omelet',['کوکو سیب زمینی','kuku sibzamini'],{'potato':170,'egg':100,'onion':30,'oil':10}),
+('iran','Shir Berenj-Style Rice Pudding',['شیر برنج','shir berenj','shir berenj rice pudding'],{'rice':130,'milk':160,'sugar':15}),
+('iran','Pomegranate And Walnut Salad',['سالاد انار','انار و گردو'],{'pomegranate':130,'walnut':25,'lime':10}),
+('iran','Barley Soup (Soup-e Jo Style)',['سوپ جو','soup e jo'],{'barley':120,'chicken':60,'carrot':45,'onion':25,'water':180,'oil':5}),
+('iran','Lubia Polo-Style Rice And Beans',['لوبیا پلو','lubia polo'],{'rice':150,'beef':75,'tomato':50,'onion':25,'beans':70,'oil':8}),
+('iran','Dill Rice (Shevid Polo Style)',['شوید پلو','shevid polo'],{'rice':180,'dill':20,'oil':8}),
+('iran','Tahdig-Style Potato And Rice',['ته دیگ','tahdig'],{'rice':180,'potato':100,'oil':18}),
+('iran','Chicken And Walnut Plate (Fesenjan-Inspired)',['فسنجان','fesenjan','fesenjoon'],{'chicken':140,'walnut':45,'pomegranate':70,'onion':25,'oil':5}),
+('iran','Herb And Bean Stew (Ghormeh Sabzi-Inspired)',['قورمه سبزی','ghormeh sabzi'],{'beef':100,'beans':100,'parsley':80,'spinach':80,'onion':35,'oil':12,'lime':15}),
+('indonesia','Indonesian-Style Chicken Pizza (Example Recipe)',['pizza ayam','pizza'],{'bread':100,'chicken':80,'cheese':60,'tomato':45,'oil':8}),
+('indonesia','Bubur Ayam-Style Rice Porridge',['bubur ayam','chicken rice porridge'],{'rice':120,'chicken':60,'water':180,'soy':10,'oil':5}),
+('indonesia','Soto Ayam-Style Chicken Soup',['soto ayam'],{'chicken':100,'egg':50,'cabbage':45,'noodle':70,'water':180,'oil':5,'lime':10}),
+('indonesia','Perkedel Kentang-Style Potato Patties',['perkedel kentang'],{'potato':180,'egg':50,'onion':20,'oil':15}),
+('indonesia','Opor Ayam-Style Coconut Chicken',['opor ayam'],{'chicken':140,'coconut':70,'onion':20,'garlic':5,'oil':5}),
+('indonesia','Ayam Kecap-Style Chicken',['ayam kecap'],{'chicken':150,'soy':20,'sugar':10,'onion':30,'oil':8}),
+('indonesia','Karedok-Style Vegetable Salad',['karedok'],{'cucumber':90,'cabbage':80,'carrot':60,'peanut':30,'lime':10,'garlic':5}),
+('indonesia','Nasi Telur',['nasi telur'],{'rice':180,'egg':100,'soy':10,'oil':5}),
 ('iran','Shirazi Salad',['سالاد شیرازی','salad shirazi'],{'cucumber':100,'tomato':100,'onion':35,'lime':15}),
 ('iran','Mast-o-Khiar',['ماست و خیار','mast o khiar'],{'yogurt':180,'cucumber':70,'parsley':5}),
 ('iran','Adas Polo',['عدس پلو','adas polo'],{'rice':150,'lentils':90,'raisin':20,'onion':20,'oil':8}),
@@ -165,3 +198,4 @@ def extend_catalog(out,counts,fetch):
  except Exception as e:
   counts['Health Canada CNF 2026']=0;print('Optional Canadian catalog unavailable:',e)
  print('Regional recipe estimates:',len(recipes),'of',len(RECIPES))
+ extend_national(out,counts,fetch)
