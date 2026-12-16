@@ -17,7 +17,7 @@ export function rankFoodIndex(index,query,market='',limit=40){
  ranked.push({x,score})}
  ranked.sort((a,b)=>b.score-a.score||a.x.name.localeCompare(b.x.name));return ranked.slice(0,limit).map(r=>r.x)
 }
-export function combineFoods(groups,query,market='',limit=70){const seen=new Map();for(const x of groups.flat()){if(!knownEnergy(x)||!foodInMarket(x,market))continue;const id=foodIdentity(x);if(!seen.has(id))seen.set(id,x)}const rows=[...seen.values()],ranked=rankFoodIndex(buildFoodIndex(rows),query,market,limit);const keys=new Set(ranked.map(foodIdentity));return [...ranked,...rows.filter(x=>!keys.has(foodIdentity(x)))].slice(0,limit)}
+export function combineFoods(groups,query,market='',limit=70){const seen=new Map();for(const x of groups.flat()){if(!knownEnergy(x)||!foodInMarket(x,market))continue;const id=foodIdentity(x);if(!seen.has(id))seen.set(id,x)}const rows=[...seen.values()],ranked=rankFoodIndex(buildFoodIndex(rows),query,market,limit);return ranked}
 // Cross-language category aliases retain original product names and country filters.
 const fallbackCategories=[
  ['en:pizzas','pizza','pizzas','پیتزا','پیتزاها','بيتزا','بيتزات','ピザ','披萨','比萨','피자','пицца','पिज़्ज़ा','พิซซ่า','piza'],

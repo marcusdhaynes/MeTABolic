@@ -160,7 +160,7 @@ async function runFoodSearch(v,immediate=false){
  const lookup=barcode?normalized:searchQuery;
  const jobs=[searchOFF(lookup,market,1,favorite).then(r=>{offRows=r.filter(matches);remote.push(offRows);refresh()}).catch(e=>errors.push(e.message))];
  if(source==='all'&&!market&&!barcode&&q!=='*')jobs.push(searchFDC(canonicalFoodQuery(searchQuery)||searchQuery).then(r=>{remote.push(r.filter(matches));refresh()}).catch(()=>{}));
- if(data.proxy)jobs.push(api('foods',{source:'bulk',q:barcode?normalized:canonicalFoodQuery(searchQuery)||searchQuery,market}).then(r=>{remote.push(r.items.filter(matches));refresh()}).catch(()=>{}));
+ if(data.proxy){jobs.push(api('foods',{source:'off',q:barcode?normalized:canonicalFoodQuery(searchQuery)||searchQuery,market}).then(r=>{remote.push(r.items.filter(matches));refresh()}).catch(()=>{}));jobs.push(api('foods',{source:'bulk',q:barcode?normalized:canonicalFoodQuery(searchQuery)||searchQuery,market}).then(r=>{remote.push(r.items.filter(matches));refresh()}).catch(()=>{}))}
  await Promise.allSettled(jobs);if(!current())return;const items=merged();
  foodRemotePage=!barcode&&!errors.length&&offRows.length?{q:lookup,market,page:1,groups:[history,local,cached,...remote],seq,favorite}:null;
  paintFoodResults(items,errors.length?(items.length?'More online results temporarily unavailable.':'Online search temporarily unavailable.'):items.length?'':'No matching foods'+(market?' in this market':'')+'.',!!foodRemotePage)
