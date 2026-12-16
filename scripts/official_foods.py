@@ -11,7 +11,7 @@ def num(v):
  if isinstance(v,str):v=v.strip().replace(',','.')
  return number(v)
 def row_values(row,columns):
- return {k:n for k,(i,f) in columns.items() if (n:=num(cell(row,i))) is not None for n in [n*f]}
+ return {k:v*f for k,(i,f) in columns.items() if (v:=num(cell(row,i))) is not None}
 def ciqual(blob,aliases=None):
  mapping={'energy, regulation eu no 1169 2011 (kcal 100g)':'kcal','energy, regulation eu no 1169/2011 (kcal/100g)':'kcal','protein (g 100g)':'protein','carbohydrate (g 100g)':'carbs','fat (g 100g)':'fat','sugars (g 100g)':'sugar','fibres (g 100g)':'fiber','fa saturated (g 100g)':'saturatedFat','calcium (mg 100g)':'calcium','iron (mg 100g)':'iron','magnesium (mg 100g)':'magnesium','potassium (mg 100g)':'potassium','sodium (mg 100g)':'sodium','zinc (mg 100g)':'zinc','vitamin c (mg 100g)':'vitaminC','vitamin d (ug 100g)':'vitaminD','vitamin b12 (ug 100g)':'vitaminB12','vitamin b9 or total folates (ug 100g)':'folate'}
  mapping={k.replace('/',' '):v for k,v in mapping.items()}
