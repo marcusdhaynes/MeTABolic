@@ -6,8 +6,58 @@ export const FOOD_MARKETS=[['','Worldwide'],['indonesia','Indonesia'],['iran','I
 export function foodSearchText(v){return String(v??'').normalize('NFKD').replace(/(\p{Script=Latin})\p{M}+/gu,'$1').replace(/[\u064B-\u065F\u0670]/g,'').normalize('NFC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[۰-۹٠-٩]/g,x=>String(x.charCodeAt(0)-(x.charCodeAt(0)>=0x6f0?0x6f0:0x660))).toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu,' ').trim()}
 export function foodIdentity(x){return x.barcode?'barcode:'+String(x.barcode).replace(/^0+(?=\d)/,''):x.id&&x.source?x.source+'|'+x.id:x.reference||[foodSearchText(x.name),foodSearchText(x.brand),x.source,x.basisUnit].join('|')}
 export function foodInMarket(food,market=''){return !market||food.market===market||(Array.isArray(food.countries)&&food.countries.some(c=>c===market||c==='en:'+market))}
+// Separate source identity from the display name without changing catalog records.
+const restaurantNames=[
+ ["McDonald's","McDonalds","McDonald","Mc Donalds","Mc Donald's"],["Burger King"],["Wendy's","Wendys"],["Taco Bell"],["KFC","Kentucky Fried Chicken"],["Pizza Hut"],["Domino's","Dominos","Domino's Pizza","Dominos Pizza"],["Subway"],["Chick-fil-A","Chick Fil A"],["Arby's","Arbys"],["Dairy Queen"],["Jack in the Box"],["Sonic Drive-In","Sonic"],["Popeyes","Popeye's"],["Chipotle Mexican Grill","Chipotle"],["Five Guys"],["In-N-Out Burger","In N Out","In-N-Out"],["Dunkin'","Dunkin Donuts","Dunkin' Donuts"],["Starbucks"],["Papa John's","Papa Johns"],["Little Caesars"],["Krispy Kreme"],["Panera Bread","Panera"],["Panda Express"],["White Castle"],["Carl's Jr.","Carls Jr"],["Hardee's","Hardees"],["Whataburger"],["Del Taco"],["Church's Chicken","Churchs Chicken"],["Tim Hortons"],["Jollibee"],["A&W","A & W"],["Denny's","Dennys"],["IHOP"],["Applebee's","Applebees"],["Olive Garden"],["Red Lobster"],["Waffle House"],["Texas Roadhouse"],["Outback Steakhouse"],["Cheesecake Factory","The Cheesecake Factory"],["Long John Silver's","Long John Silvers"],["Baskin-Robbins","Baskin Robbins"],["HokBen","Hoka Hoka Bento"],["Solaria"],["Richeese Factory"],["Es Teler 77"],["Bakmi GM"],["J.CO Donuts & Coffee","J.CO","JCO"]
+];
+const sourceNameKey=v=>foodSearchText(v).replace(/ /g,'');
+const restaurantAliases=new Map(),restaurantVariants=new Map();
+for(const [name,...variants] of restaurantNames){restaurantVariants.set(name,[name,...variants]);for(const label of [name,...variants])restaurantAliases.set(sourceNameKey(label),name)}
+const canonicalRestaurant=name=>restaurantAliases.get(sourceNameKey(name))||String(name||'').trim();
+const sourcePattern=name=>String(name||'').match(/[\p{L}\p{N}]+/gu)?.join("[\\s’'._-]*")||'';
+const edgeSeparator='(?:\\s*[,;:|–—]\\s*|\\s+-\\s+|\\s+)';
+const restaurantAlternation=[...restaurantVariants.values()].flat().sort((a,b)=>b.length-a.length).map(sourcePattern).join('|');
+const restaurantPrefix=new RegExp('^('+restaurantAlternation+')'+edgeSeparator+'(?!style\\b|inspired\\b|copycat\\b)','iu'),restaurantSuffix=new RegExp(edgeSeparator+'('+restaurantAlternation+')$','iu');
+const titleCache=new WeakMap();
+function stripSourceName(title,label,parentheticalOnly=false){
+ const pattern=sourcePattern(label);if(!pattern)return title;
+ let result=title.replace(new RegExp('\\s*[（(]\\s*'+pattern+'\\s*[)）]','giu'),' ').replace(/\s{2,}/g,' ').trim();
+ if(!parentheticalOnly){
+  const prefix=new RegExp('^'+pattern+edgeSeparator+'(?!style\\b|inspired\\b|copycat\\b)','iu'),suffix=new RegExp(edgeSeparator+pattern+'$','iu');
+  const candidate=result.replace(prefix,'').trim().replace(suffix,'').trim();
+  if(candidate&&!/^(?:style|inspired|copycat)(?:\b|[- ])/i.test(candidate))result=candidate;
+ }
+ result=result.replace(/^[\s,;:|–—-]+|[\s,;:|–—-]+$/g,'').trim();
+ return /[\p{L}\p{N}]/u.test(result)?result:title;
+}
+export function foodSourceIdentity(food){
+ if(!food||typeof food!=='object')return {name:'',restaurant:'',brand:'',stores:[],otherSource:''};
+ const cached=titleCache.get(food);if(cached)return cached;
+ let name=String(food.name||'').trim(),restaurant=canonicalRestaurant(food.restaurant),brand=String(food.brand||'').trim(),stores=Array.isArray(food.stores)?food.stores:[],otherSource=String(food.otherSource||food.retailer||'').trim();
+ const original=name,explicitRestaurant=!!restaurant,usda=/^USDA\b/i.test(String(food.source||''));
+ if(!restaurant&&!food.barcode&&food.kind!=='product'){
+  for(const match of original.matchAll(/[（(]([^()（）]+)[)）]/gu)){const known=restaurantAliases.get(sourceNameKey(match[1]));if(known){restaurant=known;break}}
+  if(!restaurant&&usda){const edge=name.match(restaurantPrefix)||name.match(restaurantSuffix);if(edge)restaurant=restaurantAliases.get(sourceNameKey(edge[1]))||''}
+ }
+ const labels=[];
+ if(restaurant){
+  for(const label of restaurantVariants.get(restaurant)||[restaurant])labels.push([label,!explicitRestaurant&&!usda]);
+  brand=brand.split(',').map(v=>v.trim()).filter(v=>v&&sourceNameKey(canonicalRestaurant(v))!==sourceNameKey(restaurant)).join(', ');
+ }
+ if(otherSource)labels.push([otherSource,false]);
+ for(const label of [...stores,...brand.split(',').map(v=>v.trim()).filter(Boolean)])labels.push([label,false]);
+ for(const [key,label] of FOOD_MARKETS)if(key&&foodInMarket(food,key))labels.push([label,true]);
+ if(food.source)labels.push([food.source,true]);
+ labels.sort((a,b)=>b[0].length-a[0].length);
+ // Source labels can be consecutive, in any order. Repeat until no label
+ // changes the title, while retaining at least one real food-name character.
+ for(let pass=0;pass<=labels.length;pass++){const before=name;for(const [label,only] of labels)name=stripSourceName(name,label,only);if(name===before)break}
+ const value={name:name||original,restaurant,brand,stores,otherSource};titleCache.set(food,value);return value;
+}
+export function foodDisplayName(food){return foodSourceIdentity(food).name||String(food?.name||'')}
+
 const knownEnergy=x=>positive(x?.nutrients?.kcal)&&x.nutrients.kcal<=1000&&!!x.name;
-export function buildFoodIndex(rows){return rows.filter(knownEnergy).map(x=>{const name=foodSearchText(x.name),aliases=(x.aliases||[]).map(foodSearchText),brand=foodSearchText(x.brand);return {x,name,aliases,brand,text:[name,brand,...aliases].join(' '),tokens:new Set([name,brand,...aliases].join(' ').split(' '))}})}
+export function buildFoodIndex(rows){return rows.filter(knownEnergy).map(x=>{const identity=foodSourceIdentity(x),name=foodSearchText(identity.name),aliases=[...new Set([x.name,...(x.aliases||[]),identity.restaurant,...(restaurantVariants.get(identity.restaurant)||[]),identity.otherSource,...identity.stores].filter(Boolean).map(foodSearchText))],brand=foodSearchText(identity.brand);const text=[name,brand,...aliases].join(' ');return {x,name,aliases,brand,text,tokens:new Set(text.split(' '))}})}
 export function rankFoodIndex(index,query,market='',limit=40){
  const q=foodSearchText(query),words=q.split(' ').filter(Boolean),tag=foodCategory(q),translated=categoryAliases(tag),canonical=canonicalFoodQuery(q),canonicalWords=canonical.split(' ').filter(Boolean);if(!words.length)return query==='*'?index.filter(r=>foodInMarket(r.x,market)).slice(0,limit).map(r=>r.x):[];
  const ranked=[];for(const row of index){const {x,name,aliases,brand,text,tokens}=row;if(!foodInMarket(x,market))continue;const direct=words.every(w=>text.includes(w)),equivalent=canonicalWords.every(w=>text.includes(w))||translated.some(t=>t&&(' '+text+' ').includes(' '+t+' '))||!!tag&&(x.categories||[]).includes(tag),code=/^\d{8,14}$/.test(q)&&String(x.barcode||'').replace(/^0+(?=\d)/,'')===q.replace(/^0+(?=\d)/,'');if(!direct&&!equivalent&&!code)continue;
@@ -46,29 +96,30 @@ export function categoryAliases(tag){return categoryTerms.get(tag)||[]}
 export function loadFoodTaxonomy(rows){for(const row of Array.isArray(rows)?rows:[])if(Array.isArray(row)&&row.length>1)addCategory(row[0],row.slice(1).filter(x=>typeof x==='string'))}
 export const FOOD_FAVORITE_TYPES=['market','other','store','restaurant','brand'];
 export function foodFavoriteId(type,name,market=''){return [type,foodSearchText(name),market].join('|')}
-export function cleanFoodFavorites(values){const out=new Map();for(const x of Array.isArray(values)?values:[]){if(!x||!FOOD_FAVORITE_TYPES.includes(x.type)||typeof x.name!=='string'||!x.name.trim()||x.name.length>100)continue;const market=FOOD_MARKETS.some(([k])=>k===x.market)?x.market:'';if(x.type==='market'&&!market)continue;const name=x.name.trim(),id=foodFavoriteId(x.type,name,market);const tag=typeof x.tag==='string'&&/^[\p{L}\p{N}:-]{1,100}$/u.test(x.tag)?x.tag:'';out.set(id,{id,type:x.type,name,market,tag})}return [...out.values()].slice(0,200)}
-export function favoriteMatches(food,fav){if(!fav)return true;const n=foodSearchText(fav.name),eq=v=>foodSearchText(v)===n,tagEq=v=>fav.tag&&String(v)===fav.tag;
+export function cleanFoodFavorites(values){const out=new Map();for(const x of Array.isArray(values)?values:[]){if(!x||!FOOD_FAVORITE_TYPES.includes(x.type)||typeof x.name!=='string'||!x.name.trim()||x.name.length>100)continue;const market=FOOD_MARKETS.some(([k])=>k===x.market)?x.market:'';if(x.type==='market'&&!market)continue;const name=x.type==='restaurant'?canonicalRestaurant(x.name):x.name.trim(),id=foodFavoriteId(x.type,name,market);const tag=typeof x.tag==='string'&&/^[\p{L}\p{N}:-]{1,100}$/u.test(x.tag)?x.tag:'';out.set(id,{id,type:x.type,name,market,tag})}return [...out.values()].slice(0,200)}
+export function favoriteMatches(food,fav){if(!fav)return true;const identity=foodSourceIdentity(food),n=foodSearchText(fav.name),eq=v=>foodSearchText(v)===n,tagEq=v=>fav.tag&&String(v)===fav.tag;
  if(fav.type==='market')return food.market===fav.market||(food.countries||[]).includes('en:'+fav.market);
- if(fav.type==='store')return (food.stores||[]).some(eq)||(food.storeTags||[]).some(tagEq);
- if(fav.type==='brand')return String(food.brand||'').split(',').some(eq)||(food.brandTags||[]).some(tagEq);
- return [food.restaurant,food.brand,food.name,...(fav.type==='other'?[food.otherSource,food.retailer,food.source]:[])].filter(Boolean).map(foodSearchText).some(s=>(' '+s+' ').includes(' '+n+' '));
+ if(fav.type==='store')return identity.stores.some(eq)||(food.storeTags||[]).some(tagEq);
+ if(fav.type==='brand')return identity.brand.split(',').some(eq)||(!identity.restaurant&&(food.brandTags||[]).some(tagEq));
+ if(fav.type==='restaurant'){if(identity.restaurant)return sourceNameKey(identity.restaurant)===sourceNameKey(canonicalRestaurant(fav.name));return !food.barcode&&(' '+foodSearchText(food.name)+' ').includes(' '+n+' ')}
+ return [identity.otherSource,food.source].filter(Boolean).some(eq);
 }
 // Source chips use genuine metadata, never infer a restaurant or a sales market.
 export function foodResultSources(food,market=''){
- const rows=[],markets=FOOD_MARKETS.filter(([key])=>key&&foodInMarket(food,key)),scope=markets.length===1?markets[0][0]:'',add=(type,name,tag='')=>{if(typeof name==='string'&&name.trim())rows.push({type,name:name.trim(),market:scope,tag})};
+ const identity=foodSourceIdentity(food),rows=[],markets=FOOD_MARKETS.filter(([key])=>key&&foodInMarket(food,key)),scope=markets.length===1?markets[0][0]:'',add=(type,name,tag='')=>{if(typeof name==='string'&&name.trim())rows.push({type,name:name.trim(),market:scope,tag})};
  for(const [key,name] of markets)rows.push({type:'market',name,market:key});
- const other=food.otherSource||food.retailer;
+ const other=identity.otherSource;
  if(typeof other==='string'&&other.trim())add('other',other);
- for(const name of food.stores||[])add('store',name,food.storeTags?.length===1?food.storeTags[0]:'');
- if(food.restaurant)add('restaurant',food.restaurant);
- for(const name of String(food.brand||'').split(','))add('brand',name,food.brandTags?.length===1?food.brandTags[0]:'');
+ for(const name of identity.stores)add('store',name,food.storeTags?.length===1?food.storeTags[0]:'');
+ if(identity.restaurant)add('restaurant',identity.restaurant);
+ for(const name of identity.brand.split(','))add('brand',name,food.brandTags?.length===1?food.brandTags[0]:'');
  const ordered=cleanFoodFavorites(rows),seen=new Set();
  const unique=ordered.filter(x=>{const key=foodSearchText(x.name);if(seen.has(key))return false;seen.add(key);return true});
  // The database attribution can itself be favorited as Other Source, but is shown once on the bottom line.
  if(typeof food.source==='string'&&food.source.trim()&&!seen.has(foodSearchText(food.source))){const [entry]=cleanFoodFavorites([{type:'other',name:food.source,market:scope}]);if(entry)unique.push(entry)}
  return unique;
 }
-export function foodSourceLayout(food,market=''){const sources=foodResultSources(food,market),key=foodSearchText(food.source),dataSource=sources.find(x=>x.type==='other'&&foodSearchText(x.name)===key&&key!==foodSearchText(food.otherSource||food.retailer))||null;return {chips:sources.filter(x=>x!==dataSource),dataSource,attribution:sources.some(x=>foodSearchText(x.name)===key)?'':food.source||''}}
+export function foodSourceLayout(food,market=''){const sources=foodResultSources(food,market),key=foodSearchText(food.source),dataSource=sources.find(x=>x.type==='other'&&foodSearchText(x.name)===key&&key!==foodSearchText(food.otherSource||food.retailer))||null;return {name:foodDisplayName(food),chips:sources.filter(x=>x!==dataSource),dataSource,attribution:sources.some(x=>foodSearchText(x.name)===key)?'':food.source||''}}
 let pending;export function warmFoodCatalog(){if(!pending)pending=fetch(new URL('./catalog.json',import.meta.url)).then(r=>{if(!r.ok)throw Error('Local food catalog not installed');return r.json()}).then(d=>{loadFoodTaxonomy(d.taxonomy);return buildFoodIndex(d.items)}).catch(e=>{pending=null;throw e});return pending}
 export async function searchUSDA(query,market='',favorite=null){const index=await warmFoodCatalog();return rankFoodIndex(favorite?index.filter(r=>favoriteMatches(r.x,favorite)):index,query,market,40).map(x=>({...x,nutrients:normalize(x.nutrients)}))}
 export async function catalogRequest(kind,q,market='',page=1,filter={}){const u=new URL(CATALOG_URL);u.searchParams.set('kind',kind);u.searchParams.set('q',q);if(market)u.searchParams.set('market',market);if(page>1)u.searchParams.set('page',String(page));for(const key of ['category','scope','tag','lc'])if(filter[key])u.searchParams.set(key,filter[key]);const r=await fetch(u,{headers:{apikey:CATALOG_PUBLIC_KEY,Authorization:'Bearer '+CATALOG_PUBLIC_KEY},credentials:'omit',signal:AbortSignal.timeout(18000)});const d=await r.json().catch(()=>({}));if(!r.ok){const error=new Error(d.error||'Catalog service unavailable');error.status=r.status;error.retryAfter=Number(r.headers?.get?.('retry-after'))||0;throw error}return d}
