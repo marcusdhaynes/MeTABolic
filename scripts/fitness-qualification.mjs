@@ -229,7 +229,7 @@ try{
   const normal=await root.evaluate(el=>{const a=el.getBoundingClientRect(),b=document.querySelector('#fitness-workouts .planner-pool').getBoundingClientRect(),g=document.querySelector('#fitness-workouts .planner-slot-grid').getBoundingClientRect(),slot=document.querySelector('#fitness-workouts .planner-slot').getBoundingClientRect();return {width:a.width,height:a.height,equal:Math.abs(a.width-b.width)<1.1&&Math.abs(a.height-b.height)<1.1,position:innerWidth>=650?a.right<=b.left+1&&Math.abs(a.top-b.top)<1.1:a.bottom<=b.top+1,left:Math.abs(slot.left-g.left)<=2}});
   assert.ok(normal.equal&&normal.position&&normal.left,JSON.stringify({width,height,normal}));
   await toggle.click();assert.equal(await root.getAttribute('data-fitness-expanded'),'');
-  const expanded=await root.boundingBox();assert.ok(expanded.width>=normal.width&&expanded.height>normal.height,'overlay must expand');
+  await p.waitForFunction(()=>{const el=document.querySelector('#fitness-discovery');return el.hasAttribute('data-fitness-expanded')&&el.getAnimations().every(a=>a.playState!=='running')});const expanded=await root.boundingBox();assert.ok(expanded.width>=normal.width&&expanded.height>normal.height,'overlay must expand: '+JSON.stringify({width,height,normal,expanded}));
   const group=root.locator('[data-category="Upper body"] > [data-fit=category-toggle]');await group.click();await group.click();
   assert.equal(await root.getAttribute('data-fitness-expanded'),'');
   await toggle.click();assert.equal(await root.getAttribute('data-fitness-expanded'),null);

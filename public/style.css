@@ -2108,12 +2108,12 @@ dialog.schedule-repeat-dialog{width:min(340px,calc(100vw - 28px));max-height:cal
 .fitness-search-window>#fitness-discovery:not([data-fitness-expanded]) .fit-category-card{grid-column:1!important;grid-row:auto!important}
 .fitness-search-window>#fitness-discovery:not([data-fitness-expanded]) .fit-category-open{font-size:8px;min-height:19px;padding:2px}
 .fitness-search-window>#fitness-discovery:not([data-fitness-expanded]) .fit-map-maximize{width:20px;min-width:20px;height:20px;min-height:20px}
-.fitness-search-window>#fitness-discovery[data-fitness-expanded]{position:fixed;inset:0;margin:auto;width:min(1100px,calc(100vw - 20px));height:min(850px,calc(100dvh - 24px));max-width:none;max-height:none;min-height:0;padding:0;box-sizing:border-box;z-index:10000;overflow:hidden;border-radius:18px;background:var(--surface);border:0;box-shadow:0 16px 80px #0009}
+.fitness-search-window>#fitness-discovery[data-fitness-expanded]{position:fixed;inset:0;margin:auto;width:min(1100px,calc(100vw - 18px));height:min(850px,calc(100dvh - 24px));max-width:none;max-height:none;min-height:0;padding:0;box-sizing:border-box;z-index:10000;overflow:hidden;border-radius:18px;background:var(--surface);border:0;box-shadow:0 16px 80px #0009}
 .fitness-search-window>#fitness-discovery[data-fitness-expanded]::backdrop{background:#07132799;backdrop-filter:blur(3px)}
 .fitness-search-window>#fitness-discovery[data-fitness-expanded] .fit-query-panel{height:100%;min-height:0;display:block;overflow:hidden}
 .fitness-search-window>#fitness-discovery[data-fitness-expanded] .fit-map-panel{height:100%;min-height:0;max-height:100%;overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain;align-content:start;grid-template-rows:max-content max-content}
 .fitness-search-window>#fitness-discovery[data-fitness-expanded] .fit-map-panel::-webkit-scrollbar{display:none}
-.fitness-search-window>#fitness-discovery[data-fitness-expanded] .fit-map-panel>#fitness-map{height:auto;aspect-ratio:504/722;max-height:none}
+.fitness-search-window>#fitness-discovery[data-fitness-expanded] .fit-map-panel>#fitness-map{height:auto;aspect-ratio:364/522;max-height:none}
 .fitness-search-window>#fitness-discovery[data-fitness-expanded] .fit-map-maximize{position:sticky;top:4px;align-self:start;z-index:9}
 @media(min-width:650px){
  .fitness-search-window>#fitness-discovery[data-fitness-expanded] .fit-map-panel{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);grid-template-rows:minmax(0,1fr);align-items:stretch;overflow:hidden}
@@ -2123,3 +2123,10 @@ dialog.schedule-repeat-dialog{width:min(340px,calc(100vw - 28px));max-height:cal
  .fitness-search-window>#fitness-discovery[data-fitness-expanded] #exerciseResults{display:flex;flex-direction:column;min-height:0;flex:1}
  .fitness-search-window>#fitness-discovery[data-fitness-expanded] .fit-core-scroll{height:100%;max-height:none;min-height:0;flex:1;overflow:auto}
 }
+
+
+/* Keep the pool's natural compact height, but bound long libraries so the
+   overlay can always grow even in short landscape windows. Both siblings
+   retain their matching measured height and the pool remains scrollable. */
+#fitness-workouts .workout-board>.planner-pool{max-height:min(760px,calc(100dvh - 64px));min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;overscroll-behavior-y:contain}
+#fitness-workouts .workout-board>.planner-pool::-webkit-scrollbar{display:none}
