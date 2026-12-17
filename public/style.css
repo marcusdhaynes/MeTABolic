@@ -2167,3 +2167,14 @@ dialog.schedule-repeat-dialog{width:min(340px,calc(100vw - 28px));max-height:cal
  .fitness-search-window>#fitness-discovery[data-fitness-expanded] .fit-map-panel{grid-template-rows:minmax(0,1fr)}
 }
 @media(pointer:coarse){#fitness-workouts .workout-deck-filters button{min-height:26px}}
+
+
+/* Scroll workout categories and decks independently. Count stays outside the rail. */
+#fitness-workouts .workout-deck-filter-row{display:flex;align-items:center;gap:6px;min-width:0;width:100%;margin-top:3px}
+#fitness-workouts .workout-deck-filter-row>.workout-deck-filters{flex:1 1 0;min-width:0;width:0;max-width:100%;margin:0;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;touch-action:pan-x pan-y}
+#fitness-workouts .workout-deck-count{display:grid;place-items:center;flex:0 0 auto;min-width:23px;height:21px;padding:0 5px;box-sizing:border-box;border:1px solid var(--line);border-radius:999px;background:color-mix(in srgb,var(--accent) 10%,transparent);font-size:10px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
+#fitness-workouts .workout-board>.planner-slot-grid{display:flex;flex-wrap:nowrap;align-items:flex-start;justify-content:flex-start;min-width:0;max-width:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;touch-action:pan-x pan-y;box-sizing:border-box;padding-bottom:3px}
+#fitness-workouts .workout-board>.planner-slot-grid::-webkit-scrollbar{display:none}
+#fitness-workouts .workout-board>.planner-slot-grid>.planner-slot-wrap,#fitness-workouts .workout-board>.planner-slot-grid>.planner-slot-pair{flex-shrink:0}
+#fitness-workouts .workout-board>.planner-slot-grid.workout-single-slot{padding-right:calc(var(--slot-add-size) + var(--slot-pair-gap) + 2px)}
+@media(pointer:coarse){#fitness-workouts .workout-deck-count{height:26px;min-width:26px}}
