@@ -1999,3 +1999,48 @@ dialog.schedule-repeat-dialog{width:min(340px,calc(100vw - 28px));max-height:cal
  .aurora-home .meal-board .workout-view-pill{height:32px;grid-template-columns:repeat(3,28px)}
  .aurora-home .meal-board .workout-view-pill button{width:28px;height:28px;min-height:28px}
 }
+
+
+/* A search result is content inside a fixed viewport, never a new dashboard
+   row. Both blank and populated search have the same outer geometry. */
+.aurora-home .meal-board{--meal-search-height:184px;--food-result-line:14px;--food-result-control:19px}
+.aurora-home .meal-board>.meal-search-panel{display:flex;flex-direction:column;align-self:start;box-sizing:border-box;height:var(--meal-search-height);min-height:var(--meal-search-height);max-height:var(--meal-search-height);overflow:hidden;gap:4px}
+.aurora-home .meal-board>.planner-pool:not(.meal-search-panel){min-height:var(--meal-search-height)}
+.aurora-home .meal-search-panel>.planner-pool-head,.aurora-home .meal-search-panel>#search,.aurora-home .meal-search-panel>.food-search-toolbar,.aurora-home .meal-search-panel>.recipe-search-status,.aurora-home .meal-search-panel>#scanarea{flex:0 0 auto;min-width:0}
+.aurora-home .meal-search-panel #results{display:block!important;flex:1 1 0;min-height:0;min-width:0;max-width:100%;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;touch-action:pan-y;scrollbar-width:none!important;scrollbar-gutter:auto!important;-webkit-overflow-scrolling:touch;outline-offset:-1px}
+.aurora-home .meal-search-panel #results::-webkit-scrollbar,.aurora-home .meal-search-panel .food-result-chips::-webkit-scrollbar{display:none!important;width:0;height:0}
+.aurora-home .meal-search-panel #results:focus-visible{outline:1px solid var(--accent2);border-radius:5px}
+.aurora-home .meal-search-panel #results>.muted,.aurora-home .meal-search-panel .food-search-status{font-size:9px;line-height:1.2;margin:2px 0}
+.aurora-home .meal-search-panel #scanarea video{display:block;max-height:48px;object-fit:contain;margin:0}
+.aurora-home .meal-search-panel .recipe-search-status{padding:3px;gap:3px;font-size:9px;line-height:1.1;max-height:37px;overflow:auto;scrollbar-width:none}
+.aurora-home .meal-search-panel .recipe-search-status b,.aurora-home .meal-search-panel .recipe-search-status small{font-size:9px}
+.aurora-home .meal-search-panel .recipe-search-status button,.aurora-home .meal-search-panel .food-clear-favorite,.aurora-home .meal-search-panel .food-more-products{min-height:18px;padding:2px 5px;font-size:9px;line-height:1.1}
+.aurora-home .meal-search-panel .food-compact-result.food-search-result{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:var(--food-result-line) var(--food-result-line) var(--food-result-control);column-gap:3px;row-gap:1px;box-sizing:border-box;min-height:0;padding:2px 0;margin:0;align-items:center;justify-content:stretch}
+.aurora-home .meal-search-panel .food-compact-result .food-result-chips{display:flex;flex-wrap:nowrap;align-items:center;gap:2px;min-width:0;height:100%;overflow:auto hidden;scrollbar-width:none;overscroll-behavior-x:contain;touch-action:pan-x pan-y}
+.aurora-home .meal-search-panel .food-compact-result .food-source-chip{flex:0 0 auto;max-width:100%;height:var(--food-result-line);min-height:0!important;padding:0 3px!important;font-size:8px;line-height:1;font-weight:600;border-radius:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transform:none!important}
+.aurora-home .meal-search-panel .food-compact-result .food-result-title{display:flex;flex-wrap:nowrap;min-width:0;gap:2px;align-items:center;height:100%;overflow:hidden}
+.aurora-home .meal-search-panel .food-compact-result .food-result-title b{display:block;min-width:0;font-size:10px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}
+.aurora-home .meal-search-panel .food-compact-result .food-result-title small{flex:none;font-size:8px;line-height:1}
+.aurora-home .meal-search-panel .food-compact-result .food-tab-badge{font-size:10px;line-height:1;white-space:nowrap}
+.aurora-home .meal-search-panel .food-compact-result .food-result-kcal{font-size:9px;line-height:1;white-space:nowrap}
+.aurora-home .meal-search-panel .food-compact-result .food-result-data-source{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.aurora-home .meal-search-panel .food-compact-result .food-result-data-source small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:8px;line-height:1.1}
+.aurora-home .meal-search-panel .food-compact-result .food-attribution-chip{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.aurora-home .meal-search-panel .food-compact-result .food-quantity-controls{display:flex;flex:none;align-items:center;justify-content:flex-end;gap:2px;min-width:0;width:auto;max-width:100%;height:var(--food-result-control)}
+.aurora-home .meal-search-panel .food-compact-result .food-quantity-controls :is(input,select,button){box-sizing:border-box;min-height:0;height:var(--food-result-control);padding:0 2px;margin:0;border-radius:4px;font-size:9px;line-height:1;transform:none!important}
+.aurora-home .meal-search-panel .food-compact-result [data-food-quantity]{flex:0 0 auto;width:calc(2ch + 6px);text-align:center;font-variant-numeric:tabular-nums;appearance:textfield}
+.aurora-home .meal-search-panel .food-compact-result [data-food-quantity]::-webkit-inner-spin-button,.aurora-home .meal-search-panel .food-compact-result [data-food-quantity]::-webkit-outer-spin-button{appearance:none;margin:0}
+.aurora-home .meal-search-panel .food-compact-result [data-food-unit]{flex:0 1 65px;width:65px;min-width:35px;max-width:65px;padding-right:0;text-overflow:ellipsis}
+.aurora-home .meal-search-panel .food-compact-result [data-food-equivalent]{display:flex;flex:0 0 30px;width:30px;min-width:0}
+.aurora-home .meal-search-panel .food-compact-result [data-food-equivalent][hidden]{display:none!important}
+.aurora-home .meal-search-panel .food-compact-result [data-food-equivalent-input]{width:100%;min-width:0}
+.aurora-home .meal-search-panel .food-compact-result [data-result]{display:grid;place-items:center;flex:0 0 var(--food-result-control);width:var(--food-result-control);min-width:0;padding:0;line-height:1}
+.aurora-home .meal-search-panel .food-compact-result [data-result] svg{display:block;width:11px;height:11px;margin:0;pointer-events:none}
+.aurora-home .meal-search-panel .food-compact-result .recipe-add-result{flex:0 0 23px;width:23px;min-width:0;padding:0;font-size:8px}
+@media(pointer:coarse){
+ .aurora-home .meal-board{--meal-search-height:210px;--food-result-line:17px;--food-result-control:23px}
+ .aurora-home .meal-search-panel .food-compact-result .food-source-chip{font-size:9px}
+ .aurora-home .meal-search-panel .food-compact-result .food-result-title b,.aurora-home .meal-search-panel .food-compact-result .food-tab-badge{font-size:11px}
+ .aurora-home .meal-search-panel .food-compact-result .food-quantity-controls :is(input,select){font-size:11px}
+ .aurora-home .meal-search-panel .food-compact-result [data-food-unit]{width:70px;max-width:70px;flex-basis:70px}
+}

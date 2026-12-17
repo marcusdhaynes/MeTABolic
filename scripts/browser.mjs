@@ -207,6 +207,7 @@ const sourceCtx=await browser.newContext({viewport:{width:390,height:844},reduce
 try{
  const fp=await sourceCtx.newPage();
  const fixture={items:[{id:'source-mac',name:'Big Mac (McDonalds)',source:'USDA FNDDS 2021-2023',market:'united-states',basisUnit:'g',nutrients:{kcal:250},portions:[{label:'1 Burger',amount:214,unit:'g',kind:'source'}]},{id:'source-rice',name:'Distributor, Shop B, Cafe A, Brand C, Rice (Indonesia) (Cooked)',source:'Fixture Database',market:'indonesia',otherSource:'Distributor',stores:['Shop B'],restaurant:'Cafe A',brand:'Brand C',basisUnit:'g',nutrients:{kcal:130},portions:[]}],taxonomy:[]};
+ fixture.items.push(...Array.from({length:18},(_,i)=>({id:'scroll-fixture-'+i,name:'Scroll Sample '+String(i+1).padStart(2,'0'),source:'Fixture Database',market:'united-states',basisUnit:'g',nutrients:{kcal:100+i},portions:[]})));
  await fp.route('**/catalog.json',r=>r.fulfill({json:fixture}));
  await fp.goto(base);await fp.locator('html[data-app-ready=true]').waitFor();await fp.locator('.aurora-home .meal-board #search').waitFor();await fp.locator('.meal-board [data-board=tab][data-value=Favorites]').click();if(await fp.locator('#food-search-options-toggle').getAttribute('aria-expanded')==='false')await fp.locator('#food-search-options-toggle').click();await fp.locator('#search [name=source]').selectOption('usda');await fp.locator('#search [name=q]').fill('Big Mac');
  const row=fp.locator('#results .food-compact-result').first();await row.locator('.food-result-title b').waitFor();assert.equal(await row.locator('.food-result-title b').textContent(),'Big Mac');assert.deepEqual(await row.locator('.food-result-chips button').allTextContents(),['United States',"McDonald's"]);
@@ -214,6 +215,24 @@ try{
  await fp.locator('#search [name=q]').fill('rice');await fp.waitForFunction(()=>document.querySelector('#results .food-result-title b')?.textContent==='Rice (Cooked)');assert.deepEqual(await row.locator('.food-result-chips button').allTextContents(),['Indonesia','Distributor','Shop B','Cafe A','Brand C']);
  for(const type of ['Market: Indonesia','Other Source: Distributor','Store: Shop B','Restaurant: Cafe A','Brand: Brand C']){const chip=row.getByRole('button',{name:type,exact:true});await chip.click();assert.equal(await chip.getAttribute('aria-pressed'),'true');await chip.click();assert.equal(await chip.getAttribute('aria-pressed'),'false')}
  ok(kind+' clean food title and all five directly favoritable source labels');
+ // Measure actual geometry before and after a long result list, including
+ // options and source chips; result contents must not resize Meals.
+ await fp.locator('#search [name=q]').fill('');
+ for(const [width,height] of [[320,568],[390,844],[844,390],[768,1024],[1280,900]]){
+   await fp.setViewportSize({width,height});
+   await fp.locator('#search [name=q]').fill('');
+   const measure=()=>fp.locator('.meal-board').evaluate(el=>({board:el.getBoundingClientRect().height,search:el.querySelector('.meal-search-panel').getBoundingClientRect().height}));
+   const before=await measure();
+   await fp.locator('#search [name=q]').fill('Scroll Sample');
+   await fp.waitForFunction(()=>document.querySelectorAll('#results .food-compact-result').length>=10);
+   const after=await measure();assert.ok(Math.abs(before.board-after.board)<=1&&Math.abs(before.search-after.search)<=1,JSON.stringify({width,before,after}));
+   const geom=await fp.locator('#results').evaluate(el=>{const r=el.querySelector('.food-compact-result'),a=r.querySelector('[data-food-quantity]').getBoundingClientRect(),b=r.querySelector('[data-result]').getBoundingClientRect();return {scroll:el.scrollHeight>el.clientHeight,hidden:getComputedStyle(el).scrollbarWidth==='none'||getComputedStyle(el,'::-webkit-scrollbar').display==='none',row:r.getBoundingClientRect().height,quantity:a.width,add:b.width,tracks:getComputedStyle(r).gridTemplateRows.split(' ').length}});
+   assert.ok(geom.scroll&&geom.hidden&&geom.tracks===3&&geom.row<=65&&geom.quantity<=27&&geom.add<=24,JSON.stringify({width,geom}));
+   await fp.locator('#results').evaluate(el=>el.scrollTop=el.scrollHeight);
+   assert.ok(await fp.locator('#results').evaluate(el=>el.scrollTop>0));
+ }
+ ok(kind+' fixed Meals height, hidden internal scrolling and three-row compact food results');
+
 }finally{await sourceCtx.close()}
 const desktop=await browser.newContext({viewport:{width:1280,height:900},reducedMotion:'no-preference',serviceWorkers:'block'});const dp=await desktop.newPage();await dp.goto(base);await dp.locator('html[data-app-ready=true]').waitFor({state:'attached'});
 const previewMode=await dp.locator('meta[name=metabolic-preview]').getAttribute('content');
