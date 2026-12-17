@@ -30,8 +30,17 @@ jobs:
         run: |
           python3 - <<'PY'
           import json, os, re, subprocess
-          def api(path, method='GET'):
-              return subprocess.check_output(['gh', 'api', '--method', method, path], text=True)
+          def api(path, method='GET', job_logs=False):
+              # The CLI now rejects ANSI escapes in log downloads by default.
+              # Capture (never print) this untrusted text and strip controls
+              # before matching the exact, narrowly scoped timeout signature.
+              args = ['gh', 'api', '--method', method]
+              if job_logs:
+                  args.append('--allow-escape-sequences')
+              raw = subprocess.check_output([*args, path], text=True)
+              if job_logs:
+                  raw = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', raw)
+              return raw
           repo = os.environ['GITHUB_REPOSITORY']
           with open(os.environ['GITHUB_EVENT_PATH']) as event:
               run = json.load(event)['workflow_run']
@@ -63,7 +72,7 @@ jobs:
                   # Only retry a confirmed connection timeout to the apex
                   # itself, not a broken redirect, content mismatch, stale
                   # build, failed TLS validation or failed application test.
-                  logs = api(f"{base}/actions/jobs/{int(job['id'])}/logs")
+                  logs = api(f"{base}/actions/jobs/{int(job['id'])}/logs", job_logs=True)
                   failures = re.findall(r'Public launch verification [1-6]: ([^\r\n]+)', logs)
                   if len(failures) == 6 and all(
                       line.startswith('HTTPS request https://somniel.com/metabolic/: UND_ERR_CONNECT_TIMEOUT')
