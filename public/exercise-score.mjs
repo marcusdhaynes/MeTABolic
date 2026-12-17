@@ -64,10 +64,15 @@ export function targetFit(e,selection={}){const r=exerciseScores(e);return r.pri
 const targetGroups={Full:[...upper,...lower,...core],Upper:upper,Lower:lower,Arms:arms,Chest:['chest'],Legs:lower,Core:core,Push:['chest','shoulders','triceps'],Pull:['lats','middle back','traps','biceps','forearms']};
 export function inferWorkoutType(exercises){const types=exercises.map(exerciseScores);if(types.length&&types.every(x=>x.kind==='cardio'))return 'Cardio';if(types.length&&types.every(x=>x.kind==='stretch'))return 'Stretch';const m=new Set(types.flatMap(x=>x.primary.map(v=>v.muscle))),has=a=>a.some(x=>m.has(x));if(has(upper)&&has(lower))return 'Full';if(m.size&&[...m].every(x=>arms.includes(x)))return 'Arms';if(m.size===1&&m.has('chest'))return 'Chest';if(has(lower))return 'Lower';if(has(upper))return 'Upper';return has(core)?'Core':'Full'}
 // Planning reference, not measured activation or a personalized prescription.
-// A strength target is three credited working sets per intended muscle.
-// Explicit sets take precedence; time-only plans estimate one set per four
-// minutes, capped at three per exercise. Cardio/mobility use time milestones.
+// Minimum-effective-dose planning proxy: three moderate working sets of
+// ten reps per intended muscle. Real effective load depends on the person,
+// resistance, proximity to fatigue, recovery and training history.
 export const WORKOUT_DOSE_TARGET=3;
+export function workoutPrescription(entry={},exercise=entry.exercise||entry){
+ const kind=exerciseScores(exercise).kind,timeBased=kind==='cardio'||kind==='stretch';
+ const integer=(n,fallback,max)=>Number.isInteger(n)&&n>0?Math.min(max,n):fallback;
+ return {sets:timeBased?0:integer(entry.sets,3,100),reps:timeBased?0:integer(entry.reps,10,200),minutes:Number.isFinite(entry.minutes)&&entry.minutes>0?entry.minutes:10,intensity:['light','moderate','vigorous'].includes(entry.intensity)?entry.intensity:'moderate',timeBased};
+}
 export function workoutScore(entries,type,selection={}){
  const plans=arr(entries),rows=plans.map(e=>e.exercise||e),kind=type?.replace(/ Body$/,'')||inferWorkoutType(rows),goals=targetGroups[kind]||[],allowed=goals.filter(m=>!['avoid','eliminate'].includes(selection[m])),explicit=allowed.filter(m=>['target','light'].includes(selection[m])),permitted=explicit.length?explicit:allowed;
  const all=new Set(),dose=Object.create(null),seen=new Set();let known=0,blocked=0,minutes=0;
@@ -84,11 +89,11 @@ export function workoutScore(entries,type,selection={}){
   const prescribed=positive(plan.sets)||positive(plan.minutes),id=String(e.id||e.name||i);
   if(!prescribed&&seen.has(id))continue;
   if(!prescribed)seen.add(id);
-  const effort=plan.intensity==='light'?.5:1;
+  const prescription=workoutPrescription(plan,e),effort=prescription.intensity==='light'?.5:1;
   if(timeTarget){minutes+=positive(plan.minutes)?plan.minutes*effort:0;continue}
-  const sets=positive(plan.sets)?plan.sets:positive(plan.minutes)?Math.min(3,plan.minutes/4):1;
+  const sets=prescription.sets,repCredit=Math.min(1,prescription.reps/10);
   for(const x of [...r.primary,...r.secondary])if(Object.hasOwn(targets,x.muscle)){
-   const credit=sets*x.score/10*effort*r.stimulusFactor;
+   const credit=sets*repCredit*(x.role==='primary'?Math.min(1,x.score/8):x.score/10)*effort*r.stimulusFactor;
    dose[x.muscle]=Math.min(targets[x.muscle],(dose[x.muscle]||0)+credit);
   }
  }

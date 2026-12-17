@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {exerciseScores,overallExerciseScore,exerciseCost,exerciseManageability,workoutScore,excluded,targetFit,projectedSelections} from '../public/exercise-score.mjs';import {applyAnatomySelection} from '../public/fitness-anatomy.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import {workoutPrescription,exerciseScores,overallExerciseScore,exerciseCost,exerciseManageability,workoutScore,excluded,targetFit,projectedSelections} from '../public/exercise-score.mjs';import {applyAnatomySelection} from '../public/fitness-anatomy.mjs';
 const press={id:'p',name:'Press',category:'strength',mechanic:'compound',level:'beginner',primaryMuscles:['chest'],secondaryMuscles:['triceps','shoulders']},curl={id:'c',name:'Curl',category:'strength',mechanic:'isolation',level:'beginner',primaryMuscles:['biceps'],secondaryMuscles:['forearms']};
 test('role counts and scores, multiple categories',()=>{const r=exerciseScores(press);assert.deepEqual(r.types,['Upper','Arms','Chest']);assert.equal(r.primary[0].score,8);assert.equal(r.secondary.length,2);assert.equal(r.secondary[0].score,5)});
 test('secondary vs primary and permanent exclusion',()=>{assert.ok(targetFit(press,{triceps:'light'})>targetFit(curl,{triceps:'light'}));assert.equal(excluded(press,{triceps:'eliminate'}),true);assert.equal(excluded(curl,{triceps:'eliminate'}),false);assert.equal(excluded({name:'unknown'},{triceps:'avoid'}),true)});
@@ -59,11 +59,11 @@ test('workout dose is additive, capped, order-independent and not an exercise av
  const plan=(exercise,sets,intensity='moderate')=>({exercise,sets,intensity});
  const chest=sets=>workoutScore([plan(press,sets)],'Chest');
  assert.equal(workoutScore([],'Chest').score,0);
- assert.equal(chest(1).score,1);assert.equal(chest(2).score,3);assert.equal(chest(3).score,5);assert.equal(chest(4).score,7);assert.equal(chest(40).score,7);
+ assert.equal(chest(1).score,2);assert.equal(chest(2).score,4);assert.equal(chest(3).score,7);assert.equal(chest(4).score,7);assert.equal(chest(40).score,7);
  assert.equal(workoutScore([plan(press,2),plan(press,2)],'Chest').score,7);
  assert.equal(workoutScore([plan(press,3),plan(curl,20)],'Chest').score,chest(3).score);
- assert.equal(workoutScore([plan(press,3,'light')],'Chest').score,2);
- assert.equal(workoutScore([{exercise:press,minutes:8,sets:0}],'Chest').score,chest(2).score);
+ assert.equal(workoutScore([plan(press,3,'light')],'Chest').score,3);
+ assert.equal(workoutScore([{exercise:press,minutes:8,sets:0}],'Chest').score,chest(3).score);
  assert.equal(workoutScore([plan(press,2),plan(curl,2)],'Upper').score,workoutScore([plan(curl,2),plan(press,2)],'Upper').score);
  const both={biceps:'target',chest:'target'},partial=workoutScore([plan(press,100)],'Upper',both);
  assert.ok(partial.score<7);assert.equal(partial.muscleDose.chest.earned,3);assert.equal(partial.muscleDose.biceps.earned,0);
@@ -78,4 +78,15 @@ test('time-based modalities accumulate their own planning budget',()=>{
  assert.equal(workoutScore([{exercise:run,minutes:20}],'Cardio').score,7);
  assert.equal(workoutScore([{exercise:stretch,minutes:10}],'Stretch').score,7);
  assert.equal(workoutScore([{exercise:run,minutes:100}],'Chest').score,0);
+});
+
+test('minimum effective planning credit uses editable default 3×10 resistance prescriptions',()=>{
+ assert.deepEqual(workoutPrescription({},press),{sets:3,reps:10,minutes:10,intensity:'moderate',timeBased:false});
+ assert.equal(workoutScore([{exercise:press}],'Chest').score,7);
+ assert.equal(workoutScore([{exercise:press,sets:3,reps:5}],'Chest').score,3);
+ assert.equal(workoutScore([{exercise:press,sets:3,reps:30}],'Chest').score,7);
+ assert.equal(workoutScore([{exercise:press,sets:1,reps:10}],'Chest').score,2);
+ assert.equal(workoutScore([{exercise:press,sets:3,reps:10}],'Upper',{triceps:'target'}).score,3);
+ assert.equal(workoutPrescription({},{...press,category:'cardio'}).sets,0);
+ assert.equal(workoutPrescription({},{...press,category:'stretching'}).reps,0);
 });
