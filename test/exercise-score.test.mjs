@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {workoutPrescription,exerciseScores,overallExerciseScore,exerciseCost,exerciseManageability,workoutScore,excluded,targetFit,projectedSelections} from '../public/exercise-score.mjs';import {applyAnatomySelection} from '../public/fitness-anatomy.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import {workoutPrescription,effectiveSetCredit,workoutScoreLabel,exerciseScores,overallExerciseScore,exerciseCost,exerciseManageability,workoutScore,excluded,targetFit,projectedSelections} from '../public/exercise-score.mjs';import {applyAnatomySelection} from '../public/fitness-anatomy.mjs';
 const press={id:'p',name:'Press',category:'strength',mechanic:'compound',level:'beginner',primaryMuscles:['chest'],secondaryMuscles:['triceps','shoulders']},curl={id:'c',name:'Curl',category:'strength',mechanic:'isolation',level:'beginner',primaryMuscles:['biceps'],secondaryMuscles:['forearms']};
 test('role counts and scores, multiple categories',()=>{const r=exerciseScores(press);assert.deepEqual(r.types,['Upper','Arms','Chest']);assert.equal(r.primary[0].score,8);assert.equal(r.secondary.length,2);assert.equal(r.secondary[0].score,5)});
 test('secondary vs primary and permanent exclusion',()=>{assert.ok(targetFit(press,{triceps:'light'})>targetFit(curl,{triceps:'light'}));assert.equal(excluded(press,{triceps:'eliminate'}),true);assert.equal(excluded(curl,{triceps:'eliminate'}),false);assert.equal(excluded({name:'unknown'},{triceps:'avoid'}),true)});
@@ -41,7 +41,7 @@ test('difficulty and physical demand independently lower the same movement score
  assert.ok(exerciseCost(demanding).demand>exerciseCost(easy).demand);
  assert.ok(exerciseManageability(exerciseCost(easy))>exerciseManageability(exerciseCost(hard)));
  assert.equal(workoutScore([easy],'Chest').score,workoutScore([hard],'Chest').score);
- assert.ok(Number.isInteger(workoutScore([press,curl],'Upper').score));
+ assert.ok(Number.isFinite(workoutScore([press,curl],'Upper').score));
 });
 
 test('calibration anchors: realistic compound strength, band-only loading, and demanding Olympic lifting',()=>{
@@ -59,10 +59,10 @@ test('workout dose is additive, capped, order-independent and not an exercise av
  const plan=(exercise,sets,intensity='moderate')=>({exercise,sets,intensity});
  const chest=sets=>workoutScore([plan(press,sets)],'Chest');
  assert.equal(workoutScore([],'Chest').score,0);
- assert.equal(chest(1).score,2);assert.equal(chest(2).score,4);assert.equal(chest(3).score,7);assert.equal(chest(4).score,7);assert.equal(chest(40).score,7);
+ assert.equal(chest(1).score,7/3);assert.equal(chest(2).score,14/3);assert.equal(chest(3).score,7);assert.equal(chest(4).score,7);assert.equal(chest(40).score,7);
  assert.equal(workoutScore([plan(press,2),plan(press,2)],'Chest').score,7);
  assert.equal(workoutScore([plan(press,3),plan(curl,20)],'Chest').score,chest(3).score);
- assert.equal(workoutScore([plan(press,3,'light')],'Chest').score,3);
+ assert.ok(Math.abs(workoutScore([plan(press,3,'light')],'Chest').score-3.85)<1e-9);
  assert.equal(workoutScore([{exercise:press,minutes:8,sets:0}],'Chest').score,chest(3).score);
  assert.equal(workoutScore([plan(press,2),plan(curl,2)],'Upper').score,workoutScore([plan(curl,2),plan(press,2)],'Upper').score);
  const both={biceps:'target',chest:'target'},partial=workoutScore([plan(press,100)],'Upper',both);
@@ -74,7 +74,7 @@ test('workout dose is additive, capped, order-independent and not an exercise av
 });
 test('time-based modalities accumulate their own planning budget',()=>{
  const run={...press,category:'cardio'},stretch={...press,category:'stretching'};
- assert.equal(workoutScore([{exercise:run,minutes:10}],'Cardio').score,3);
+ assert.equal(workoutScore([{exercise:run,minutes:10}],'Cardio').score,3.5);
  assert.equal(workoutScore([{exercise:run,minutes:20}],'Cardio').score,7);
  assert.equal(workoutScore([{exercise:stretch,minutes:10}],'Stretch').score,7);
  assert.equal(workoutScore([{exercise:run,minutes:100}],'Chest').score,0);
@@ -83,10 +83,31 @@ test('time-based modalities accumulate their own planning budget',()=>{
 test('minimum effective planning credit uses editable default 3×10 resistance prescriptions',()=>{
  assert.deepEqual(workoutPrescription({},press),{sets:3,reps:10,minutes:10,intensity:'moderate',timeBased:false});
  assert.equal(workoutScore([{exercise:press}],'Chest').score,7);
- assert.equal(workoutScore([{exercise:press,sets:3,reps:5}],'Chest').score,3);
+ assert.ok(Math.abs(workoutScore([{exercise:press,sets:3,reps:5}],'Chest').score-6.3)<1e-9);
  assert.equal(workoutScore([{exercise:press,sets:3,reps:30}],'Chest').score,7);
- assert.equal(workoutScore([{exercise:press,sets:1,reps:10}],'Chest').score,2);
- assert.equal(workoutScore([{exercise:press,sets:3,reps:10}],'Upper',{triceps:'target'}).score,3);
+ assert.equal(workoutScore([{exercise:press,sets:1,reps:10}],'Chest').score,7/3);
+ assert.equal(workoutScore([{exercise:press,sets:3,reps:10}],'Upper',{triceps:'target'}).score,3.5);
  assert.equal(workoutPrescription({},{...press,category:'cardio'}).sets,0);
  assert.equal(workoutPrescription({},{...press,category:'stretching'}).reps,0);
+});
+
+test('fractional progress, RIR, indirect work, excess volume and target completion',()=>{
+ const plan=(exercise,sets=3,reps=10,rir=3)=>({exercise,sets,reps,rir});
+ const target={chest:'target',biceps:'target'};
+ const a=workoutScore([plan(press,1)],'Upper',target),b=workoutScore([plan(press,2)],'Upper',target);
+ assert.ok(b.score>a.score);assert.notEqual(workoutScoreLabel(a.score),workoutScoreLabel(b.score));
+ assert.equal(workoutScore([plan(press)],'Chest').score,7);
+ assert.equal(workoutScore([plan(press,10)],'Chest').excess,7);
+ assert.equal(workoutScore([plan(press,10)],'Upper',target).score,3.5);
+ assert.equal(workoutScore([plan(press,10),plan(curl,3)],'Upper',target).score,7);
+ assert.equal(workoutScore([plan(press)],'Upper',{triceps:'target'}).muscleDose.triceps.earned,1.5);
+ assert.ok(workoutScore([plan(press,3,10,7)],'Chest').score<7);
+ assert.equal(workoutScore([plan(press,3,10,0)],'Chest').score,workoutScore([plan(press,3,10,3)],'Chest').score);
+ assert.equal(workoutScoreLabel(6.99999),'6.99');assert.equal(workoutScoreLabel(7),'7');
+ for(const kind of ['Chest','Upper','Full','Arms','Lower'])for(let reps=1;reps<=30;reps++)for(let sets=1;sets<=12;sets++){
+   const current=workoutScore([plan(press,sets,reps)],kind),next=workoutScore([plan(press,sets+1,reps)],kind);
+   assert.ok(current.score>=0&&current.score<=7&&next.score>=current.score);
+   assert.ok(current.earned<=current.required&&current.remaining>=0);
+   assert.equal(current.score===7,current.required>0&&current.remaining<1e-9);
+ }
 });

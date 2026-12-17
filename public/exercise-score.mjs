@@ -73,6 +73,17 @@ export function workoutPrescription(entry={},exercise=entry.exercise||entry){
  const integer=(n,fallback,max)=>Number.isInteger(n)&&n>0?Math.min(max,n):fallback;
  return {sets:timeBased?0:integer(entry.sets,3,100),reps:timeBased?0:integer(entry.reps,10,200),minutes:Number.isFinite(entry.minutes)&&entry.minutes>0?entry.minutes:10,intensity:['light','moderate','vigorous'].includes(entry.intensity)?entry.intensity:'moderate',timeBased};
 }
+// Evidence-informed planning conventions, not validated individual MED.
+// ACSM 2026 PMID 41843416; Pelland 41343037; Robinson 38970765; Lopez 33433148.
+export function effectiveSetCredit(prescription,plan={}){
+ const reps=prescription.reps;
+ const repFactor=reps<5?.65+.05*reps:reps<10?.9+.02*(reps-5):reps<=30?1:Math.max(.65,1-(reps-30)*.007);
+ const explicit=Number.isInteger(plan.rir)&&plan.rir>=0&&plan.rir<=10;
+ const rir=explicit?plan.rir:({light:6,moderate:3,vigorous:1}[prescription.intensity]??3);
+ const effort=rir<=3?1:Math.max(.15,1-.15*(rir-3));
+ return {credit:prescription.sets*repFactor*effort,repFactor,effort,rir,estimated:!explicit};
+}
+export function workoutScoreLabel(score){return score===null?'—':score===7?'7':score===0?'0':Math.min(6.99,Math.floor((score+1e-10)*100)/100).toFixed(2).replace(/0$/,'').replace(/\.$/,'')}
 export function workoutScore(entries,type,selection={}){
  const plans=arr(entries),rows=plans.map(e=>e.exercise||e),kind=type?.replace(/ Body$/,'')||inferWorkoutType(rows),goals=targetGroups[kind]||[],allowed=goals.filter(m=>!['avoid','eliminate'].includes(selection[m])),explicit=allowed.filter(m=>['target','light'].includes(selection[m])),permitted=explicit.length?explicit:allowed;
  const all=new Set(),dose=Object.create(null),seen=new Set();let known=0,blocked=0,minutes=0;
@@ -89,19 +100,19 @@ export function workoutScore(entries,type,selection={}){
   const prescribed=positive(plan.sets)||positive(plan.minutes),id=String(e.id||e.name||i);
   if(!prescribed&&seen.has(id))continue;
   if(!prescribed)seen.add(id);
-  const prescription=workoutPrescription(plan,e),effort=prescription.intensity==='light'?.5:1;
-  if(timeTarget){minutes+=positive(plan.minutes)?plan.minutes*effort:0;continue}
-  const sets=prescription.sets,repCredit=Math.min(1,prescription.reps/10);
+  const prescription=workoutPrescription(plan,e);
+  if(timeTarget){minutes+=positive(plan.minutes)?plan.minutes*(prescription.intensity==='light'?.5:1):0;continue}
+  const effective=effectiveSetCredit(prescription,plan);
   for(const x of [...r.primary,...r.secondary])if(Object.hasOwn(targets,x.muscle)){
-   const credit=sets*repCredit*(x.role==='primary'?Math.min(1,x.score/8):x.score/10)*effort*r.stimulusFactor;
-   dose[x.muscle]=Math.min(targets[x.muscle],(dose[x.muscle]||0)+credit);
+   const credit=effective.credit*(x.role==='primary'?1:.5);
+   dose[x.muscle]=(dose[x.muscle]||0)+credit;
   }
  }
  const required=timeTarget||Object.values(targets).reduce((s,n)=>s+n,0);
- const earned=timeTarget?Math.min(timeTarget,minutes):Object.values(dose).reduce((s,n)=>s+n,0);
+ const earned=timeTarget?Math.min(timeTarget,minutes):permitted.reduce((s,m)=>s+Math.min(targets[m],dose[m]||0),0);
  const coverage=required?Math.min(1,earned/required):0;
  // Seven milestones on a cumulative budget, never an exercise average.
  // Full credit is only possible when every required muscle reaches its cap.
- const score=blocked||(!known&&rows.length)?null:Math.min(7,Math.floor(7*coverage+1e-9));
- return {score,type:kind,muscles:[...all],coverage,known,total:rows.length,blocked,earned,required,remaining:Math.max(0,required-earned),muscleDose:Object.fromEntries(permitted.map(m=>[m,{earned:dose[m]||0,target:targets[m]}])),unit:timeTarget?'minutes':'credited sets'};
+ const complete=required>0&&required-earned<1e-9;const score=blocked||(!known&&rows.length)?null:complete?7:Math.min(6.99,required?7*earned/required:0);
+ return {score,type:kind,muscles:[...all],coverage,known,total:rows.length,blocked,earned,required,remaining:Math.max(0,required-earned),excess:timeTarget?Math.max(0,minutes-timeTarget):permitted.reduce((s,m)=>s+Math.max(0,(dose[m]||0)-targets[m]),0),muscleDose:Object.fromEntries(permitted.map(m=>[m,{earned:Math.min(targets[m],dose[m]||0),raw:dose[m]||0,target:targets[m],remaining:Math.max(0,targets[m]-(dose[m]||0))}])),unit:timeTarget?'minutes':'effective sets'};
 }

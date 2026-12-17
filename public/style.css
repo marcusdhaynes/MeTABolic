@@ -2214,3 +2214,13 @@ dialog.workout-deck-viewer::backdrop{background:#07132799;backdrop-filter:blur(3
 @media(min-width:720px){.deck-viewer-content{flex-direction:row}.deck-viewer-editor{flex:0 0 260px;max-height:100%}.deck-viewer-grid{grid-template-columns:repeat(auto-fill,minmax(128px,1fr))}}
 @media(max-width:360px){dialog.workout-deck-viewer{padding:7px}.deck-viewer-header{gap:4px}.deck-viewer-header>button{font-size:9px;padding-inline:4px}.deck-viewer-progress small{font-size:8px}}
 @media(prefers-reduced-motion:no-preference){dialog.workout-deck-viewer[open]{animation:deck-viewer-enter .23s cubic-bezier(.22,1,.36,1)}@keyframes deck-viewer-enter{from{opacity:.3;transform:scale(.94)}to{opacity:1;transform:none}}}
+
+.workout-face-score strong{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:clamp(10px,1.25vw,13px)}
+.deck-viewer-progress b{font-variant-numeric:tabular-nums}
+.deck-dose-details{flex:0 0 auto;max-height:29%;overflow:auto;scrollbar-width:none;border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:11px}
+.deck-dose-details::-webkit-scrollbar{display:none}
+.deck-dose-details summary{cursor:pointer;font-weight:650;padding:2px 0}
+.deck-dose-row{display:grid;grid-template-columns:minmax(70px,1fr) minmax(50px,1fr) 63px;align-items:center;gap:8px;padding:3px 0}
+.deck-dose-row>span{text-transform:capitalize}
+.deck-dose-row progress{width:100%;height:6px;accent-color:var(--accent)}
+.deck-dose-row small{text-align:right;font-variant-numeric:tabular-nums}
