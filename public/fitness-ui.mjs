@@ -260,11 +260,11 @@ export function createFitness({exerciseIds=()=>[],toggleExercise=()=>false,impor
    if(!section){
     section=document.createElement('section');section.className='fit-movement-group fit-category-card';section.dataset.category=group;
     section.style.gridColumn=String(index%2===0?2:1);section.style.gridRow=String(Math.floor(index/2)+1);
-    section.innerHTML='<button type="button" class="fit-category-open" data-fit="category-toggle" data-value="'+esc(group)+'" aria-expanded="false"><span class="fit-accordion-arrow" aria-hidden="true"></span><span>'+esc(title(group))+'</span></button><table class="fit-category-table" aria-label="'+esc(title(group))+' movements"><colgroup><col><col class="fit-count-col"><col class="fit-save-col"></colgroup></table>';
+    section.innerHTML='<button type="button" class="fit-category-open" data-fit="category-toggle" data-value="'+esc(group)+'" aria-expanded="false"><span class="fit-accordion-arrow" aria-hidden="true"></span><span class="fit-category-label">'+esc(title(group))+'</span><span class="fit-category-count" aria-label="0 matching exercises">0</span></button><table class="fit-category-table" aria-label="'+esc(title(group))+' movements"><colgroup><col><col class="fit-count-col"><col class="fit-save-col"></colgroup></table>';
     grid.append(section);
    }
    const groupButton=section.querySelector('.fit-category-open'),nested=section.querySelector('.fit-category-table');
-   groupButton.setAttribute('aria-expanded',String(!closed));nested.hidden=closed;section.classList.toggle('is-collapsed',closed);
+   const count=familyRows.reduce((sum,g)=>sum+g.variants.length,0),countEl=groupButton.querySelector('.fit-category-count');countEl.textContent=String(count);countEl.setAttribute('aria-label',count+' matching '+(count===1?'exercise':'exercises'));groupButton.setAttribute('aria-expanded',String(!closed));nested.hidden=closed;section.classList.toggle('is-collapsed',closed);
    if(closed)continue;
    let cursor=nested.querySelector('tbody');
    for(const g of familyRows){

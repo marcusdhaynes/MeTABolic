@@ -2088,11 +2088,11 @@ dialog.schedule-repeat-dialog{width:min(340px,calc(100vw - 28px));max-height:cal
 .fitness-search-window>#fitness-discovery:not([data-fitness-expanded]) .fit-map-panel{height:100%;min-height:0;max-height:100%;grid-template-columns:minmax(0,.44fr) minmax(0,.56fr);grid-template-rows:minmax(0,1fr);align-items:stretch;border-radius:16px;padding:3px;gap:3px}
 .fitness-search-window>#fitness-discovery:not([data-fitness-expanded]) #fitness-map{height:100%;max-height:100%;min-height:0;aspect-ratio:auto;align-self:stretch}
 .fitness-search-window>#fitness-discovery:not([data-fitness-expanded]) #fitness-map>.fitness-anatomy{object-fit:contain}
-.fitness-search-window>#fitness-discovery:not([data-fitness-expanded]) .fit-anatomy-sidebar{height:100%;max-height:100%;min-height:0;overflow:auto;scrollbar-width:none;overscroll-behavior:contain;padding:0;gap:2px}
+.fitness-search-window>#fitness-discovery:not([data-fitness-expanded]) .fit-anatomy-sidebar{height:100%;max-height:100%;min-height:0;overflow:hidden;scrollbar-width:none;overscroll-behavior:contain;padding:0;gap:2px}
 .fitness-search-window>#fitness-discovery:not([data-fitness-expanded]) .fit-anatomy-sidebar::-webkit-scrollbar{display:none}
-.fitness-search-window>#fitness-discovery:not([data-fitness-expanded]) .fit-anatomy-sidebar .fit-integrated-results{flex:1 0 65px;min-height:65px;overflow:visible}
-.fitness-search-window>#fitness-discovery:not([data-fitness-expanded]) .fit-integrated-results #exerciseResults{display:block;min-height:0}
-.fitness-search-window>#fitness-discovery:not([data-fitness-expanded]) .fit-core-scroll{height:auto;max-height:none;overflow:visible;contain:none}
+.fitness-search-window>#fitness-discovery:not([data-fitness-expanded]) .fit-anatomy-sidebar .fit-integrated-results{display:flex;flex-direction:column;flex:1 1 0;min-height:0;overflow:hidden}
+.fitness-search-window>#fitness-discovery:not([data-fitness-expanded]) .fit-integrated-results #exerciseResults{display:flex;flex-direction:column;flex:1 1 0;min-height:0;overflow:hidden}
+.fitness-search-window>#fitness-discovery:not([data-fitness-expanded]) .fit-core-scroll{flex:1 1 0;height:0;min-height:0;max-height:none;overflow-x:hidden;overflow-y:auto;contain:layout paint;scrollbar-width:none;touch-action:pan-y;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}
 .fitness-search-window>#fitness-discovery:not([data-fitness-expanded]) .fit-map-panel .fit-horizontal-pill button{height:17px;min-height:17px;font-size:8px}
 .fitness-search-window>#fitness-discovery:not([data-fitness-expanded]) .fit-top-actions{grid-template-columns:minmax(0,1fr) 18px 18px;min-height:20px}
 .fitness-search-window>#fitness-discovery:not([data-fitness-expanded]) .fit-top-actions>button{width:18px;min-width:18px;height:20px;min-height:20px}
@@ -2224,3 +2224,16 @@ dialog.workout-deck-viewer::backdrop{background:#07132799;backdrop-filter:blur(3
 .deck-dose-row>span{text-transform:capitalize}
 .deck-dose-row progress{width:100%;height:6px;accent-color:var(--accent)}
 .deck-dose-row small{text-align:right;font-variant-numeric:tabular-nums}
+
+
+/* Fixed Fitness Search controls, native scroll inside the catalogue in both
+   layouts. Category counts reflect matching exercise variants, not families. */
+.fitness-search-window>#fitness-discovery .fit-core-scroll{touch-action:pan-y;scrollbar-width:none;scroll-behavior:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}
+.fitness-search-window>#fitness-discovery .fit-core-scroll::-webkit-scrollbar{width:0;height:0;display:none}
+.fitness-search-window>#fitness-discovery .fit-category-open{display:flex;align-items:center;gap:4px;min-width:0;padding-inline:4px;touch-action:pan-y}
+.fitness-search-window>#fitness-discovery .fit-category-open>.fit-accordion-arrow{flex:0 0 auto}
+.fitness-search-window>#fitness-discovery .fit-category-label{flex:1 1 0;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fitness-search-window>#fitness-discovery .fit-category-count{flex:0 0 auto;min-width:2ch;margin-left:auto;text-align:right;font-size:inherit;line-height:1;font-weight:650;font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap}
+.fitness-search-window>#fitness-discovery .fit-category-open[aria-expanded=true]>.fit-category-count{color:var(--accent)}
+.fitness-search-window>#fitness-discovery .fit-core-table>thead{background:var(--surface,#365789)}
+.fitness-search-window>#fitness-discovery .fit-core-scroll :is(.fit-core-open,.fit-leaf-name,.fit-exercise-star){touch-action:pan-y}
