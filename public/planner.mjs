@@ -191,9 +191,9 @@ function drawLiquid(el,p,t,still=false){
  el.querySelector('[data-liquid-glass]')?.setAttribute('d',geometry[2].body);
  el.querySelectorAll('[data-liquid-surface]').forEach(path=>path.setAttribute('d',geometry[Number(path.dataset.liquidSurface)].surface));
 }
-export function plannerDefaults(){return {boardSlots:[],workoutCards:[],exercisePool:[],weekPlans:[],scheduleDays:[],scheduleRepeats:[],boardTabs:{},boardPrefs:{},fitnessSelections:{}}}
+export function plannerDefaults(){return {boardSlots:[],workoutCards:[],exercisePool:[],weekPlans:[],scheduleDays:[],scheduleRepeats:[],boardTabs:{},boardPrefs:{},fitnessSelections:{},exerciseNotes:[]}}
 export function cleanPlanner(data){
- const out=plannerDefaults();out.fitnessSelections=cleanSelections(data.fitnessSelections);out.boardSlots=arr(data.boardSlots).filter(x=>x&&typeof x.id==='string'&&['meal','workout'].includes(x.kind)&&/^\d{4}-\d\d-\d\d$/.test(x.date)&&typeof x.label==='string');
+ const out=plannerDefaults();out.exerciseNotes=[...new Map(arr(data.exerciseNotes).filter(x=>x&&typeof x.id==='string'&&x.id.length>0&&x.id.length<=200&&typeof x.note==='string').map(x=>[x.id,{id:x.id,note:x.note.slice(0,4000)}])).values()];out.fitnessSelections=cleanSelections(data.fitnessSelections);out.boardSlots=arr(data.boardSlots).filter(x=>x&&typeof x.id==='string'&&['meal','workout'].includes(x.kind)&&/^\d{4}-\d\d-\d\d$/.test(x.date)&&typeof x.label==='string');
  out.exercisePool=[...new Map(arr(data.exercisePool).map(exerciseSnapshot).filter(Boolean).map(x=>[x.id,x])).values()];
  out.boardSlots=out.boardSlots.map(x=>x.kind==='workout'&&Array.isArray(x.plannedExercises)?{...x,plannedExercises:x.plannedExercises.filter(activityOK)}:x);
  // Migrate old secondary placeholders left behind by an emptied deck.

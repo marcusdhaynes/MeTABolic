@@ -54,8 +54,8 @@ const name=s=>s.replace(/\b\w/g,c=>c.toUpperCase());
 
 export const ANATOMY_GROUPS=Object.freeze({
  'Chest':['chest'],'Shoulders':['shoulders'],'Back':['lats','middle back','lower back','traps'],
- 'Arms':['biceps','triceps','forearms'],'Core':['abdominals'],'Glutes':['glutes'],
- 'Legs':['quadriceps','hamstrings','abductors','adductors'],'Calves':['calves'],'Neck':['neck']
+ 'Arms':['biceps','triceps','forearms'],'Core':['abdominals'],
+ 'Legs & Hips':['glutes','quadriceps','hamstrings','abductors','adductors','calves'],'Neck':['neck']
 });
 const sideNames=['left','right'];
 export const muscleGroup=muscle=>Object.keys(ANATOMY_GROUPS).find(g=>ANATOMY_GROUPS[g].includes(muscle))||muscle;

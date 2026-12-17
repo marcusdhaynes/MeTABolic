@@ -2237,3 +2237,73 @@ dialog.workout-deck-viewer::backdrop{background:#07132799;backdrop-filter:blur(3
 .fitness-search-window>#fitness-discovery .fit-category-open[aria-expanded=true]>.fit-category-count{color:var(--accent)}
 .fitness-search-window>#fitness-discovery .fit-core-table>thead{background:var(--surface,#365789)}
 .fitness-search-window>#fitness-discovery .fit-core-scroll :is(.fit-core-open,.fit-leaf-name,.fit-exercise-star){touch-action:pan-y}
+
+
+/* Fixed three-column filter rail and uniform catalogue rows. */
+.fitness-search-window>#fitness-discovery .fit-map-panel .fit-anatomy-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto;gap:3px;align-items:stretch}
+.fitness-search-window>#fitness-discovery .fit-map-panel .fit-anatomy-controls>.fit-global-toolbar{grid-column:3;grid-row:1;display:flex;min-width:0;height:100%;padding:2px;gap:1px;border:1px solid #a9d8ff75;border-radius:13px;background:linear-gradient(155deg,#6ca9e859,#2759928c);box-shadow:inset 0 1px 5px #dcf1ff25;box-sizing:border-box;contain:inline-size}
+.fitness-search-window>#fitness-discovery .fit-anatomy-controls>.fit-global-toolbar .fit-global-filter-scroll{display:flex;min-width:0;width:100%;overflow:hidden}
+.fitness-search-window>#fitness-discovery .fit-anatomy-controls>.fit-global-toolbar .fit-global-filter-line{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(3,minmax(0,1fr));gap:1px;width:100%;min-width:0}
+.fitness-search-window>#fitness-discovery .fit-map-panel .fit-anatomy-controls :is(.fit-horizontal-pill button,.fit-facet-trigger){box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:2px;height:20px;min-height:20px;width:100%;min-width:0;max-width:none;padding:0 2px;margin:0;border-radius:10px;font-size:9px;font-weight:650;line-height:1;white-space:nowrap;box-shadow:none;transform:none!important}
+.fitness-search-window>#fitness-discovery:not([data-fitness-expanded]) .fit-map-panel .fit-anatomy-controls :is(.fit-horizontal-pill button,.fit-facet-trigger){height:17px;min-height:17px;font-size:8px}
+.fitness-search-window>#fitness-discovery .fit-anatomy-controls .fit-facet-trigger{border:1px solid transparent;background:transparent;color:#e5f2ff}
+.fitness-search-window>#fitness-discovery .fit-anatomy-controls .fit-facet-trigger:is(.is-active,[aria-expanded=true]){border-color:#aee1ffb0;background:linear-gradient(140deg,#8bc9ff8c,#387dbbc9);box-shadow:inset 0 1px 4px #c9efff45}
+.fitness-search-window>#fitness-discovery .fit-anatomy-controls .fit-trigger-art{display:grid;place-items:center;width:13px;height:11px;flex:0 0 13px;min-width:0}
+.fitness-search-window>#fitness-discovery .fit-anatomy-controls .fit-trigger-art svg{display:block;width:100%;height:100%}
+.fitness-search-window>#fitness-discovery .fit-anatomy-controls .fit-trigger-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fitness-search-window>#fitness-discovery .fit-core-scroll{--result-row:24px;--result-font:10px}
+.fitness-search-window>#fitness-discovery .fit-core-scroll :is(.fit-category-open,.fit-core-open,.fit-leaf-name){height:var(--result-row);min-height:var(--result-row);max-height:var(--result-row);box-sizing:border-box;display:flex;align-items:center;line-height:1;font-size:var(--result-font);font-weight:600;padding-block:0;white-space:nowrap}
+.fitness-search-window>#fitness-discovery:not([data-fitness-expanded]) .fit-core-scroll .fit-category-open{height:var(--result-row);min-height:var(--result-row);font-size:var(--result-font);padding-block:0}
+.fitness-search-window>#fitness-discovery .fit-core-scroll :is(.fit-category-label,.fit-category-count,.fit-core-open>span,.fit-leaf-name>strong,.fit-core-count span,.exercise-score-bubble,.fit-exercise-star){font-size:var(--result-font);line-height:1}
+.fitness-search-window>#fitness-discovery .fit-core-scroll :is(.fit-core-row,.fit-matrix-leaf){height:var(--result-row)}
+.fitness-search-window>#fitness-discovery .fit-core-scroll :is(.fit-core-row,.fit-matrix-leaf)>:is(th,td){padding-block:0!important;vertical-align:middle}
+.fitness-search-window>#fitness-discovery .fit-core-scroll .fit-leaf-top{height:var(--result-row);min-height:0;align-items:center}
+.fitness-search-window>#fitness-discovery .fit-core-scroll :is(.exercise-score-bubble,.fit-exercise-star){box-sizing:border-box;width:20px;min-width:20px;height:20px;min-height:20px;padding:0;display:inline-grid;place-items:center}
+.fitness-search-window>#fitness-discovery .fit-core-scroll .fit-category-card{border:0;box-shadow:inset 0 0 0 1px #addbff35}
+@media(max-width:360px){.fitness-search-window>#fitness-discovery .fit-anatomy-controls .fit-trigger-art{width:10px;flex-basis:10px}}
+
+/* Original collector frame: uninterrupted artwork and a single rules field. */
+dialog.exercise-tcg-legend.tcg-collector{--tcg-metal:#b9dbe1;--tcg-foil:#406b79;--tcg-dark:#132e38;width:min(calc(100vw - 22px),500px);max-width:none;max-height:calc(100dvh - 22px);box-sizing:border-box;padding:9px;border:3px solid var(--tcg-metal);border-radius:18px;background:linear-gradient(143deg,#e6ecbf 0%,var(--tcg-foil) 13%,var(--tcg-dark) 40%,#496f77 75%,var(--tcg-metal) 100%);box-shadow:0 20px 70px #000b,inset 0 0 0 2px #0b2538,inset 0 0 0 5px #ffffff20;color:#edf7ef;scrollbar-width:none}
+dialog.exercise-tcg-legend.tcg-collector::-webkit-scrollbar{display:none}
+dialog.tcg-collector[data-training-type=cardio]{--tcg-metal:#c1e6ed;--tcg-foil:#297e9a;--tcg-dark:#102c48}
+dialog.tcg-collector:is([data-training-type=stretching],[data-training-type=mobility]){--tcg-metal:#d6e7b4;--tcg-foil:#547c50;--tcg-dark:#183b36}
+dialog.tcg-collector:is([data-training-type=powerlifting],[data-training-type=olympic-weightlifting],[data-training-type=plyometrics]){--tcg-metal:#e8c28a;--tcg-foil:#9d6842;--tcg-dark:#492f25}
+dialog.tcg-collector .exercise-detail-heading{padding:8px 10px;border:1px solid var(--tcg-metal);border-radius:7px 7px 2px 2px;background:linear-gradient(120deg,#112d39,#355964);box-shadow:inset 0 1px 0 #ffffff60,0 2px 3px #0007}
+dialog.tcg-collector .exercise-detail-kicker{font-size:8px;color:#dbe8c7;letter-spacing:.18em}
+dialog.exercise-tcg-legend.tcg-collector .exercise-detail-heading h2{font-family:Georgia,serif;font-weight:700;font-size:clamp(18px,5.2vw,25px);color:#fffdf3;line-height:1.15;text-shadow:0 1px 2px #000}
+dialog.tcg-collector .exercise-detail-actions button{background:#142d3e;border:1px solid #b9dbe18c;border-radius:50%;color:#fff;min-width:25px;min-height:25px;width:25px;height:25px;padding:0}
+dialog.exercise-tcg-legend.tcg-collector .legend-overall{margin:0;padding:3px 8px;border:0;border-radius:0;background:#102a36;color:#e8f7f4;font-size:10px;letter-spacing:.06em;text-transform:uppercase}
+dialog.exercise-tcg-legend.tcg-collector .legend-overall .exercise-score-bubble{height:22px;min-width:30px;font-size:15px;border:1px solid var(--tcg-metal);background:#dce8c3;color:#142e39;border-radius:5px}
+dialog.tcg-collector .legend-type-ribbon{margin:0;gap:0;padding:4px 8px;background:linear-gradient(90deg,#597a84,#24434a);border-block:1px solid var(--tcg-metal)}
+dialog.tcg-collector .legend-type-ribbon span{padding:1px 5px;border:0;border-radius:0;background:none;color:#fff;font-size:10px;letter-spacing:.06em}
+dialog.tcg-collector .exercise-detail-art{display:flex;gap:0;padding:0;margin:0;border:1px solid var(--tcg-metal);border-radius:0;background:#102a36;box-shadow:inset 0 0 0 1px #0b1f2b;overflow-x:auto;scrollbar-width:none}
+dialog.tcg-collector .exercise-detail-art figure{flex:1 0 50%;min-width:0;margin:0;background:#102a36}
+dialog.tcg-collector .exercise-detail-art figure:only-child{flex-basis:100%}
+dialog.tcg-collector .exercise-detail-art img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:0;background:transparent}
+dialog.tcg-collector .exercise-detail-art figcaption{padding:3px;font-size:9px;color:#dbe8ef;background:#102a36;border-top:1px solid #7598a3}
+dialog.tcg-collector .exercise-detail-art.no-art{color:#dce8e8}
+dialog.tcg-collector .exercise-detail-type{margin:0;padding:5px 7px;gap:0;background:#d5e2c9;color:#142d34;border-block:1px solid #172f3d;font-family:Georgia,serif}
+dialog.tcg-collector .exercise-detail-type span{padding:1px 5px;border:0;border-radius:0;background:none;font-size:11px;font-weight:700;color:#142d34}
+dialog.tcg-collector .exercise-detail-type span+span{border-left:1px solid #647c73}
+dialog.tcg-collector .tcg-rules-field{padding:9px 10px;background:linear-gradient(135deg,#eff1dc,#dbe5d1 56%,#cbdaca);color:#142c34;border:1px solid #203e48;border-radius:0 0 6px 6px;box-shadow:inset 0 0 0 1px #ffffff70}
+dialog.tcg-collector .legend-ratings{gap:9px;border-bottom:1px solid #80958b;padding-bottom:6px}
+dialog.exercise-tcg-legend.tcg-collector .legend-target-panel,dialog.exercise-tcg-legend.tcg-collector .legend-target-panel.role-secondary{padding:0;border:0;border-radius:0;background:#dce7d1;color:#142c34;box-shadow:none}
+dialog.exercise-tcg-legend.tcg-collector .legend-target-panel :is(h3,.legend-target-head>b,.legend-target>span:first-child,.legend-target>strong,small){color:#142c34;text-shadow:none}
+dialog.tcg-collector .legend-target-panel h3{font-family:Georgia,serif;font-size:13px}
+dialog.tcg-collector .legend-target-panel .legend-target{border-top:1px solid #8da59b}
+dialog.tcg-collector .legend-target-panel .legend-meter{background:#afc3b6}
+dialog.tcg-collector .legend-evidence{font-size:10px;color:#344e50;line-height:1.35;margin:5px 0}
+dialog.tcg-collector .exercise-detail-muscles{display:block;margin:5px 0}
+dialog.tcg-collector .exercise-detail-muscles .fit-leaf-role{display:flex;flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:4px;border:0;border-radius:0;background:none;padding:0;text-align:left;color:#142c34}
+dialog.tcg-collector .exercise-detail-muscles .fit-leaf-role b,dialog.tcg-collector .exercise-detail-muscles .fit-leaf-role small{font-size:11px;color:#142c34}
+dialog.tcg-collector :is(.exercise-detail-instructions,.exercise-detail-notes){margin:0;padding:7px 0;border:0;border-top:1px solid #80958b;border-radius:0;background:none;color:#142c34}
+dialog.tcg-collector :is(.exercise-detail-instructions,.exercise-detail-notes) h3{font-family:Georgia,serif;font-size:14px;font-weight:700;color:#1e4e59;margin:0 0 4px}
+dialog.tcg-collector .exercise-detail-instructions ol{font-size:12px;line-height:1.45;color:#142c34}
+dialog.tcg-collector .exercise-detail-notes p{font-size:11px;line-height:1.4;color:#142c34}
+dialog.tcg-collector .tcg-rules-field .muted{color:#344e50}
+dialog.tcg-collector .tcg-user-notes textarea{display:block;resize:vertical;width:100%;min-height:46px;box-sizing:border-box;background:#f1f3e5;color:#142c34;border:1px solid #91a99c;border-radius:4px;padding:5px;font-size:11px}
+dialog.tcg-collector .tcg-user-notes textarea::placeholder{color:#52655d}
+dialog.tcg-collector .tcg-note-actions{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:4px}
+dialog.tcg-collector .tcg-note-actions button{font-size:10px;min-height:25px;padding:3px 8px;background:#244651;color:#fff;border-radius:4px}
+dialog.tcg-collector .exercise-detail-source{color:#e2f0eb;font-size:9px;margin:5px 2px 1px}
+@media(max-width:360px){dialog.exercise-tcg-legend.tcg-collector{padding:6px}.tcg-collector .tcg-rules-field{padding:7px}}
