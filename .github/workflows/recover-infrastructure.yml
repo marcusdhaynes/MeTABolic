@@ -67,21 +67,23 @@ jobs:
                   reason = 'macOS cancelled before setup'
                   break
               if (run['name'] == 'Release qualification and Pages'
-                  and name == 'Public delivery / apex'
+                  and name in ('Public delivery / apex', 'Public delivery / www')
                   and job['conclusion'] == 'failure'):
-                  # Only retry a confirmed connection timeout to the apex
-                  # itself, not a broken redirect, content mismatch, stale
+                  # Only retry a confirmed connection timeout to the named
+                  # public host itself, not a broken redirect, content mismatch, stale
                   # build, failed TLS validation or failed application test.
+                  host = 'somniel.com' if name.endswith('/ apex') else 'www.somniel.com'
                   logs = api(f"{base}/actions/jobs/{int(job['id'])}/logs", job_logs=True)
                   failures = re.findall(r'Public launch verification [1-6]: ([^\r\n]+)', logs)
                   if len(failures) == 6 and all(
-                      line.startswith('HTTPS request https://somniel.com/metabolic/: UND_ERR_CONNECT_TIMEOUT')
+                      line.startswith(f'HTTPS request https://{host}/metabolic/: UND_ERR_CONNECT_TIMEOUT')
                       for line in failures):
                       candidate = job
-                      reason = 'six confirmed apex HTTPS connection timeouts'
+                      reason = f'six confirmed {host} HTTPS connection timeouts'
                       break
           if candidate is None:
-              raise SystemExit('No eligible infrastructure failure; original result remains unchanged')
+              print('No eligible infrastructure failure; original failed qualification remains unchanged')
+              raise SystemExit(0)
           # Recheck after downloading logs to avoid racing a newer release.
           latest = json.loads(api(f'{base}/actions/runs/{run_id}'))
           head = json.loads(api(f'{base}/git/ref/heads/main'))['object']['sha']
