@@ -2307,3 +2307,46 @@ dialog.tcg-collector .tcg-note-actions{display:flex;justify-content:space-betwee
 dialog.tcg-collector .tcg-note-actions button{font-size:10px;min-height:25px;padding:3px 8px;background:#244651;color:#fff;border-radius:4px}
 dialog.tcg-collector .exercise-detail-source{color:#e2f0eb;font-size:9px;margin:5px 2px 1px}
 @media(max-width:360px){dialog.exercise-tcg-legend.tcg-collector{padding:6px}.tcg-collector .tcg-rules-field{padding:7px}}
+
+
+/* Collector edition: theme-native foil frame and readable three-rail controls. */
+.fitness-search-window>#fitness-discovery .fit-map-panel .fit-anatomy-controls{grid-template-columns:minmax(0,.85fr) minmax(0,.85fr) minmax(0,1.3fr);gap:2px}
+.fitness-search-window>#fitness-discovery .fit-anatomy-controls>.fit-global-toolbar{padding:1px}
+.fitness-search-window>#fitness-discovery .fit-map-panel .fit-anatomy-controls .fit-facet-trigger{gap:1px;padding:0 1px}
+.fitness-search-window>#fitness-discovery .fit-anatomy-controls .fit-trigger-art{width:10px;flex-basis:10px}
+.fitness-search-window>#fitness-discovery .fit-anatomy-controls .fit-trigger-label{width:auto;max-width:none;overflow:visible;text-overflow:clip;white-space:nowrap;flex-shrink:0}
+dialog.exercise-tcg-legend.tcg-collector{--tcg-dark:color-mix(in srgb,var(--surface) 72%,#081327);--tcg-foil:color-mix(in srgb,var(--raised) 80%,var(--accent));--tcg-metal:color-mix(in srgb,var(--accent) 72%,var(--raised));--tcg-paper:#142c46;--tcg-type:var(--accent2);background:linear-gradient(132deg,var(--tcg-metal),var(--tcg-foil) 9%,var(--tcg-dark) 29%,var(--tcg-foil) 55%,var(--tcg-dark) 79%,var(--tcg-metal));border:2px solid var(--tcg-metal);padding:8px;box-shadow:0 24px 80px #0009,inset 0 0 0 2px #081629,inset 0 0 0 4px #ffffff32;color:#f5fbff}
+dialog.tcg-collector[data-training-type=cardio]{--tcg-type:#89ecff}
+dialog.tcg-collector:is([data-training-type=stretching],[data-training-type=mobility]){--tcg-type:#a2f0c8}
+dialog.tcg-collector:is([data-training-type=powerlifting],[data-training-type=olympic-weightlifting],[data-training-type=plyometrics]){--tcg-type:#ffd3a0}
+dialog.tcg-collector .exercise-detail-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 8px;padding:10px 12px;background:linear-gradient(120deg,var(--tcg-dark),color-mix(in srgb,var(--tcg-foil) 35%,#142943));border-radius:10px 10px 2px 2px}
+dialog.tcg-collector .exercise-detail-kicker{grid-column:1;color:#d5eaff;letter-spacing:.14em}
+dialog.exercise-tcg-legend.tcg-collector .exercise-detail-heading h2{grid-column:1;grid-row:2;padding:0;white-space:normal;overflow:visible;overflow-wrap:anywhere;font-family:inherit;letter-spacing:-.025em;color:#fff;font-weight:800}
+dialog.tcg-collector .exercise-detail-actions{position:static;grid-column:2;grid-row:1/3;align-self:center;display:flex;align-items:center;gap:6px}
+dialog.tcg-collector .exercise-detail-actions button{display:grid;place-items:center;box-sizing:border-box;width:32px;height:32px;min-width:32px;min-height:32px;line-height:1;padding:0;margin:0;font-size:20px;font-family:Arial,sans-serif;text-align:center;background:linear-gradient(145deg,#426487,#142c46);border:1px solid #b5d8ff90;box-shadow:inset 0 1px 0 #ffffff30}
+dialog.tcg-collector .exercise-detail-actions button svg{display:block;width:18px;height:18px;margin:0;pointer-events:none}
+dialog.exercise-tcg-legend.tcg-collector .legend-overall{padding:6px 10px;background:linear-gradient(90deg,#142c46,#304e73);letter-spacing:.09em}
+dialog.exercise-tcg-legend.tcg-collector .legend-overall .exercise-score-bubble{background:linear-gradient(135deg,#f3fcff,var(--tcg-metal));color:#10253e;border-radius:7px;box-shadow:0 0 12px #a7e9ff44;min-width:38px;height:25px}
+dialog.tcg-collector .legend-type-ribbon{background:linear-gradient(90deg,#243c5c,#385d80);border-color:var(--tcg-metal);padding:5px 8px}
+dialog.tcg-collector .legend-type-ribbon span{color:#f5fbff;border-left:2px solid var(--tcg-type)}
+dialog.tcg-collector .exercise-detail-art{padding:0;border-color:var(--tcg-metal);background:#10243c}
+dialog.tcg-collector .exercise-detail-art figure,dialog.tcg-collector .exercise-detail-art figcaption{background:#10243c;color:#e1efff}
+dialog.tcg-collector .exercise-detail-type{background:linear-gradient(100deg,#253e60,#3b6385);border-color:var(--tcg-metal);font-family:inherit;padding:6px 8px}
+dialog.tcg-collector .exercise-detail-type span{color:#f3f9ff;font-size:10px;letter-spacing:.02em}
+dialog.tcg-collector .exercise-detail-type span+span{border-color:#a9cced66}
+dialog.tcg-collector .tcg-rules-field{background:radial-gradient(ellipse at top right,#36577b 0%,#203953 38%,#14283f 100%);color:#eaf4ff;border:1px solid var(--tcg-metal);padding:12px;border-radius:0 0 10px 10px;box-shadow:inset 0 0 0 1px #ffffff14}
+dialog.tcg-collector .legend-ratings{gap:12px;border-color:#b5d8ff44;padding-bottom:9px}
+dialog.exercise-tcg-legend.tcg-collector .legend-target-panel{background:#202e50;color:#f5f7ff;border:1px solid #a7a5df77;border-radius:8px;padding:8px}
+dialog.exercise-tcg-legend.tcg-collector .legend-target-panel.role-secondary{background:#163b48;border:1px solid #8cd9d277;border-radius:8px;padding:8px}
+dialog.exercise-tcg-legend.tcg-collector .legend-target-panel :is(h3,.legend-target-head>b,.legend-target>span:first-child,.legend-target>strong,small){color:#f5f7ff}
+dialog.tcg-collector .legend-target-panel h3{font-family:inherit;font-size:12px}
+dialog.tcg-collector .legend-target-panel .legend-target{border-top-color:#a7c9ee35}
+dialog.tcg-collector .legend-target-panel .legend-meter{background:#52647e}
+dialog.tcg-collector .legend-evidence,dialog.tcg-collector .tcg-rules-field .muted{color:#cbdcf1}
+dialog.tcg-collector .exercise-detail-muscles .fit-leaf-role,dialog.tcg-collector .exercise-detail-muscles .fit-leaf-role :is(b,small){color:#e1edff}
+dialog.tcg-collector :is(.exercise-detail-instructions,.exercise-detail-notes){border-top:1px solid #b5d8ff44;color:#eaf4ff;padding:9px 0}
+dialog.tcg-collector :is(.exercise-detail-instructions,.exercise-detail-notes) h3{font-family:inherit;color:#bdeaff;letter-spacing:.06em;font-size:12px;text-transform:uppercase}
+dialog.tcg-collector .exercise-detail-instructions ol,dialog.tcg-collector .exercise-detail-notes p{color:#eaf4ff;line-height:1.55}
+dialog.tcg-collector .tcg-user-notes textarea{background:#10263e;color:#f1f8ff;border:1px solid #90b9df88;border-radius:7px;padding:8px;font-size:12px}
+dialog.tcg-collector .tcg-user-notes textarea::placeholder{color:#aac2dc}
+dialog.tcg-collector .tcg-note-actions button{background:linear-gradient(130deg,#527ca2,#294967);border:1px solid #a6ccef88;color:#fff;border-radius:7px}
