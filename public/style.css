@@ -2044,3 +2044,20 @@ dialog.schedule-repeat-dialog{width:min(340px,calc(100vw - 28px));max-height:cal
  .aurora-home .meal-search-panel .food-compact-result .food-quantity-controls :is(input,select){font-size:11px}
  .aurora-home .meal-search-panel .food-compact-result [data-food-unit]{width:70px;max-width:70px;flex-basis:70px}
 }
+
+
+/* Isolate fixed panel geometry from asynchronously arriving result content.
+   WebKit must not derive grid track heights from descendant text or
+   scrollable content. The favorite library remains independently scrollable. */
+.aurora-home .meal-board{width:100%;box-sizing:border-box;min-width:0;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+.aurora-home .meal-board>.meal-search-panel{contain:size layout;flex-shrink:0}
+.aurora-home .meal-board>.meal-search-panel>#results{contain:size layout;flex-basis:0}
+.aurora-home .meal-board>.planner-pool:has(> .meal-library-extra #food-favorites){display:grid;grid-template-rows:var(--meal-library-head) var(--meal-library-row) minmax(0,1fr);height:var(--meal-search-height);min-height:var(--meal-search-height);max-height:var(--meal-search-height);align-self:start;contain:size layout;overflow:hidden}
+.aurora-home .meal-board>.planner-pool:has(> .meal-library-extra #food-favorites)>.meal-library-extra{display:flex;flex-direction:column;min-height:0;min-width:0;gap:3px;padding:0;overflow:hidden}
+.aurora-home .meal-board>.planner-pool:has(> .meal-library-extra #food-favorites)>.meal-library-extra h3{flex:none;font-size:10px;line-height:1.2;margin:0}
+.aurora-home .meal-board #food-favorites{flex:1 1 0;min-height:0;min-width:0;overflow:auto hidden;overflow-x:hidden;overflow-y:auto;scrollbar-width:none;overscroll-behavior-y:contain}
+.aurora-home .meal-board #food-favorites::-webkit-scrollbar{display:none}
+.aurora-home .meal-board #food-favorites .food-favorite-accordions{gap:3px}
+.aurora-home .meal-board #food-favorites summary{padding:4px 6px;font-size:10px}
+.aurora-home .meal-board #food-favorites .food-favorite-group-items{padding:0 5px 4px}
+.aurora-home .meal-board #food-favorites .food-favorite-hint{margin-top:4px}

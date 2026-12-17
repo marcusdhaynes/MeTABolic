@@ -221,15 +221,31 @@ try{
  for(const [width,height] of [[320,568],[390,844],[844,390],[768,1024],[1280,900]]){
    await fp.setViewportSize({width,height});
    await fp.locator('#search [name=q]').fill('');
-   const measure=()=>fp.locator('.meal-board').evaluate(el=>({board:el.getBoundingClientRect().height,search:el.querySelector('.meal-search-panel').getBoundingClientRect().height}));
+   // A viewport resize in WebKit can complete before text reflow and grid
+   // geometry have settled. Require a stable empty state before typing.
+   await fp.waitForFunction(()=>document.querySelectorAll('#results .food-compact-result').length===0);
+   await fp.evaluate(()=>document.fonts.ready.then(()=>true));
+   const measure=()=>fp.locator('.meal-board').evaluate(async el=>{
+     const read=()=>{const size=e=>{const r=e.getBoundingClientRect();return [r.width,r.height]};return {board:size(el)[1],search:size(el.querySelector('.meal-search-panel'))[1],width:size(el)[0],children:Array.from(el.children,size)}};
+     let prior=read(),stable=0;
+     for(let frame=0;frame<90;frame++){
+       await new Promise(resolve=>requestAnimationFrame(resolve));
+       const current=read();
+       if(JSON.stringify(prior)===JSON.stringify(current)){if(++stable>=4)return current}else stable=0;
+       prior=current;
+     }
+     throw Error('Meals layout never settled: '+JSON.stringify(prior));
+   });
    const before=await measure();
    await fp.locator('#search [name=q]').fill('Scroll Sample');
    await fp.waitForFunction(()=>document.querySelectorAll('#results .food-compact-result').length>=10);
-   const after=await measure();assert.ok(Math.abs(before.board-after.board)<=1&&Math.abs(before.search-after.search)<=1,JSON.stringify({width,before,after}));
+   const after=await measure();assert.ok(Math.abs(before.board-after.board)<=1&&Math.abs(before.search-after.search)<=1&&Math.abs(before.width-after.width)<=1&&before.children.every((size,i)=>size.every((value,j)=>Math.abs(value-after.children[i][j])<=1)),JSON.stringify({width,before,after}));
    const geom=await fp.locator('#results').evaluate(el=>{const r=el.querySelector('.food-compact-result'),a=r.querySelector('[data-food-quantity]').getBoundingClientRect(),b=r.querySelector('[data-result]').getBoundingClientRect();return {scroll:el.scrollHeight>el.clientHeight,hidden:getComputedStyle(el).scrollbarWidth==='none'||getComputedStyle(el,'::-webkit-scrollbar').display==='none',row:r.getBoundingClientRect().height,quantity:a.width,add:b.width,tracks:getComputedStyle(r).gridTemplateRows.split(' ').length}});
    assert.ok(geom.scroll&&geom.hidden&&geom.tracks===3&&geom.row<=65&&geom.quantity<=27&&geom.add<=24,JSON.stringify({width,geom}));
    await fp.locator('#results').evaluate(el=>el.scrollTop=el.scrollHeight);
    assert.ok(await fp.locator('#results').evaluate(el=>el.scrollTop>0));
+   await fp.locator('#search [name=q]').fill('');await fp.waitForFunction(()=>document.querySelectorAll('#results .food-compact-result').length===0);
+   const cleared=await measure();assert.ok(Math.abs(cleared.board-before.board)<=1&&Math.abs(cleared.search-before.search)<=1,JSON.stringify({width,before,cleared}));
  }
  ok(kind+' fixed Meals height, hidden internal scrolling and three-row compact food results');
 
