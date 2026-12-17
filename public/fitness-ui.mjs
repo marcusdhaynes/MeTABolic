@@ -150,8 +150,16 @@ export function createFitness({exerciseIds=()=>[],toggleExercise=()=>false,impor
   const rect=menuAnchor.getBoundingClientRect(),columns=Math.max(2,...[...menu.querySelectorAll('.fit-menu-grid')].map(g=>Math.ceil(g.children.length/4))),w=Math.min(660,columns*74+16,window.innerWidth-16),h=Math.min(600,Math.max(100,window.innerHeight-16));
   menu.style.width=w+'px';menu.style.maxHeight=h+'px';
   menu.style.left=Math.max(8,Math.min(rect.left,window.innerWidth-w-8))+'px';
-  const measured=Math.min(h,menu.scrollHeight),below=window.innerHeight-rect.bottom-8;
-  menu.style.top=Math.max(8,below>=measured||below>=rect.top?Math.min(rect.bottom+3,window.innerHeight-measured-8):rect.top-measured-3)+'px';
+  // Keep the workspace actions and filter rail outside the popover hit area.
+  const topActions=root()?.querySelector('.fit-top-actions')?.getBoundingClientRect();
+  const rail=menuAnchor.closest('.fit-anatomy-controls')?.getBoundingClientRect();
+  const lower=Math.max(rect.bottom,rail?.bottom??rect.bottom)+3,upper=Math.min(rect.top,topActions?.top??rect.top)-3;
+  const below=Math.max(0,window.innerHeight-lower-8),above=Math.max(0,upper-8);
+  const useBelow=below>=Math.min(h,menu.scrollHeight)||below>=above;
+  const available=useBelow?below:above;
+  menu.style.maxHeight=Math.min(h,available)+'px';
+  const measured=Math.min(h,available,menu.scrollHeight);
+  menu.style.top=Math.max(8,useBelow?lower:upper-measured)+'px';
  }
  function closeMenu(restore=false){
   const menu=root()?.querySelector('.fit-facet-popover'),anchor=menuAnchor;
