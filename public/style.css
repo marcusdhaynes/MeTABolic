@@ -1868,10 +1868,6 @@ dialog.schedule-repeat-dialog{width:min(340px,calc(100vw - 28px));max-height:cal
 
 /* Consolidated meal library and recipe builder */
 :root .horizon-header nav,:root[data-theme=calm] .horizon-header nav,:root[data-theme=calm][data-page=today]:not([data-plan-screen]) .horizon-header nav{grid-template-columns:repeat(4,minmax(0,1fr))}
-.meals-workspace,.meal-search-layout,.meal-library-extra{min-width:0;max-width:100%}
-.meals-workspace .meal-search-layout{margin-block:0 12px}
-.meal-heading-actions,.recipe-start,.recipe-heading{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.meal-heading-actions{justify-content:flex-end}
 .meal-library-extra{padding:12px 0;display:grid;gap:10px}
 .meal-library-extra h3{margin:0}
 .recipe-start>*{flex:1 1 155px}
@@ -1883,58 +1879,53 @@ dialog.schedule-repeat-dialog{width:min(340px,calc(100vw - 28px));max-height:cal
 .recipe-ingredient span,.recipe-total{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
 .recipe-add-result{grid-column:1/-1;justify-self:end}
 .meal-library-extra button,.recipe-add-result{min-height:44px;touch-action:manipulation}
-.meals-workspace .search-card{min-width:0;width:100%;box-sizing:border-box}
-@media(max-width:600px){.recipe-start,.recipe-heading{gap:6px}.meal-library-extra{padding:8px 0}#recipe-form .fields{grid-template-columns:repeat(2,minmax(0,1fr))}.meal-heading-actions{gap:3px}}
 @media(max-width:340px){#recipe-form .fields{grid-template-columns:1fr}}
 
 
-/* Meals: identical controls across viewport sizes, with responsive workspace
-   columns and touch-friendly targets (no separate mobile markup). */
-html[data-page=meals] main{max-width:1120px;padding-inline:clamp(10px,2vw,24px);padding-bottom:calc(82px + env(safe-area-inset-bottom,0px))}
-.meals-workspace{width:100%;max-width:none;grid-template-columns:minmax(0,1fr);align-items:start;gap:12px}
-.meals-workspace>.calendar,.meals-workspace>.diary-card{grid-column:1/-1}
-.meals-workspace>.meal-board,.meal-search-layout,.meals-workspace>.diary-card{min-width:0;max-width:100%;box-sizing:border-box}
-.meals-workspace .meal-search-layout{margin:0}
-.meal-board>.planner-head>.meal-heading-actions{flex:0 0 auto;min-width:0;max-width:100%}
-.meal-heading-actions button{white-space:nowrap}
-.meal-board .planner-grip{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-.meals-workspace .search-card .fields,.meals-workspace #recipe-form .fields{grid-template-columns:repeat(2,minmax(0,1fr))}
-.meals-workspace .search-card .fields>* ,#recipe-form input,#recipe-form select{min-width:0;max-width:100%;box-sizing:border-box}
-.meals-workspace .food-search-toolbar,.recipe-search-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.recipe-search-status{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px}
-.recipe-search-status small{flex:1 1 140px;min-width:0}
-.meals-workspace .food-result-title b,.recipe-ingredient b{overflow-wrap:anywhere}
-.meals-workspace .food-favorite-entry{grid-template-columns:minmax(0,1fr) 44px}
-.meals-workspace .recipe-total{padding:10px;border-radius:8px;background:color-mix(in srgb,var(--accent) 12%,transparent)}
-@media(min-width:800px){
- .meals-workspace{grid-template-columns:minmax(0,.94fr) minmax(0,1.06fr);gap:14px}
- .meals-workspace>.meal-search-layout{grid-column:1;grid-row:2}
- .meals-workspace>.meal-board{grid-column:2;grid-row:2}
- .meals-workspace .meal-board .planner-pool-cards.mode-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,108px),1fr))}
+
+/* Home Meals: slots above two equal sibling panels, Search on the left.
+   Container-based layout preserves the existing dashboard and other pages. */
+.aurora-home .meal-board{grid-template-columns:minmax(0,1fr);align-items:start;container-type:inline-size}
+.aurora-home .meal-board>.planner-head,.aurora-home .meal-board>.planner-slot-grid{grid-column:1/-1}
+.aurora-home .meal-board>.meal-search-panel,.aurora-home .meal-board>.planner-pool{box-sizing:border-box;width:100%;min-width:0;max-width:100%;align-self:stretch;align-content:start}
+.aurora-home .meal-board>.meal-search-panel{grid-column:1;grid-row:3}
+.aurora-home .meal-board>.planner-pool:not(.meal-search-panel){grid-column:1;grid-row:4}
+.aurora-home .meal-board .meal-search-panel .planner-head{min-height:28px}
+.aurora-home .meal-board .meal-search-panel .planner-emblem svg{width:18px;height:18px}
+.aurora-home .meal-board .meal-search-panel .fields,.aurora-home .meal-board #recipe-form .fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+.aurora-home .meal-board .fields>*,.aurora-home .meal-board input,.aurora-home .meal-board select{min-width:0;max-width:100%;box-sizing:border-box}
+.aurora-home .meal-board .food-search-toolbar,.aurora-home .meal-board .recipe-search-status,.aurora-home .meal-board .recipe-start,.aurora-home .meal-board .recipe-heading{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.aurora-home .meal-board .recipe-search-status{border:1px solid var(--line);border-radius:10px;padding:8px}
+.aurora-home .meal-board .recipe-search-status small{flex:1 1 140px;min-width:0}
+.aurora-home .meal-board .food-result-title b,.aurora-home .meal-board .recipe-ingredient b{overflow-wrap:anywhere}
+.aurora-home .meal-board .food-favorite-entry{grid-template-columns:minmax(0,1fr) 36px}
+.aurora-home .meal-board .recipe-total{padding:8px;border-radius:8px;background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.aurora-home .meal-board .planner-grip{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.aurora-home .meal-board .planner-pool-cards.mode-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,95px),1fr))}
+.aurora-home .meal-board .meal-search-panel .photo-scan{min-width:0}
+.aurora-home .meal-board .meal-search-panel .food-quantity-controls{min-width:0}
+.aurora-home .meal-board .meal-search-panel .food-quantity-controls>*{min-width:0}
+.aurora-home .meal-board .meal-search-panel #results{min-width:0}
+.meal-diary-dialog{width:min(560px,calc(100% - 24px));max-height:85dvh;overflow:auto}
+.meal-diary-content{display:grid;gap:8px}
+@media(min-width:650px){
+ .aurora-home .meal-board{grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr)}
+ .aurora-home .meal-board>.planner-pool:not(.meal-search-panel){grid-column:2;grid-row:3}
 }
-@media(min-width:800px) and (max-width:860px){
- html[data-page=meals] main,html[data-page=meals][data-preview-control=visible] main{max-width:none}
-}
-@media(max-width:799px){
- .meals-workspace .meal-board .planner-pool-cards.mode-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,95px),1fr))}
- .meals-workspace .meal-board>.planner-head{flex-wrap:wrap}
- .meals-workspace .meal-board>.planner-head>.meal-heading-actions{margin-left:auto}
-}
-@media(pointer:coarse){
- .meal-board .meal-heading-actions button,.meals-workspace #scan,.meals-workspace .recipe-search-status button,.meals-workspace #recipe-form button,.meals-workspace .food-favorite-entry button{min-height:44px}
- .meals-workspace .meal-board .meal-pool-tabs button{min-height:38px;padding-inline:10px;font-size:12px}
- .meals-workspace .meal-board .workout-view-pill{grid-template-columns:repeat(3,34px)}
- .meals-workspace .meal-board .workout-view-pill button{width:34px;height:34px;min-height:34px}
- .meal-board .planner-grip,.meal-board .planner-edit-mini{min-height:32px!important;width:32px}
- .meals-workspace .food-compact-result .food-quantity-controls{grid-template-columns:minmax(42px,1fr) minmax(54px,1.2fr) 40px}
- .meals-workspace .food-compact-result .food-quantity-controls :is(input,select,button){min-height:40px;height:40px;font-size:13px}
- .meals-workspace .food-source-chip{min-height:30px!important}
+@media(min-width:650px) and (max-width:860px){
+ .aurora-home .meal-board .meal-search-panel .fields,.aurora-home .meal-board #recipe-form .fields{grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:360px){
- .meals-workspace .search-card .fields,#recipe-form .fields,.meals-workspace #recipe-form .fields{grid-template-columns:minmax(0,1fr)}
- .meal-board>.planner-head>.meal-heading-actions{gap:3px}
+ .aurora-home .meal-board .meal-search-panel .fields,.aurora-home .meal-board #recipe-form .fields{grid-template-columns:minmax(0,1fr)}
+}
+@media(pointer:coarse){
+ .aurora-home .meal-board #scan,.aurora-home .meal-board .recipe-search-status button,.aurora-home .meal-board #recipe-form button,.aurora-home .meal-board .food-favorite-entry button{min-height:44px}
+ .aurora-home .meal-board .meal-pool-tabs button{min-height:38px;padding-inline:10px;font-size:12px}
+ .aurora-home .meal-board .planner-grip,.aurora-home .meal-board .planner-edit-mini{min-height:32px!important;width:32px}
+ .aurora-home .meal-board .food-compact-result .food-quantity-controls{grid-template-columns:minmax(38px,1fr) minmax(45px,1.2fr) 34px}
+ .aurora-home .meal-board .food-compact-result .food-quantity-controls :is(input,select,button){min-height:38px;height:38px;font-size:12px}
+ .aurora-home .meal-board .food-source-chip{min-height:30px!important}
 }
 @media(max-height:480px) and (orientation:landscape){
- .meals-workspace .recipe-ingredients{max-height:180px}
- .meals-workspace .recipe-start>*{flex-basis:130px}
+ .aurora-home .meal-board .recipe-ingredients{max-height:180px}
 }
