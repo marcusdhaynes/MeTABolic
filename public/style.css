@@ -1929,3 +1929,40 @@ dialog.schedule-repeat-dialog{width:min(340px,calc(100vw - 28px));max-height:cal
 @media(max-height:480px) and (orientation:landscape){
  .aurora-home .meal-board .recipe-ingredients{max-height:180px}
 }
+
+
+/* Compact Home Search. No visible upload field or separate camera button. */
+.aurora-home .meal-board>.meal-search-panel{gap:4px}
+.aurora-home .meal-search-panel .planner-head{display:flex;align-items:center;gap:5px;min-height:26px}
+.aurora-home .meal-search-panel .planner-head>.food-unit-toggle{flex:0 0 auto;max-width:none;margin-left:auto;border-radius:999px;white-space:nowrap}
+.aurora-home .meal-search-panel .food-unit-toggle button{min-height:24px;padding:2px 7px;font-size:10px;line-height:1.1}
+.aurora-home .meal-search-panel #search{gap:3px;margin:0;min-width:0}
+.aurora-home .meal-search-panel .compact-food-search{display:grid;grid-template-columns:14px minmax(0,1fr) 25px 34px;align-items:center;gap:2px;min-width:0;min-height:30px;padding:0 0 0 6px;border-radius:9px;overflow:hidden}
+.aurora-home .meal-search-panel .compact-food-search>.glyph{width:13px;height:13px;pointer-events:none}
+.aurora-home .meal-search-panel .compact-food-search input{min-height:28px;height:28px;min-width:0;width:100%;padding:2px 0;border:0;border-radius:0;background:transparent;box-shadow:none;font-size:11px;line-height:1.2}
+.aurora-home .meal-search-panel .compact-food-search:focus-within{border-color:var(--accent);box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 40%,transparent)}
+.aurora-home .meal-search-panel .compact-food-search input:focus{outline:none}
+.aurora-home .meal-search-panel .compact-food-search button{position:relative;display:grid;place-items:center;min-width:0;width:100%;height:28px;min-height:28px;padding:0;border:0;border-radius:0;box-shadow:none;background:transparent;line-height:1;transform:none!important;touch-action:manipulation}
+.aurora-home .meal-search-panel .compact-food-search button .glyph{width:17px;height:17px;pointer-events:none}
+.aurora-home .meal-search-panel #food-search-options-toggle .glyph{transition:transform .15s ease}
+.aurora-home .meal-search-panel #food-search-options-toggle[aria-expanded=true] .glyph{transform:rotate(180deg)}
+.aurora-home .meal-search-panel #scan{height:100%;min-height:28px;border-left:1px solid var(--line);background:color-mix(in srgb,var(--accent) 9%,transparent);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overflow:hidden}
+.aurora-home .meal-search-panel #scan[data-camera-active],.aurora-home .meal-search-panel #scan[data-hold-ready]{background:color-mix(in srgb,var(--accent) 30%,transparent)}
+.aurora-home .meal-search-panel #scan[data-holding]::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--accent);transform-origin:left;animation:barcode-hold-fill var(--scan-hold-ms,250ms) linear both;pointer-events:none}
+@keyframes barcode-hold-fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.aurora-home .meal-search-panel #food-search-options{margin:0;padding:1px 0 2px}
+.aurora-home .meal-search-panel #food-search-options[hidden],.aurora-home .meal-search-panel #scan-image[hidden]{display:none!important}
+.aurora-home .meal-search-panel #food-search-options .fields{margin:0;gap:4px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.aurora-home .meal-search-panel #food-search-options label{font-size:9px;line-height:1.1;gap:2px}
+.aurora-home .meal-search-panel #food-search-options select{height:26px;min-height:26px;padding:1px 3px;border-radius:6px;font-size:10px;line-height:1.1}
+.aurora-home .meal-search-panel .food-search-toolbar{margin:0;gap:0}
+.aurora-home .meal-search-panel .food-search-toolbar:empty,.aurora-home .meal-search-panel #scanarea:empty,.aurora-home .meal-search-panel #results:empty{display:none}
+.aurora-home .meal-search-panel #scanarea video{margin-top:0}
+@media(pointer:coarse){
+ .aurora-home .meal-search-panel .compact-food-search{grid-template-columns:14px minmax(0,1fr) 32px 36px;min-height:36px}
+ .aurora-home .meal-search-panel .compact-food-search input,.aurora-home .meal-search-panel .compact-food-search button,.aurora-home .meal-search-panel #scan{height:34px;min-height:34px}
+ .aurora-home .meal-search-panel .compact-food-search input{font-size:16px}
+ .aurora-home .meal-search-panel #food-search-options select{height:32px;min-height:32px;font-size:16px}
+ .aurora-home .meal-search-panel .food-unit-toggle button{min-height:30px;padding-inline:8px}
+}
+@media(prefers-reduced-motion:reduce){.aurora-home .meal-search-panel #scan[data-holding]::after{animation:none;transform:scaleX(1)}}
