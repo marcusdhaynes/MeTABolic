@@ -81,7 +81,7 @@ for(const [width,height] of [[320,568],[390,844],[844,390],[768,1024],[1024,768]
  assert.equal(await p.locator('nav [data-page=food]').count(),0);
  assert.equal(await p.locator('.aurora-home .meal-board #search').isVisible(),true);
  assert.equal(await p.locator('html').getAttribute('data-page'),'today');
- const layout=await p.locator('.meal-board').evaluate(el=>{const a=el.querySelector('.meal-search-panel').getBoundingClientRect(),b=el.querySelector('.planner-pool:not(.meal-search-panel)').getBoundingClientRect();return {left:a.right<=b.left+1,sameTop:Math.abs(a.top-b.top)<2,above:a.bottom<=b.top+1}});assert.ok(width>=650?layout.left&&layout.sameTop:layout.above,JSON.stringify({width,height,layout}));
+ const layout=await p.locator('.meal-board').evaluate(el=>{const a=el.querySelector('.meal-search-panel').getBoundingClientRect(),b=el.querySelector('.planner-pool:not(.meal-search-panel)').getBoundingClientRect();return {left:a.right<=b.left+1,sameTop:Math.abs(a.top-b.top)<2,above:a.bottom<=b.top+1,equalWidth:Math.abs(a.width-b.width)<=1,equalHeight:Math.abs(a.height-b.height)<=1}});assert.ok(layout.equalWidth&&layout.equalHeight&&(width>=650?layout.left&&layout.sameTop:layout.above),JSON.stringify({width,height,layout}));
  const alignment=await p.locator('.meal-board').evaluate(el=>{const rect=s=>el.querySelector(s).getBoundingClientRect(),cy=r=>r.top+r.height/2,cx=r=>r.left+r.width/2,a=rect('.meal-search-panel .planner-emblem'),b=rect('.planner-pool:not(.meal-search-panel) .planner-emblem'),u=rect('.food-unit-toggle'),plus=rect('.saved-add'),svg=rect('.saved-add svg'),search=rect('.compact-food-search'),rail=rect('.planner-pool:not(.meal-search-panel) .workout-pool-controls'),tabs=rect('.meal-pool-tabs'),view=rect('.workout-view-pill');return {header:Math.abs(cy(a)-cy(b)),unit:Math.abs(cy(u)-cy(plus)),icon:Math.max(Math.abs(cx(svg)-cx(plus)),Math.abs(cy(svg)-cy(plus))),row:Math.abs(cy(search)-cy(rail)),tab:Math.abs(cy(tabs)-cy(rail)),view:Math.abs(cy(view)-cy(rail)),height:Math.abs(search.height-rail.height),unitWidth:u.width};});
  assert.ok(alignment.icon<=1&&alignment.tab<=1&&alignment.view<=1&&alignment.height<=1&&alignment.unitWidth<120,JSON.stringify({width,alignment}));
  if(width>=650)assert.ok(alignment.header<=1&&alignment.unit<=1&&alignment.row<=1,JSON.stringify({width,alignment}));
@@ -101,7 +101,22 @@ for(const [width,height] of [[390,844],[844,390],[768,1024],[1024,768],[1440,900
  assert.equal(await p.locator('[data-recipe-start=manual]').isVisible(),true);
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
 }
+// Equal panel dimensions must survive every Saved tab and card view.
+for(const [width,height] of [[320,568],[390,844],[844,390],[768,1024],[1440,900]]){
+ await p.setViewportSize({width,height});
+ for(const tab of ['All','Favorites','Recipes','Routine']){
+   await p.locator('.meal-board [data-board=tab][data-value='+tab+']').click();
+   for(const mode of ['scroller','grid','list']){
+     await p.locator('.meal-board [data-board=view][data-value='+mode+']').click();
+     const sizes=await p.locator('.meal-board').evaluate(el=>{const a=el.querySelector('.meal-search-panel').getBoundingClientRect(),b=el.querySelector('.planner-pool:not(.meal-search-panel)').getBoundingClientRect(),content=el.querySelector('.meal-saved-content');return {w:Math.abs(a.width-b.width),h:Math.abs(a.height-b.height),scroll:getComputedStyle(content).overflowY,hidden:getComputedStyle(content).scrollbarWidth==='none'||getComputedStyle(content,'::-webkit-scrollbar').display==='none'}});
+     assert.ok(sizes.w<=1&&sizes.h<=1&&sizes.scroll==='auto'&&sizes.hidden,JSON.stringify({width,height,tab,mode,sizes}));
+   }
+ }
+}
+await p.locator('.meal-board [data-board=tab][data-value=Recipes]').click();
+await p.locator('.meal-board [data-board=view][data-value=scroller]').click();
 await p.setViewportSize(originalMealViewport);
+ok(kind+' equal Search and Saved geometry across tabs, views and orientations');
 // Compact search controls: real pointer holds, file chooser, camera permission,
 // settings persistence and cancellation. Keep the native picker user-activated.
 const scan=p.locator('#scan'),opt=p.locator('#food-search-options-toggle');

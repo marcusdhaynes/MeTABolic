@@ -1909,7 +1909,7 @@ dialog.schedule-repeat-dialog{width:min(340px,calc(100vw - 28px));max-height:cal
 .meal-diary-dialog{width:min(560px,calc(100% - 24px));max-height:85dvh;overflow:auto}
 .meal-diary-content{display:grid;gap:8px}
 @media(min-width:650px){
- .aurora-home .meal-board{grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr)}
+ .aurora-home .meal-board{grid-template-columns:repeat(2,minmax(0,1fr))}
  .aurora-home .meal-board>.planner-pool:not(.meal-search-panel){grid-column:2;grid-row:3}
 }
 @media(min-width:650px) and (max-width:860px){
@@ -2052,12 +2052,24 @@ dialog.schedule-repeat-dialog{width:min(340px,calc(100vw - 28px));max-height:cal
 .aurora-home .meal-board{width:100%;box-sizing:border-box;min-width:0;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .aurora-home .meal-board>.meal-search-panel{contain:size layout;flex-shrink:0}
 .aurora-home .meal-board>.meal-search-panel>#results{contain:size layout;flex-basis:0}
-.aurora-home .meal-board>.planner-pool:has(> .meal-library-extra #food-favorites){display:grid;grid-template-rows:var(--meal-library-head) var(--meal-library-row) minmax(0,1fr);height:var(--meal-search-height);min-height:var(--meal-search-height);max-height:var(--meal-search-height);align-self:start;contain:size layout;overflow:hidden}
-.aurora-home .meal-board>.planner-pool:has(> .meal-library-extra #food-favorites)>.meal-library-extra{display:flex;flex-direction:column;min-height:0;min-width:0;gap:3px;padding:0;overflow:hidden}
-.aurora-home .meal-board>.planner-pool:has(> .meal-library-extra #food-favorites)>.meal-library-extra h3{flex:none;font-size:10px;line-height:1.2;margin:0}
 .aurora-home .meal-board #food-favorites{flex:1 1 0;min-height:0;min-width:0;overflow:auto hidden;overflow-x:hidden;overflow-y:auto;scrollbar-width:none;overscroll-behavior-y:contain}
 .aurora-home .meal-board #food-favorites::-webkit-scrollbar{display:none}
 .aurora-home .meal-board #food-favorites .food-favorite-accordions{gap:3px}
 .aurora-home .meal-board #food-favorites summary{padding:4px 6px;font-size:10px}
 .aurora-home .meal-board #food-favorites .food-favorite-group-items{padding:0 5px 4px}
 .aurora-home .meal-board #food-favorites .food-favorite-hint{margin-top:4px}
+
+
+/* Equal outer dimensions for Search and Saved in every state and orientation.
+   Both headers and control rails remain fixed; only their contents scroll. */
+.aurora-home .meal-board>.planner-pool:not(.meal-search-panel){display:grid;grid-template-rows:var(--meal-library-head) var(--meal-library-row) minmax(0,1fr);box-sizing:border-box;width:100%;height:var(--meal-search-height);min-height:var(--meal-search-height);max-height:var(--meal-search-height);align-self:start;contain:size layout;overflow:hidden}
+.aurora-home .meal-board .meal-saved-content{display:block;min-width:0;min-height:0;width:100%;overflow:auto hidden;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;scrollbar-width:none!important;scrollbar-gutter:auto!important;-webkit-overflow-scrolling:touch;outline-offset:-1px}
+.aurora-home .meal-board .meal-saved-content::-webkit-scrollbar{display:none!important;width:0;height:0}
+.aurora-home .meal-board .meal-saved-content:focus-visible{outline:1px solid var(--accent2);border-radius:5px}
+.aurora-home .meal-board .meal-saved-content>.meal-library-extra{display:grid;min-width:0;gap:3px;padding:2px 0}
+.aurora-home .meal-board .meal-saved-content>.meal-library-extra h3{font-size:10px;line-height:1.2;margin:0}
+.aurora-home .meal-board .meal-saved-content #food-favorites{overflow:visible}
+.aurora-home .meal-board .meal-saved-content>.planner-empty{box-sizing:border-box;min-height:100%;align-content:center;gap:4px;padding:3px}
+.aurora-home .meal-board .meal-saved-content>.planner-empty .planner-icon{width:20px;height:20px}
+.aurora-home .meal-board .meal-saved-content>.planner-empty button{font-size:10px;min-height:23px;padding:3px 8px}
+.aurora-home .meal-board .meal-saved-content>.planner-scroller-shell{min-width:0}
