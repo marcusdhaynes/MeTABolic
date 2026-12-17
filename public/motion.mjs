@@ -1,6 +1,6 @@
 // One motion engine for browser, PWA, Electron and Capacitor WebViews.
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
-const pages=['today','food','move','progress','settings'];
+const pages=['today','progress','settings','schedule'];
 const main=()=>document.querySelector('#main');
 let current='', running=[], observer;
 function play(el,frames,options){if(!el?.animate||reduced())return;const a=el.animate(frames,options);running.push(a);a.onfinish=a.oncancel=()=>{running=running.filter(x=>x!==a)};return a}

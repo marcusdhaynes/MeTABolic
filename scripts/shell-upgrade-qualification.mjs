@@ -107,7 +107,7 @@ try{
  if(withAnatomy){
   // The first visit to Fitness takes place with the origin unreachable:
   // a cached dashboard alone must not pass if it substitutes the SVG body.
-  await fresh.evaluate(()=>{location.hash='move'});
+  await fresh.evaluate(()=>{location.hash='today';document.getElementById('fitness-workouts')?.scrollIntoView()});
   const map=fresh.locator('#fitness-map');
   await fresh.waitForFunction(()=>['ready','unavailable'].includes(document.querySelector('#fitness-map')?.dataset.meshStatus),{},{timeout:90000});
   assert.equal(await map.getAttribute('data-mesh-status'),'ready',await map.getAttribute('data-mesh-error')||'Original detailed 3D model must load from installed release');
@@ -123,7 +123,7 @@ try{
   const broken=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
   try{
    await broken.route('**/anatomy-engine-release-*.mjs',r=>r.abort());
-   const page=await broken.newPage();await page.goto(url+'#move');
+   const page=await broken.newPage();await page.goto(url+'#today');
    await page.waitForFunction(()=>document.querySelector('#fitness-map')?.dataset.meshStatus==='unavailable');
    const bad=page.locator('#fitness-map');
    assert.equal(await bad.locator('canvas').count(),0);
