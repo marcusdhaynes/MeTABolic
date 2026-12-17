@@ -71,6 +71,10 @@ await p.locator('.meal-board [data-board=tab][data-value=Recipes]').click();awai
 // Use the actual Meals route across phone, tablet and desktop dimensions, not
 // only a portrait screenshot. A draft must survive an orientation change.
 const originalMealViewport=p.viewportSize();
+assert.equal(await p.locator('.meal-board > .planner-pool:not(.meal-search-panel) h2').first().textContent(),'Saved');
+assert.equal(await p.locator('.meal-board > .planner-pool:not(.meal-search-panel) > .planner-pool-head small').count(),0);
+assert.equal(await p.locator('.meal-board .planner-note').count(),0);
+
 await p.locator('[data-recipe-start=manual]').click();await p.locator('#recipe-form [name=name]').fill('Orientation Draft');
 for(const [width,height] of [[320,568],[390,844],[844,390],[768,1024],[1024,768],[1440,900]]){
  await p.setViewportSize({width,height});
@@ -78,6 +82,10 @@ for(const [width,height] of [[320,568],[390,844],[844,390],[768,1024],[1024,768]
  assert.equal(await p.locator('.aurora-home .meal-board #search').isVisible(),true);
  assert.equal(await p.locator('html').getAttribute('data-page'),'today');
  const layout=await p.locator('.meal-board').evaluate(el=>{const a=el.querySelector('.meal-search-panel').getBoundingClientRect(),b=el.querySelector('.planner-pool:not(.meal-search-panel)').getBoundingClientRect();return {left:a.right<=b.left+1,sameTop:Math.abs(a.top-b.top)<2,above:a.bottom<=b.top+1}});assert.ok(width>=650?layout.left&&layout.sameTop:layout.above,JSON.stringify({width,height,layout}));
+ const alignment=await p.locator('.meal-board').evaluate(el=>{const rect=s=>el.querySelector(s).getBoundingClientRect(),cy=r=>r.top+r.height/2,cx=r=>r.left+r.width/2,a=rect('.meal-search-panel .planner-emblem'),b=rect('.planner-pool:not(.meal-search-panel) .planner-emblem'),u=rect('.food-unit-toggle'),plus=rect('.saved-add'),svg=rect('.saved-add svg'),search=rect('.compact-food-search'),rail=rect('.planner-pool:not(.meal-search-panel) .workout-pool-controls'),tabs=rect('.meal-pool-tabs'),view=rect('.workout-view-pill');return {header:Math.abs(cy(a)-cy(b)),unit:Math.abs(cy(u)-cy(plus)),icon:Math.max(Math.abs(cx(svg)-cx(plus)),Math.abs(cy(svg)-cy(plus))),row:Math.abs(cy(search)-cy(rail)),tab:Math.abs(cy(tabs)-cy(rail)),view:Math.abs(cy(view)-cy(rail)),height:Math.abs(search.height-rail.height),unitWidth:u.width};});
+ assert.ok(alignment.icon<=1&&alignment.tab<=1&&alignment.view<=1&&alignment.height<=1&&alignment.unitWidth<120,JSON.stringify({width,alignment}));
+ if(width>=650)assert.ok(alignment.header<=1&&alignment.unit<=1&&alignment.row<=1,JSON.stringify({width,alignment}));
+
  assert.equal(await p.locator('#recipe-form [name=name]').inputValue(),'Orientation Draft');
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'Meals overflow at '+width+'×'+height);
  await p.locator('#recipe-form [name=kcal]').fill('120');

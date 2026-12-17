@@ -1966,3 +1966,36 @@ dialog.schedule-repeat-dialog{width:min(340px,calc(100vw - 28px));max-height:cal
  .aurora-home .meal-search-panel .food-unit-toggle button{min-height:30px;padding-inline:8px}
 }
 @media(prefers-reduced-motion:reduce){.aurora-home .meal-search-panel #scan[data-holding]::after{animation:none;transform:scaleX(1)}}
+
+
+/* Match the Home Meals sibling panels by geometry, independent of text,
+   chosen cards or search options. Keep all workout panel styles untouched. */
+.aurora-home .meal-board{--meal-library-head:28px;--meal-library-row:30px;--meal-library-gap:4px}
+.aurora-home .meal-board>.planner-pool{padding:9px;gap:var(--meal-library-gap)}
+.aurora-home .meal-board>.planner-pool>.planner-pool-head{height:var(--meal-library-head);min-height:var(--meal-library-head);margin:0;display:flex;align-items:center}
+.aurora-home .meal-board>.planner-pool>.planner-pool-head>.planner-head{width:100%;height:100%;min-height:0;display:flex;align-items:center;gap:5px}
+.aurora-home .meal-board>.planner-pool>.planner-pool-head .planner-emblem{display:grid;place-items:center;box-sizing:border-box;width:26px;height:26px;min-width:26px;flex:none;border-radius:9px}
+.aurora-home .meal-board>.planner-pool>.planner-pool-head .planner-emblem svg{display:block;width:16px;height:16px;margin:0;stroke-width:1.7}
+.aurora-home .meal-board>.planner-pool>.planner-pool-head h2{font-size:13px;line-height:1.15;font-weight:680;margin:0;padding:0}
+.aurora-home .meal-search-panel .planner-head>.food-unit-toggle{display:inline-grid;grid-template-columns:1fr 1fr;flex:none;align-items:center;gap:1px;padding:2px;box-sizing:border-box;height:23px;min-height:0;border:1px solid #b5d5ee66;border-radius:999px;background:linear-gradient(160deg,#b1d5ff16,#14365345);box-shadow:inset 0 1px 3px #d2e8ff18}
+.aurora-home .meal-search-panel .food-unit-toggle button{display:grid;place-items:center;min-width:0;min-height:0;height:17px;padding:0 6px;margin:0;border:1px solid transparent;border-radius:999px;font-size:9px;line-height:1;font-weight:650;background:transparent;box-shadow:none;transform:none!important;white-space:nowrap}
+.aurora-home .meal-search-panel .food-unit-toggle button[aria-pressed=true]{color:var(--text);background:linear-gradient(145deg,#81d8dc70,#377c9a85);border-color:#a1e4ea88;box-shadow:inset 0 1px 3px #c9ffff25}
+.aurora-home .meal-board .saved-add{display:grid;place-items:center;flex:0 0 23px;box-sizing:border-box;width:23px;height:23px;min-width:23px;min-height:23px;padding:0;margin:0;border-radius:50%;line-height:1;transform:none!important}
+.aurora-home .meal-board .saved-add svg{display:block;width:14px;height:14px;margin:0;stroke-width:1.8;pointer-events:none}
+.aurora-home .meal-search-panel .compact-food-search{box-sizing:border-box;height:var(--meal-library-row);min-height:var(--meal-library-row)}
+.aurora-home .meal-board>.planner-pool:not(.meal-search-panel)>.workout-pool-controls{display:grid;align-items:center;box-sizing:border-box;height:var(--meal-library-row);min-height:var(--meal-library-row);gap:3px;margin:0}
+.aurora-home .meal-board .workout-pool-controls .meal-pool-tabs{box-sizing:border-box;min-height:0;height:100%;padding:0 1px;align-items:center}
+.aurora-home .meal-board .meal-pool-tabs button{box-sizing:border-box;min-height:22px;height:22px;line-height:1.1;padding:2px 5px;flex:0 0 auto}
+.aurora-home .meal-board .workout-view-pill{box-sizing:border-box;height:26px;min-height:0;grid-template-columns:repeat(3,22px);padding:1px;gap:1px;align-items:center}
+.aurora-home .meal-board .workout-view-pill button{width:22px;height:22px;min-height:22px}
+.aurora-home .meal-board .workout-view-pill .planner-icon{width:14px;height:14px}
+.aurora-home .meal-board>.planner-pool:not(.meal-search-panel) .planner-empty{min-height:0}
+@media(pointer:coarse){
+ .aurora-home .meal-board{--meal-library-head:32px;--meal-library-row:36px}
+ .aurora-home .meal-search-panel .planner-head>.food-unit-toggle{height:28px}
+ .aurora-home .meal-search-panel .food-unit-toggle button{height:22px;font-size:10px;padding-inline:7px}
+ .aurora-home .meal-board .saved-add{width:28px;height:28px;min-width:28px;min-height:28px;flex-basis:28px}
+ .aurora-home .meal-board .meal-pool-tabs button{height:30px;min-height:30px;padding-inline:8px;font-size:11px}
+ .aurora-home .meal-board .workout-view-pill{height:32px;grid-template-columns:repeat(3,28px)}
+ .aurora-home .meal-board .workout-view-pill button{width:28px;height:28px;min-height:28px}
+}
