@@ -2,9 +2,9 @@ import test from 'node:test';import assert from 'node:assert/strict';import {exe
 const press={id:'p',name:'Press',category:'strength',mechanic:'compound',level:'beginner',primaryMuscles:['chest'],secondaryMuscles:['triceps','shoulders']},curl={id:'c',name:'Curl',category:'strength',mechanic:'isolation',level:'beginner',primaryMuscles:['biceps'],secondaryMuscles:['forearms']};
 test('role counts and scores, multiple categories',()=>{const r=exerciseScores(press);assert.deepEqual(r.types,['Upper','Arms','Chest']);assert.equal(r.primary[0].score,8);assert.equal(r.secondary.length,2);assert.equal(r.secondary[0].score,5)});
 test('secondary vs primary and permanent exclusion',()=>{assert.ok(targetFit(press,{triceps:'light'})>targetFit(curl,{triceps:'light'}));assert.equal(excluded(press,{triceps:'eliminate'}),true);assert.equal(excluded(curl,{triceps:'eliminate'}),false);assert.equal(excluded({name:'unknown'},{triceps:'avoid'}),true)});
-test('duplicate and unrelated movements cannot inflate a chest deck',()=>{const a=workoutScore([press],'Chest');assert.ok(a.score>0&&a.score<=10);assert.ok(workoutScore([press,press],'Chest').score<=a.score);assert.ok(workoutScore([press,curl],'Chest').score<a.score);assert.equal(workoutScore([press],'Chest',{chest:'eliminate'}).score,null)});
+test('unplanned duplicate and unrelated movements do not change accumulated chest credit',()=>{const a=workoutScore([press],'Chest');assert.ok(a.score>0&&a.score<=7);assert.equal(workoutScore([press,press],'Chest').score,a.score);assert.equal(workoutScore([press,curl],'Chest').score,a.score);assert.equal(workoutScore([press],'Chest',{chest:'eliminate'}).score,null)});
 test('permanent selection protected from normal modes',()=>{const s={'biceps|left':'eliminate'};assert.deepEqual(applyAnatomySelection(s,['biceps|left'],'target'),s);assert.deepEqual(applyAnatomySelection(s,['biceps|left'],'eliminate'),{});assert.equal(projectedSelections({...s,'biceps|right':'avoid'}).biceps,'eliminate')});
-test('category and rating bounds',()=>{for(const category of ['strength','stretching','cardio','plyometrics','strongman'])for(const mechanic of ['compound','isolation','']){const r=exerciseScores({...press,category,mechanic});assert.ok([...r.primary,...r.secondary].every(x=>Number.isInteger(x.score)&&x.score>=0&&x.score<=10));assert.ok(workoutScore([{...press,category,mechanic}]).score<=10)}});
+test('category and rating bounds',()=>{for(const category of ['strength','stretching','cardio','plyometrics','strongman'])for(const mechanic of ['compound','isolation','']){const r=exerciseScores({...press,category,mechanic});assert.ok([...r.primary,...r.secondary].every(x=>Number.isInteger(x.score)&&x.score>=0&&x.score<=10));assert.ok(workoutScore([{...press,category,mechanic}]).score<=7)}});
 
 test('overall contribution is bounded, category-aware and rewards documented distinct targets',()=>{
  const r=exerciseScores(press),none=exerciseScores({...press,secondaryMuscles:[]}),one=exerciseScores({...press,secondaryMuscles:['triceps']});
@@ -40,7 +40,7 @@ test('difficulty and physical demand independently lower the same movement score
  assert.ok(exerciseCost(hard).difficulty>exerciseCost(easy).difficulty);
  assert.ok(exerciseCost(demanding).demand>exerciseCost(easy).demand);
  assert.ok(exerciseManageability(exerciseCost(easy))>exerciseManageability(exerciseCost(hard)));
- assert.ok(workoutScore([easy],'Chest').score>=workoutScore([hard],'Chest').score);
+ assert.equal(workoutScore([easy],'Chest').score,workoutScore([hard],'Chest').score);
  assert.ok(Number.isInteger(workoutScore([press,curl],'Upper').score));
 });
 
@@ -53,4 +53,29 @@ test('calibration anchors: realistic compound strength, band-only loading, and d
  const clean={category:'olympic weightlifting',mechanic:'compound',level:'expert',equipment:'barbell',primaryMuscles:['shoulders'],secondaryMuscles:['abdominals','glutes','hamstrings','lower back','quadriceps','traps','triceps']};
  assert.equal(exerciseScores(clean).overall,5);
  assert.equal(exerciseScores(curl).overall,3);
+});
+
+test('workout dose is additive, capped, order-independent and not an exercise average',()=>{
+ const plan=(exercise,sets,intensity='moderate')=>({exercise,sets,intensity});
+ const chest=sets=>workoutScore([plan(press,sets)],'Chest');
+ assert.equal(workoutScore([],'Chest').score,0);
+ assert.equal(chest(1).score,1);assert.equal(chest(2).score,3);assert.equal(chest(3).score,5);assert.equal(chest(4).score,7);assert.equal(chest(40).score,7);
+ assert.equal(workoutScore([plan(press,2),plan(press,2)],'Chest').score,7);
+ assert.equal(workoutScore([plan(press,3),plan(curl,20)],'Chest').score,chest(3).score);
+ assert.equal(workoutScore([plan(press,3,'light')],'Chest').score,2);
+ assert.equal(workoutScore([{exercise:press,minutes:8,sets:0}],'Chest').score,chest(2).score);
+ assert.equal(workoutScore([plan(press,2),plan(curl,2)],'Upper').score,workoutScore([plan(curl,2),plan(press,2)],'Upper').score);
+ const both={biceps:'target',chest:'target'},partial=workoutScore([plan(press,100)],'Upper',both);
+ assert.ok(partial.score<7);assert.equal(partial.muscleDose.chest.earned,3);assert.equal(partial.muscleDose.biceps.earned,0);
+ assert.equal(workoutScore([plan(press,100),plan(curl,100)],'Upper',both).score,7);
+ assert.equal(workoutScore([{exercise:press,sets:4}],'Chest',{chest:'avoid'}).score,null);
+ assert.equal(workoutScore([{name:'Unknown'}],'Chest').score,null);
+ for(let n=1;n<25;n++)assert.ok(chest(n).score>=chest(n-1||1).score);
+});
+test('time-based modalities accumulate their own planning budget',()=>{
+ const run={...press,category:'cardio'},stretch={...press,category:'stretching'};
+ assert.equal(workoutScore([{exercise:run,minutes:10}],'Cardio').score,3);
+ assert.equal(workoutScore([{exercise:run,minutes:20}],'Cardio').score,7);
+ assert.equal(workoutScore([{exercise:stretch,minutes:10}],'Stretch').score,7);
+ assert.equal(workoutScore([{exercise:run,minutes:100}],'Chest').score,0);
 });

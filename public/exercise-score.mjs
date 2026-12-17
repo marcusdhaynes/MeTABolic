@@ -63,13 +63,40 @@ export function excluded(e,selection={}){const blocked=Object.keys(selection).fi
 export function targetFit(e,selection={}){const r=exerciseScores(e);return r.primary.reduce((s,x)=>s+(selection[x.muscle]==='target'?x.score:0),0)*2+r.secondary.reduce((s,x)=>s+(selection[x.muscle]==='light'?x.score:0),0)}
 const targetGroups={Full:[...upper,...lower,...core],Upper:upper,Lower:lower,Arms:arms,Chest:['chest'],Legs:lower,Core:core,Push:['chest','shoulders','triceps'],Pull:['lats','middle back','traps','biceps','forearms']};
 export function inferWorkoutType(exercises){const types=exercises.map(exerciseScores);if(types.length&&types.every(x=>x.kind==='cardio'))return 'Cardio';if(types.length&&types.every(x=>x.kind==='stretch'))return 'Stretch';const m=new Set(types.flatMap(x=>x.primary.map(v=>v.muscle))),has=a=>a.some(x=>m.has(x));if(has(upper)&&has(lower))return 'Full';if(m.size&&[...m].every(x=>arms.includes(x)))return 'Arms';if(m.size===1&&m.has('chest'))return 'Chest';if(has(lower))return 'Lower';if(has(upper))return 'Upper';return has(core)?'Core':'Full'}
+// Planning reference, not measured activation or a personalized prescription.
+// A strength target is three credited working sets per intended muscle.
+// Explicit sets take precedence; time-only plans estimate one set per four
+// minutes, capped at three per exercise. Cardio/mobility use time milestones.
+export const WORKOUT_DOSE_TARGET=3;
 export function workoutScore(entries,type,selection={}){
- const rows=arr(entries).map(e=>e.exercise||e),kind=type?.replace(/ Body$/,'')||inferWorkoutType(rows),goals=targetGroups[kind]||[],permitted=goals.filter(m=>!['avoid','eliminate'].includes(selection[m])),all=new Set(),dose={},seen=new Set();let known=0,relevant=0,blocked=0,manageability=0;
- for(const e of rows){const r=exerciseScores(e);if(r.known)known++;for(const x of [...r.primary,...r.secondary])all.add(x.muscle);for(const m of r.support)all.add(m);if(excluded(e,selection)){blocked++;continue}
+ const plans=arr(entries),rows=plans.map(e=>e.exercise||e),kind=type?.replace(/ Body$/,'')||inferWorkoutType(rows),goals=targetGroups[kind]||[],allowed=goals.filter(m=>!['avoid','eliminate'].includes(selection[m])),explicit=allowed.filter(m=>['target','light'].includes(selection[m])),permitted=explicit.length?explicit:allowed;
+ const all=new Set(),dose=Object.create(null),seen=new Set();let known=0,blocked=0,minutes=0;
+ const targets=Object.fromEntries(permitted.map(m=>[m,selection[m]==='light'?WORKOUT_DOSE_TARGET/2:WORKOUT_DOSE_TARGET]));
+ const timeTarget=kind==='Cardio'?20:kind==='Stretch'?10:0;
+ const positive=x=>typeof x==='number'&&Number.isFinite(x)&&x>0;
+ for(let i=0;i<rows.length;i++){
+  const e=rows[i],plan=plans[i],r=exerciseScores(e);
+  if(r.known)known++;
+  for(const x of [...r.primary,...r.secondary])all.add(x.muscle);
+  for(const m of r.support)all.add(m);
+  if(excluded(e,selection)){blocked++;continue}
   if(!r.known||!(kind==='Cardio'?r.kind==='cardio':kind==='Stretch'?r.kind==='stretch':r.kind==='strength'||r.kind==='power'))continue;
-  const id=String(e.id||e.name||'');if(seen.has(id))continue;seen.add(id);const hits=[...r.primary,...r.secondary].filter(x=>permitted.includes(x.muscle));if(goals.length&&!hits.length)continue;relevant++;manageability+=exerciseManageability(r);
-  for(const x of hits)dose[x.muscle]=1-(1-(dose[x.muscle]||0))*(1-x.score/10);
+  const prescribed=positive(plan.sets)||positive(plan.minutes),id=String(e.id||e.name||i);
+  if(!prescribed&&seen.has(id))continue;
+  if(!prescribed)seen.add(id);
+  const effort=plan.intensity==='light'?.5:1;
+  if(timeTarget){minutes+=positive(plan.minutes)?plan.minutes*effort:0;continue}
+  const sets=positive(plan.sets)?plan.sets:positive(plan.minutes)?Math.min(3,plan.minutes/4):1;
+  for(const x of [...r.primary,...r.secondary])if(Object.hasOwn(targets,x.muscle)){
+   const credit=sets*x.score/10*effort*r.stimulusFactor;
+   dose[x.muscle]=Math.min(targets[x.muscle],(dose[x.muscle]||0)+credit);
+  }
  }
- const weights=permitted.map(m=>selection[m]==='target'?2:1),coverage=permitted.length?permitted.reduce((s,m,i)=>s+(dose[m]||0)*weights[i],0)/weights.reduce((s,w)=>s+w,0):goals.length?0:Math.min(1,relevant/3);
- return {score:rows.length&&known&&!blocked?Math.round(10*(.8*coverage+.2*relevant/rows.length)*(relevant?manageability/relevant:1)):null,type:kind,muscles:[...all],coverage,known,total:rows.length,blocked};
+ const required=timeTarget||Object.values(targets).reduce((s,n)=>s+n,0);
+ const earned=timeTarget?Math.min(timeTarget,minutes):Object.values(dose).reduce((s,n)=>s+n,0);
+ const coverage=required?Math.min(1,earned/required):0;
+ // Seven milestones on a cumulative budget, never an exercise average.
+ // Full credit is only possible when every required muscle reaches its cap.
+ const score=blocked||(!known&&rows.length)?null:Math.min(7,Math.floor(7*coverage+1e-9));
+ return {score,type:kind,muscles:[...all],coverage,known,total:rows.length,blocked,earned,required,remaining:Math.max(0,required-earned),muscleDose:Object.fromEntries(permitted.map(m=>[m,{earned:dose[m]||0,target:targets[m]}])),unit:timeTarget?'minutes':'credited sets'};
 }
