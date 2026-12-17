@@ -1864,3 +1864,25 @@ dialog.schedule-repeat-dialog{width:min(340px,calc(100vw - 28px));max-height:cal
 .meal-section-menu button{font-size:12px;min-height:30px;text-align:left;padding:5px 10px;border-radius:5px;background:#a9d8ff12;color:inherit}.meal-section-menu button[data-section-action=delete]{color:#ffb7c6}
 
 .section-exercise-list{display:grid;gap:5px;max-height:190px;overflow:auto;border:1px solid #a9d8ff50;border-radius:8px;padding:8px}.section-exercise-list legend{font-size:11px}.section-exercise-list label{display:flex;align-items:center;gap:6px;font-size:11px}.section-exercise-list input[type=checkbox]{width:15px;height:15px;min-height:0;flex:none;margin:0}
+
+
+/* Consolidated meal library and recipe builder */
+:root .horizon-header nav,:root[data-theme=calm] .horizon-header nav,:root[data-theme=calm][data-page=today]:not([data-plan-screen]) .horizon-header nav{grid-template-columns:repeat(4,minmax(0,1fr))}
+.meals-workspace,.meal-search-layout,.meal-library-extra{min-width:0;max-width:100%}
+.meals-workspace .meal-search-layout{margin-block:0 12px}
+.meal-heading-actions,.recipe-start,.recipe-heading{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.meal-heading-actions{justify-content:flex-end}
+.meal-library-extra{padding:12px 0;display:grid;gap:10px}
+.meal-library-extra h3{margin:0}
+.recipe-start>*{flex:1 1 155px}
+.recipe-heading{justify-content:space-between}
+#recipe-form{display:grid;gap:12px;min-width:0}
+#recipe-form .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px}
+.recipe-ingredients{display:grid;gap:6px;max-height:360px;overflow:auto;overscroll-behavior:contain}
+.recipe-ingredient{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid currentColor;padding:6px 0}
+.recipe-ingredient span,.recipe-total{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.recipe-add-result{grid-column:1/-1;justify-self:end}
+.meal-library-extra button,.recipe-add-result{min-height:44px;touch-action:manipulation}
+.meals-workspace .search-card{min-width:0;width:100%;box-sizing:border-box}
+@media(max-width:600px){.recipe-start,.recipe-heading{gap:6px}.meal-library-extra{padding:8px 0}#recipe-form .fields{grid-template-columns:repeat(2,minmax(0,1fr))}.meal-heading-actions{gap:3px}}
+@media(max-width:340px){#recipe-form .fields{grid-template-columns:1fr}}
