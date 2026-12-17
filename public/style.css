@@ -1886,3 +1886,55 @@ dialog.schedule-repeat-dialog{width:min(340px,calc(100vw - 28px));max-height:cal
 .meals-workspace .search-card{min-width:0;width:100%;box-sizing:border-box}
 @media(max-width:600px){.recipe-start,.recipe-heading{gap:6px}.meal-library-extra{padding:8px 0}#recipe-form .fields{grid-template-columns:repeat(2,minmax(0,1fr))}.meal-heading-actions{gap:3px}}
 @media(max-width:340px){#recipe-form .fields{grid-template-columns:1fr}}
+
+
+/* Meals: identical controls across viewport sizes, with responsive workspace
+   columns and touch-friendly targets (no separate mobile markup). */
+html[data-page=meals] main{max-width:1120px;padding-inline:clamp(10px,2vw,24px);padding-bottom:calc(82px + env(safe-area-inset-bottom,0px))}
+.meals-workspace{width:100%;max-width:none;grid-template-columns:minmax(0,1fr);align-items:start;gap:12px}
+.meals-workspace>.calendar,.meals-workspace>.diary-card{grid-column:1/-1}
+.meals-workspace>.meal-board,.meal-search-layout,.meals-workspace>.diary-card{min-width:0;max-width:100%;box-sizing:border-box}
+.meals-workspace .meal-search-layout{margin:0}
+.meal-board>.planner-head>.meal-heading-actions{flex:0 0 auto;min-width:0;max-width:100%}
+.meal-heading-actions button{white-space:nowrap}
+.meal-board .planner-grip{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.meals-workspace .search-card .fields,.meals-workspace #recipe-form .fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+.meals-workspace .search-card .fields>* ,#recipe-form input,#recipe-form select{min-width:0;max-width:100%;box-sizing:border-box}
+.meals-workspace .food-search-toolbar,.recipe-search-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.recipe-search-status{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px}
+.recipe-search-status small{flex:1 1 140px;min-width:0}
+.meals-workspace .food-result-title b,.recipe-ingredient b{overflow-wrap:anywhere}
+.meals-workspace .food-favorite-entry{grid-template-columns:minmax(0,1fr) 44px}
+.meals-workspace .recipe-total{padding:10px;border-radius:8px;background:color-mix(in srgb,var(--accent) 12%,transparent)}
+@media(min-width:800px){
+ .meals-workspace{grid-template-columns:minmax(0,.94fr) minmax(0,1.06fr);gap:14px}
+ .meals-workspace>.meal-search-layout{grid-column:1;grid-row:2}
+ .meals-workspace>.meal-board{grid-column:2;grid-row:2}
+ .meals-workspace .meal-board .planner-pool-cards.mode-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,108px),1fr))}
+}
+@media(min-width:800px) and (max-width:860px){
+ html[data-page=meals] main,html[data-page=meals][data-preview-control=visible] main{max-width:none}
+}
+@media(max-width:799px){
+ .meals-workspace .meal-board .planner-pool-cards.mode-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,95px),1fr))}
+ .meals-workspace .meal-board>.planner-head{flex-wrap:wrap}
+ .meals-workspace .meal-board>.planner-head>.meal-heading-actions{margin-left:auto}
+}
+@media(pointer:coarse){
+ .meal-board .meal-heading-actions button,.meals-workspace #scan,.meals-workspace .recipe-search-status button,.meals-workspace #recipe-form button,.meals-workspace .food-favorite-entry button{min-height:44px}
+ .meals-workspace .meal-board .meal-pool-tabs button{min-height:38px;padding-inline:10px;font-size:12px}
+ .meals-workspace .meal-board .workout-view-pill{grid-template-columns:repeat(3,34px)}
+ .meals-workspace .meal-board .workout-view-pill button{width:34px;height:34px;min-height:34px}
+ .meal-board .planner-grip,.meal-board .planner-edit-mini{min-height:32px!important;width:32px}
+ .meals-workspace .food-compact-result .food-quantity-controls{grid-template-columns:minmax(42px,1fr) minmax(54px,1.2fr) 40px}
+ .meals-workspace .food-compact-result .food-quantity-controls :is(input,select,button){min-height:40px;height:40px;font-size:13px}
+ .meals-workspace .food-source-chip{min-height:30px!important}
+}
+@media(max-width:360px){
+ .meals-workspace .search-card .fields,#recipe-form .fields,.meals-workspace #recipe-form .fields{grid-template-columns:minmax(0,1fr)}
+ .meal-board>.planner-head>.meal-heading-actions{gap:3px}
+}
+@media(max-height:480px) and (orientation:landscape){
+ .meals-workspace .recipe-ingredients{max-height:180px}
+ .meals-workspace .recipe-start>*{flex-basis:130px}
+}
