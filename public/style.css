@@ -2136,3 +2136,34 @@ dialog.schedule-repeat-dialog{width:min(340px,calc(100vw - 28px));max-height:cal
 .aurora-home #fitness-workouts .workout-board>.planner-head,.aurora-home #fitness-workouts .workout-board>.planner-slot-grid{margin-inline:0}
 .aurora-home #fitness-workouts #fitness-discovery:not([data-fitness-expanded]){background:transparent;border:0;box-shadow:none}
 .aurora-home #fitness-workouts #fitness-discovery[data-fitness-expanded]{background:var(--surface);box-shadow:0 16px 80px #0009;border:0}
+
+
+/* Independent deck category rail, matching Workout Pool's categories. */
+#fitness-workouts .workout-board>.planner-head{align-items:center}
+#fitness-workouts .workout-board>.planner-head>div{min-width:0;flex:1}
+#fitness-workouts .workout-deck-filters{display:flex;gap:3px;align-items:center;min-width:0;max-width:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;margin-top:3px;padding:0}
+#fitness-workouts .workout-deck-filters::-webkit-scrollbar{display:none}
+#fitness-workouts .workout-deck-filters button{flex:0 0 auto;white-space:nowrap;min-height:20px;padding:2px 6px;font-size:10px;line-height:1.1;border-radius:999px}
+#fitness-workouts .workout-face-anatomy img{display:block;width:100%;height:100%;min-height:0;object-fit:contain}
+#fitness-workouts .workout-face-anatomy[data-face-state=unavailable]{font-size:8px;text-align:center}
+#fitness-workouts .workout-board>.planner-pool{min-height:156px}
+
+/* Fixed search and targeting controls; native scrolling is confined to the
+   results viewport. The filter toolbar is pinned to its upper edge. */
+.fitness-search-window>#fitness-discovery .fit-map-panel>.fit-anatomy-sidebar{display:flex;flex-direction:column;min-height:0;overflow:hidden;align-self:stretch}
+.fitness-search-window>#fitness-discovery .fit-anatomy-sidebar>.fit-top-actions,.fitness-search-window>#fitness-discovery .fit-anatomy-sidebar>.fit-anatomy-controls{flex:0 0 auto}
+.fitness-search-window>#fitness-discovery .fit-anatomy-sidebar>.fit-integrated-results,.fitness-search-window>#fitness-discovery .fit-integrated-results #exerciseResults{display:flex;flex-direction:column;min-height:0;flex:1 1 0;overflow:hidden}
+.fitness-search-window>#fitness-discovery .fit-integrated-results .fit-core-scroll{flex:1 1 0;min-height:0;height:auto;max-height:none;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none;contain:layout paint}
+.fitness-search-window>#fitness-discovery .fit-core-scroll::-webkit-scrollbar{display:none}
+.fitness-search-window>#fitness-discovery .fit-core-table>thead{position:sticky!important;top:0!important;z-index:6}
+.fitness-search-window>#fitness-discovery .fit-core-table>thead>tr,.fitness-search-window>#fitness-discovery .fit-core-table>thead>tr>th{position:static!important;top:auto!important}
+.fitness-search-window>#fitness-discovery .fit-core-table>thead th{background:var(--surface,#365789)}
+.fitness-search-window>#fitness-discovery[data-fitness-expanded]{--fitness-overlay-inset:max(9px,env(safe-area-inset-top,0px),env(safe-area-inset-right,0px),env(safe-area-inset-bottom,0px),env(safe-area-inset-left,0px));width:calc(100vw - 2 * var(--fitness-overlay-inset));height:calc(100dvh - 2 * var(--fitness-overlay-inset))}
+.fitness-search-window>#fitness-discovery[data-fitness-expanded] .fit-map-panel{overflow:hidden;grid-template-rows:minmax(0,min(calc((100vw - 2 * var(--fitness-overlay-inset) - 8px) * 522 / 364),calc(100dvh - 250px))) minmax(0,1fr);align-content:stretch}
+.fitness-search-window>#fitness-discovery[data-fitness-expanded] .fit-map-panel>#fitness-map{height:100%;min-height:0;max-height:100%;aspect-ratio:auto}
+.fitness-search-window>#fitness-discovery[data-fitness-expanded] .fit-anatomy-sidebar{height:100%;max-height:100%;min-height:0}
+.fitness-search-window>#fitness-discovery[data-fitness-expanded] .fit-map-maximize{position:relative;top:auto}
+@media(min-width:650px){
+ .fitness-search-window>#fitness-discovery[data-fitness-expanded] .fit-map-panel{grid-template-rows:minmax(0,1fr)}
+}
+@media(pointer:coarse){#fitness-workouts .workout-deck-filters button{min-height:26px}}
