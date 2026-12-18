@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mealFoodSlot,transferMealFood} from '../public/planner.mjs';
-import {ingredientSymbol} from '../public/meal-vision.mjs';
+import {ingredientSymbol,ingredientIcon,ingredientIconHTML} from '../public/meal-vision.mjs';
 const date='2026-12-18',other='2026-12-17';
 test('quick add uses last meal on selected date and initial fallback creates one',()=>{
  let i=0;const uid=()=>String(++i),d={boardSlots:[],foods:[]};
@@ -27,4 +27,19 @@ test('moving preserves journal identity, quantity and nutrition; removal is date
 test('icons distinguish dishes, ingredients, drinks and desserts',()=>{
  const foods={'Big Mac':'🍔','chicken pizza':'🍕','French fries':'🍟','chicken breast':'🍗','steak':'🥩','rice':'🍚','sweet potato':'🍠','peach':'🍑','bubble tea':'🧋','watermelon':'🍉','cupcake':'🧁','Nasi goreng':'🍚','coffee':'☕','unknown':'🍽️'};
  for(const [name,symbol] of Object.entries(foods))assert.equal(ingredientSymbol(name),symbol,name);
+});
+
+test('compound food labels use dish-specific illustrations, including catalog inversions',()=>{
+ const cases={
+ 'Pasta Salad':['🥗','🍝'],'Salad, Pasta With Vegetables':['🥗','🍝'],'Macaroni Salad':['🥗','🍝'],'Pasta And Chicken Salad':['🥗','🍝'],
+ 'Potato Salad':['🥗','🥔'],'Fruit Salad':['🥗','🍓'],'Tuna Salad':['🥗','🐟'],'Chicken Caesar Salad':['🥗','🍗'],
+ 'Egg Salad Sandwich':['🥪','🥗'],'Salad Dressing':['🫗',''],'Olive Oil':['🫗',''],'Chicken Noodle Soup':['🍜','🍗'],
+ 'Cheesecake':['🍰',''],'Chocolate Milk':['🥛','🍫'],'Mango Juice':['🧃','🥭'],'Fried Rice':['🍚','🍳'],
+ 'Sushi':['🍣',''],'Gyoza':['🥟',''],'Korean Kimbap':['🍣',''],'Nasi Uduk':['🍚','🥥'],'Bawang Putih':['🧄',''],
+ 'Pistachios':['🥜',''],'Raspberries':['🫐',''],'Quinoa':['🌾',''],'Pumpkin':['🎃',''],'Avocados':['🥑',''],'Coffee':['☕',''],'Steak':['🥩',''],
+ 'بيتزا':['🍕',''],'مرغ':['🍗',''],'Salad Buah':['🥗','🍓'],'Unknown':['🍽️','']
+ };
+ for(const [name,[symbol,accent]] of Object.entries(cases))assert.deepEqual(ingredientIcon(name),{symbol,accent},name);
+ assert.match(ingredientIconHTML('Pasta Salad'),/food-illustration-composite.*🥗.*🍝/);
+ assert.doesNotMatch(ingredientIconHTML('<img onerror=alert(1)>'),/<img/);
 });

@@ -1,7 +1,7 @@
 import {ENGINE_VERSION,normalize,portion,tabs,displayTabs,totals,dayKey,validEntry,positive,UNITS,QUALITY_KEYS,nutritionCoverage,nutrientFit,tabLedger,distributeTabs,foodTitle,foodPortions,servingFacts,foodUnits,foodQuantity,displayFoodAmount} from './core.mjs';
 import {searchUSDA,searchOFF,searchFDC,searchExercises,warmFoodCatalog,FOOD_MARKETS,foodSearchText,combineFoods,buildFoodIndex,rankFoodIndex,foodIdentity,foodCategory,canonicalFoodQuery,cachedFoodSearch,foodInMarket,foodRemoteWait,warmMarketProducts,searchMarketProducts,cleanFoodFavorites,foodFavoriteId,foodResultSources,foodSourceLayout,foodSourceIdentity,foodDisplayName,favoriteMatches} from './catalog.mjs';
 import {openCamera,scanImage} from './scanner.mjs';
-import {recognizeMeal,resizeIngredient,replaceIngredient,ingredientSymbol} from './meal-vision.mjs';
+import {recognizeMeal,resizeIngredient,replaceIngredient,ingredientIconHTML} from './meal-vision.mjs';
 import {motionBefore,motionAfter} from './motion.mjs';
 import {metabolicPlan,FRUITS,journalMaintenance,intakeSignature,recentMaintenance} from './metabolism.mjs';
 import {hero,dial,breakdown,shapePanel,setupHTML} from './aurora.mjs';
@@ -103,7 +103,7 @@ function toggleFoodFavorite(f){const saved=data.foodFavorites.some(x=>x.id===f.i
 function chooseFoodFavorite(f){activeFoodFavorite=f.id;const form=$('#search');if(!form){showHomeMeals(()=>chooseFoodFavorite(f));return}form.scrollIntoView({block:'nearest'});form.elements.market.value=f.market||'';foodMarket=form.elements.market.value;try{localStorage.setItem('metabolic-food-market',foodMarket)}catch{}form.elements.source.value=f.type==='store'||f.type==='brand'?'off':'all';form.elements.q.value='';refreshFoodFavorites();runFoodSearch(Object.fromEntries(new FormData(form)),true)}
 
 function ingredientChain(items,{prefix='recipe',add=false}={}){
- return '<div class="ingredient-chain" role="group" aria-label="Meal ingredient chain">'+items.map((x,i)=>{const v=displayFoodAmount(x.grams,x.basisUnit||'g',data.measurementSystem);return '<div class="recipe-ingredient ingredient-node"><button class="ingredient-change" type="button" data-'+prefix+'-change="'+i+'" aria-label="Change '+esc(x.name)+'">↔ Change</button><div class="ingredient-orb" aria-hidden="true">'+ingredientSymbol(x.name)+'</div><b title="'+esc(x.name)+'">'+esc(foodTitle(x.name))+'</b><button type="button" class="ingredient-amount" data-'+prefix+'-amount="'+i+'" aria-label="Quantity for '+esc(x.name)+'">'+fmt(v.value,2)+' '+esc(v.unit)+' <span>⌄</span></button><small>'+fmt(x.nutrients.kcal,1)+' kcal</small><button class="ingredient-remove" type="button" data-'+prefix+'-remove="'+i+'" aria-label="Remove '+esc(x.name)+'">×</button></div>'}).join('')+(add?'<button class="ingredient-add" type="button" data-'+prefix+'-add-new aria-label="Add ingredient">＋<small>Add</small></button>':'')+'</div>';
+ return '<div class="ingredient-chain" role="group" aria-label="Meal ingredient chain">'+items.map((x,i)=>{const v=displayFoodAmount(x.grams,x.basisUnit||'g',data.measurementSystem);return '<div class="recipe-ingredient ingredient-node"><button class="ingredient-change" type="button" data-'+prefix+'-change="'+i+'" aria-label="Change '+esc(x.name)+'">↔ Change</button><div class="ingredient-orb" aria-hidden="true">'+ingredientIconHTML(x.name)+'</div><b title="'+esc(x.name)+'">'+esc(foodTitle(x.name))+'</b><button type="button" class="ingredient-amount" data-'+prefix+'-amount="'+i+'" aria-label="Quantity for '+esc(x.name)+'">'+fmt(v.value,2)+' '+esc(v.unit)+' <span>⌄</span></button><small>'+fmt(x.nutrients.kcal,1)+' kcal</small><button class="ingredient-remove" type="button" data-'+prefix+'-remove="'+i+'" aria-label="Remove '+esc(x.name)+'">×</button></div>'}).join('')+(add?'<button class="ingredient-add" type="button" data-'+prefix+'-add-new aria-label="Add ingredient">＋<small>Add</small></button>':'')+'</div>';
 }
 function editIngredientAmount(item,onSave){
  const d=document.createElement('dialog'),v=displayFoodAmount(item.grams,item.basisUnit||'g',data.measurementSystem);
@@ -123,7 +123,7 @@ function chooseIngredient(query,item,onSave){
   let foods=combineFoods([local,history],q).filter(x=>Number.isFinite(x.nutrients?.kcal)).slice(0,14);
   if(!foods.length)foods=(await searchFDC(q).catch(()=>[])).filter(x=>Number.isFinite(x.nutrients?.kcal)).slice(0,14);
   if(!d.open||seq!==generation)return;
-  out.innerHTML=foods.map((f,i)=>'<button type="button" class="ingredient-option" data-choice="'+i+'"><span aria-hidden="true">'+ingredientSymbol(f.name)+'</span><span><b>'+esc(f.name)+'</b><small>'+esc(f.source)+' · '+fmt(f.nutrients.kcal,1)+' kcal / 100 '+(f.basisUnit==='mL'?'mL':'g')+'</small></span>›</button>').join('')||'<p>No matching catalog foods. Try a different name.</p>';
+  out.innerHTML=foods.map((f,i)=>'<button type="button" class="ingredient-option" data-choice="'+i+'">'+ingredientIconHTML(f.name)+'<span><b>'+esc(f.name)+'</b><small>'+esc(f.source)+' · '+fmt(f.nutrients.kcal,1)+' kcal / 100 '+(f.basisUnit==='mL'?'mL':'g')+'</small></span>›</button>').join('')||'<p>No matching catalog foods. Try a different name.</p>';
   out.querySelectorAll('[data-choice]').forEach(b=>b.onclick=()=>{const f=foods[Number(b.dataset.choice)],unit=f.basisUnit==='mL'?'mL':'g',amount=item&&(item.basisUnit||'g')===unit?item.grams:foodPortions(f)[0]?.amount||100;
    const base=item||{id:uid(),date:selected,meal:preferredMeal,engine:ENGINE_VERSION};
    try{const next=replaceIngredient(base,f,amount);d.close();onSave(next)}catch(err){toast(err.message)}
@@ -283,14 +283,29 @@ function foodTarget(x,y){
 let foodDrag=null,foodSuppressUntil=0;
 function clearFoodHover(){document.querySelectorAll('.meal-food-hover').forEach(e=>e.classList.remove('meal-food-hover'))}
 function foodHover(x,y){clearFoodHover();foodTarget(x,y)?.classList.add('meal-food-hover')}
-function dissolveFood(symbol,x,y){
- if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
- const fx=document.createElement('div');fx.className='meal-food-dissolve';fx.style.left=x+'px';fx.style.top=y+'px';fx.setAttribute('aria-hidden','true');document.body.append(fx);
- // Each shard shows a clipped section of the original icon, then tumbles and fades.
- for(let i=0;i<9;i++){const shard=document.createElement('span'),c=i%3,r=Math.floor(i/3);shard.textContent=symbol;shard.style.clipPath='inset('+(r*100/3)+'% '+((2-c)*100/3)+'% '+((2-r)*100/3)+'% '+(c*100/3)+'%)';fx.append(shard);
- const a=Math.atan2(r-1,c-1),d=22+Math.random()*28,dx=Math.cos(a)*d,dy=Math.sin(a)*d;
- shard.animate([{transform:'translate(0,0) scale(1)',opacity:1},{transform:'translate('+dx*.55+'px,'+(dy*.45-9)+'px) rotate('+((c-r)*12)+'deg) scale(.85)',opacity:.95,offset:.35},{transform:'translate('+dx+'px,'+(dy+25)+'px) rotate('+((c-r)*36)+'deg) scale(.35)',opacity:0}],{duration:470+i*15,easing:'cubic-bezier(.18,.62,.35,1)',fill:'forwards'});
- }setTimeout(()=>fx.remove(),660);
+function dissolveFood(illustration,x,y){
+ // Mount after the journal re-renders. The effect is independent of the
+ // removed button and stays above the app's scroll containers.
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const fx=document.createElement('div');fx.className='meal-food-dissolve'+(reduced?' meal-food-dissolve-calm':'');
+ fx.style.left=Math.max(24,Math.min(innerWidth-24,x))+'px';fx.style.top=Math.max(24,Math.min(innerHeight-24,y))+'px';fx.setAttribute('aria-hidden','true');
+ const core=document.createElement('div');core.className='meal-dissolve-core';core.innerHTML=illustration;fx.append(core);
+ if(!reduced){
+  const ring=document.createElement('div');ring.className='meal-dissolve-ring';fx.append(ring);
+  for(let i=0;i<9;i++){
+   const shard=document.createElement('div'),c=i%3,r=Math.floor(i/3),a=Math.atan2(r-1,c-1),d=25+(i%3)*9;
+   shard.className='meal-dissolve-shard';shard.innerHTML=illustration;shard.style.clipPath='inset('+(r*100/3)+'% '+((2-c)*100/3)+'% '+((2-r)*100/3)+'% '+(c*100/3)+'%)';
+   shard.style.setProperty('--dx',Math.cos(a)*d+'px');shard.style.setProperty('--dy',Math.sin(a)*d+'px');shard.style.setProperty('--turn',((c-r)*34+(i%2?15:-15))+'deg');fx.append(shard);
+  }
+  for(let i=0;i<12;i++){
+   const spark=document.createElement('div'),a=i*Math.PI/6,d=30+i%4*9;spark.className='meal-dissolve-spark';spark.style.setProperty('--dx',Math.cos(a)*d+'px');spark.style.setProperty('--dy',Math.sin(a)*d+'px');spark.style.setProperty('--spark-size',(2+i%3)+'px');spark.style.setProperty('--spark-color',['#ffe0a4','#aafceb','#fff5e5'][i%3]);fx.append(spark);
+  }
+ }
+ document.body.append(fx);
+ // Paint the original icon before beginning the breakup, even on slower
+ // WebViews. Timed cleanup also works if animation events are unavailable.
+ let cleanup=setTimeout(()=>fx.remove(),1600);
+ requestAnimationFrame(()=>requestAnimationFrame(()=>{if(!fx.isConnected)return;fx.classList.add('meal-dissolve-play');clearTimeout(cleanup);cleanup=setTimeout(()=>fx.remove(),reduced?680:1100)}));
 }
 function endFoodDrag(e,cancel=false){
  const g=foodDrag;if(!g||e&&e.pointerId!==undefined&&e.pointerId!==g.pointer)return;
@@ -300,7 +315,7 @@ function endFoodDrag(e,cancel=false){
  if(cancel||g.date!==selected||page()!=='today')return;
  const hit=foodTarget(e.clientX,e.clientY),destination=hit?.dataset.dropId;
  try{
-  if(g.item){if(transferMealFood(data,selected,g.item.id,destination||null,uid)){if(!destination)dissolveFood(g.symbol,e.clientX,e.clientY);save();render();toast(destination?'Food moved':'Food removed')}}
+  if(g.item){if(transferMealFood(data,selected,g.item.id,destination||null,uid)){save();render();if(!destination)dissolveFood(g.illustration,e.clientX,e.clientY);toast(destination?'Food moved':'Food removed')}}
   else if(destination)addResultToMeal(g.food,g.quantity,destination);
  }catch(err){toast(err.message)}
 }
@@ -314,11 +329,11 @@ document.addEventListener('pointerdown',e=>{
  if(!itemEl&&(!row||e.target.closest('button,input,select,label')||e.pointerType==='touch'&&!e.target.closest('[data-food-drag-title]')))return;
  const item=itemEl&&data.foods.find(x=>x.id===itemEl.dataset.mealFood),food=row&&results[Number(row.dataset.foodRow)],quantity=food&&foodResultQuantity(food,foodDraft(food));
  if(!item&&(!food||!quantity))return;
- const el=itemEl||row;foodDrag={pointer:e.pointerId,date:selected,el,item,food,quantity,symbol:ingredientSymbol((item||food).name),startX:e.clientX,startY:e.clientY,x:e.clientX,y:e.clientY,moving:false};
+ const el=itemEl||row;foodDrag={pointer:e.pointerId,date:selected,el,item,food,quantity,illustration:ingredientIconHTML((item||food).name),startX:e.clientX,startY:e.clientY,x:e.clientX,y:e.clientY,moving:false};
 });
 document.addEventListener('pointermove',e=>{
  const g=foodDrag;if(!g||g.pointer!==e.pointerId)return;g.x=e.clientX;g.y=e.clientY;
- if(!g.moving&&Math.hypot(g.x-g.startX,g.y-g.startY)>7){g.moving=true;g.ghost=document.createElement('div');g.ghost.className='meal-food-ghost';g.ghost.textContent=g.symbol;g.ghost.setAttribute('aria-hidden','true');document.body.append(g.ghost);if(g.item)g.el.classList.add('meal-food-lifted');try{g.el.setPointerCapture(e.pointerId)}catch{}g.frame=requestAnimationFrame(scrollFoodDrag)}
+ if(!g.moving&&Math.hypot(g.x-g.startX,g.y-g.startY)>7){g.moving=true;g.ghost=document.createElement('div');g.ghost.className='meal-food-ghost';g.ghost.innerHTML=g.illustration;g.ghost.setAttribute('aria-hidden','true');document.body.append(g.ghost);if(g.item)g.el.classList.add('meal-food-lifted');try{g.el.setPointerCapture(e.pointerId)}catch{}g.frame=requestAnimationFrame(scrollFoodDrag)}
  if(g.moving){e.preventDefault();g.ghost.style.transform='translate3d('+g.x+'px,'+g.y+'px,0) translate(-50%,-50%)';foodHover(g.x,g.y)}
 },{passive:false});
 document.addEventListener('pointerup',e=>endFoodDrag(e));document.addEventListener('pointercancel',e=>endFoodDrag(e,true));window.addEventListener('blur',()=>endFoodDrag(null,true));
