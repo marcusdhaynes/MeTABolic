@@ -1,19 +1,21 @@
-# Metabolic Function Index (MFI) v1
+# MeTABolic Metabolic Function Index v2 — accessibility-first redesign
 
-Experimental wellness feature in Progress. Two modes: QuickRead (optional self-reports) and Precision (additional lab, body composition and manually imported structured data). Both use the same calculation. Do not call it an official LE8 score, clinical diagnosis, calibrated probability, or medical-device output.
+## Goal
+A person should be able to use the assessment independently, including a college student with no car, money, gym access, wearable, lab results, scale or specialist knowledge. QuickRead is the default. Precision is an optional refinement of the same model; there is no third tier. No personal health information is embedded in source.
 
-## Calculation contract
+## QuickRead: one simple question at a time
+Age; everyday movement; interruptions to sedentary time; everyday muscle engagement; sleep length and restfulness; food variety and adequate access to food; energy; ability to manage ordinary daily routines; optional waist-to-height comparison with non-stretch household cord. Skip any question. Never infer body fat from a photo, energy, body weight, clothing size or appetite. No mandatory medical tests. Age 18+ gets the adult wellness rubric; children/teens get age-appropriate discussion of routines, not body ratings or weight-loss advice. The 19-year-old scenario is explicitly tested.
 
-Adult domain weights: central adiposity 15%, clinician-interpreted body composition 10%, glucose 15%, blood pressure 15%, blood lipids 10%, activity 10%, sleep 10%, diet 10%, nicotine 5%. This custom weighting and grade scheme are unvalidated. Weight is never scored. Body fat is separately scored only if a clinician's interpretation of an actual reported measurement is available. Waist-derived RFM is informational and is not counted twice. RFM equation is adult-only. No score from no data; available domains are normalized by observed weight, with partial coverage and deterministic full-range bounds. Unknown labs remain unknown. For ages 2–19, use age-appropriate general wellness feedback rather than adult composite or weight-management grades. Pregnancy excludes the composite. A missing age blocks age-specific scoring.
+## Rubric
+Body composition and distribution 30; daily movement 15; muscle engagement 10; sleep and recovery 15; nourishment 15; energy 10; daily functioning 5. Scale weight contributes zero. These weights and custom point mappings are product choices rather than a clinically validated score. No disease-risk probability or medical diagnosis is produced. The assessment is self-report-based, designed to be useful without purchases.
 
-Sources: AHA LE8 (https://doi.org/10.1161/CIR.0000000000001078), NICE central adiposity (https://www.nice.org.uk/guidance/ng246/chapter/identifying-and-assessing-overweight-obesity-and-central-adiposity), RFM (https://pmc.ncbi.nlm.nih.gov/articles/PMC6054651/), CDC sleep (https://www.cdc.gov/sleep/about/). The MFI deliberately differs from LE8.
+Each answered subfactor contributes its actual weight. Available-information grade = sum of weighted observed points / observed weight × 100. A skipped part does not become zero or automatically healthy. A mathematical completion range uses unknown weights at 0 and 100. The separate everyday subtotal makes the information that can be assessed for free independently meaningful even if body measurements are unavailable. The waist measure is a rough central-fat proxy; NICE adult clinical reference applicability is limited to BMI below 35. Below-reference ratio is not rewarded. The RFM estimate is optional and informational for ages 20+; it is not counted as separate evidence when derived from waist. Reported measured body fat is displayed and may refine the composition score if a clinician's interpretation is already available, but is never required. No automatic energy restriction, dietary prescription, or body-fat loss goal.
 
-## Data flow
-No MFI health data is synced to the account or stored by default. Explicit export/import is versioned JSON with metric canonical units. Example:
-```json
-{"version":"mfi-1.0","units":"metric","values":{"age":35,"heightCm":180,"waistCm":85,"sleepHours":8}}
-```
-Imported data is unverified; check units, dates and source. The app can explicitly copy age/height from its plan and seven completed sleep logs. The data schema is not a direct Apple Health, Google Health Connect, Fitbit, or laboratory connection. Such connections require platform-specific permissions, freshness and validated conversion; do not represent them as implemented. Current open assessment is discarded on close. Export intentionally contains sensitive health data.
+## Precision
+Same rubric, plus optional waist/height, body-fat measurements, movement minutes, sleep hours, strength days and imported canonical JSON. Other labs, RMR, heart rate, and visceral fat are displayed as optional context, not required and not secretly substituted for ordinary questions. Explicit import from existing MeTABolic plan details and seven complete sleep logs. Direct vendor wearable sync is not implemented. Export versioned JSON and optionally load a previous v2 export to compare like-for-like answered fields and source types; not a longitudinal clinical validation. Data is transient unless user chooses export.
 
-## Release gates
-Unit tests and syntax checks cover boundaries, missing inputs, age, data validation, and safety flags. Before production, run the existing full CI/release/browser suite, accessibility and mobile layout, then review model weights and subgroup validation with a qualified clinician. Do not claim perfect or clinically validated accuracy. No automatically prescribed diet or treatment. 
+## Evidence
+CDC activity and sleep guidelines; WHO activity/sedentary guidelines; US dietary guidance; NICE waist-to-height guidance; adult RFM paper (links in app). The index is original and not a reweighted Life's Essential 8. Energy and functioning are self-reported and nonspecific; no inference of insulin or hormones.
+
+## Verification
+13 new calculation tests locally passed, including no-cost 19-year-old, missing data, consistent modes, composition, no weight score, pediatric/pregnancy safeguards, precision refinement, safety flags. Local browser binary was unavailable; full CI/browser/release qualification remains outstanding. 
