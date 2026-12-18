@@ -73,6 +73,17 @@ await firstFood.locator('[data-result]').click();const quick=(await readFoods())
 const oldViewport=p.viewportSize();await p.setViewportSize({width:390,height:1200});
 await p.locator('.meal-board').evaluate(el=>el.scrollIntoView({block:'start'}));
 const mealToken=p.locator('[data-meal-food="'+quick.id+'"]');await mealToken.scrollIntoViewIfNeeded();
+// Each extra item makes the retained icon smaller and animates the resize.
+const originalRadius=Number(await mealToken.getAttribute('data-food-radius'));
+await p.emulateMedia({reducedMotion:'no-preference'});await firstFood.locator('[data-result]').click();
+const extra=(await readFoods()).at(-1),extraToken=p.locator('[data-meal-food="'+extra.id+'"]');
+assert.ok(Number(await mealToken.getAttribute('data-food-radius'))<originalRadius);
+assert.ok(await mealToken.evaluate(el=>el.getAnimations().some(a=>a.effect?.getKeyframes().some(k=>k.scale!==undefined))));
+await p.emulateMedia({reducedMotion:'reduce'});await p.locator('.meal-board').evaluate(el=>el.scrollIntoView({block:'start'}));
+await mealToken.evaluate(el=>el.getAnimations().forEach(a=>a.finish()));await extraToken.evaluate(el=>el.getAnimations().forEach(a=>a.finish()));
+await mealToken.click();assert.ok(Number(await mealToken.evaluate(el=>el.style.zIndex))>Number(await extraToken.evaluate(el=>el.style.zIndex)));await p.locator('dialog.ingredient-quantity-dialog [data-dismiss]').click();
+const extraRect=await extraToken.boundingBox();await p.mouse.move(extraRect.x+extraRect.width/2,extraRect.y+extraRect.height/2);await p.mouse.down();await p.mouse.move(8,extraRect.y+100,{steps:12});await p.mouse.up();assert.equal((await readFoods()).length,beforeQuick.length+1);assert.equal(Number(await mealToken.getAttribute('data-food-radius')),originalRadius);
+await p.locator('.meal-food-dissolve').waitFor({state:'detached'});
 const aFood=await mealToken.boundingBox(),otherMeal=await p.locator('.meal-board .planner-slot[data-drop-kind=meal]').first().boundingBox();
 await p.mouse.move(aFood.x+aFood.width/2,aFood.y+aFood.height/2);await p.mouse.down();await p.mouse.move(otherMeal.x+otherMeal.width/2,otherMeal.y+otherMeal.height/2,{steps:12});await p.mouse.up();
 assert.notEqual((await readFoods()).find(x=>x.id===quick.id).slotId,latestSlot);

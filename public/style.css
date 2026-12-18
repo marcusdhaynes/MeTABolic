@@ -2508,3 +2508,19 @@ dialog.meal-chain-dialog{max-width:min(92vw,680px)}
 :root[data-theme=calm][data-page=today]:not([data-plan-screen]) .aurora-home .compact-tdee .equation-cell,.aurora-home .compact-tdee .equation-cell{height:100%;max-height:none;gap:0 2px}
 :root[data-theme=calm][data-page=today]:not([data-plan-screen]) .aurora-home .four-dials .dial-face{max-width:100%}
 .aurora-home .compact-tdee .equation-total .glyph{display:block}
+
+/* Count-scaled artwork adopts the token's actual diameter rather than viewport
+   font caps. Keep the title and footer above the independently stacked icons. */
+.meal-board .meal-food-grid .meal-food-icon{container-type:inline-size;z-index:1}
+.meal-board .meal-food-grid[data-food-count] .meal-food-icon>.food-illustration,
+.meal-board .meal-food-grid[data-food-count="1"] .meal-food-icon>.food-illustration,
+.meal-board .meal-food-grid:is([data-food-count="2"],[data-food-count="3"],[data-food-count="4"]) .meal-food-icon>.food-illustration{font-size:86cqw;max-width:none}
+.meal-board .meal-folder-filled .meal-folder-title,.meal-board .meal-folder-filled .meal-folder-footer{z-index:1000}
+.meal-board .meal-folder-filled.diamond .meal-food-folder{width:100%;height:100%}
+.aurora-home .compact-tdee .equation-total{grid-column:1/-1;grid-row:2;grid-template-columns:auto auto auto;grid-template-rows:1fr;justify-content:center;gap:5px}
+.aurora-home .compact-tdee .equation-total .glyph{grid-row:1}
+.aurora-home .four-dials .aurora-dial{top:calc(var(--arc-center) + var(--arc-y)*var(--arc-radius) - var(--arc-bubble)/2);transform:translateX(-50%);height:auto}
+.aurora-home .four-dials .dial-face{width:var(--arc-bubble);height:var(--arc-bubble);aspect-ratio:1}
+:root[data-page=today]:not([data-plan-screen]) .aurora-home .aurora-hero.ring{height:calc(var(--arc-center)*2)}
+.workout-board .exercise-tcg[data-drag-kind]{cursor:grab}
+.workout-board .exercise-tcg[data-drag-kind] .exercise-tcg-main{cursor:zoom-in}
