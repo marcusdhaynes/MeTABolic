@@ -112,7 +112,7 @@ jobs:
           name: metabolic-web-assets
           path: native/mobile/public
       - working-directory: native/mobile
-        run: npm install --no-audit --no-fund && npx cap add android && python3 permissions.py android && npx cap sync android
+        run: npm install --no-audit --no-fund && npx cap add android && python3 permissions.py android && python3 configure-android-updater.py && npx cap sync android
       - working-directory: native/mobile/android
         name: Assemble Android APK with bounded dependency retry
         shell: bash
