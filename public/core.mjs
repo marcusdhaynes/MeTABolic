@@ -8,6 +8,25 @@ export function tabs(kcal){return positive(kcal)?kcal/KCAL_PER_TAB:null}
 const roundUnits=value=>Math.sign(value)*Math.round(Math.abs(value)+Number.EPSILON*Math.max(1,Math.abs(value))*4);
 const tabScale=mode=>mode==='decimal'?10:1;
 export function displayTabs(value){return typeof value!=='number'||!Number.isFinite(value)?'—':String(roundUnits(value*10)/10)}
+// The main counter always displays the selected number of decimal places.
+export function displayCounterTabs(value,mode='decimal'){
+ if(typeof value!=='number'||!Number.isFinite(value))return '—';
+ const scale=tabScale(mode),rounded=roundUnits(value*scale)/scale;
+ return (Object.is(rounded,-0)?0:rounded).toFixed(mode==='decimal'?1:0);
+}
+// Migrate older journals once: tenths are the new default; subsequent explicit
+// preferences, including whole TABs and hiding Reset, are respected everywhere.
+export function counterPreferences(value={}){
+ return {tabCounterVersion:1,tabMode:value?.tabCounterVersion===1&&value.tabMode==='whole'?'whole':'decimal',showDailyReset:value?.showDailyReset!==false};
+}
+export function resetDailyTabs(journal,date){
+ if(typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date))return 0;
+ const foods=journal.foods||[],next=foods.filter(item=>item.date!==date),removed=foods.length-next.length;
+ if(!removed)return 0;
+ journal.foods=next;
+ journal.intakeConfirmations=(journal.intakeConfirmations||[]).filter(item=>item.id!==date);
+ return removed;
+}
 export function totals(entries){const out={};for(const k of NUTRIENTS){let sum=0,missing=0,correction=0;for(const e of entries){const v=e.nutrients?.[k];if(positive(v)){const y=v-correction,t=sum+y;correction=(t-sum)-y;sum=t}else missing++}out[k]={sum,missing}}return out}
 export function dayKey(date=new Date()){return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-')}
 export function validEntry(e){return !!e&&typeof e.id==='string'&&typeof e.name==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(e.date)&&positive(e.grams)&&e.grams>0&&positive(e.nutrients?.kcal)}
