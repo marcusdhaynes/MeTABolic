@@ -131,9 +131,9 @@ function chooseIngredient(query,item,onSave){
  }
  d.querySelector('form').onsubmit=e=>{e.preventDefault();e.stopPropagation();void search(e.target.elements.query.value.trim())};if(query)void search(query);
 }
-function openMealChain(name,items,{onSave,onLog,source='',suggestions=[]}={}){
- const d=document.createElement('dialog');d.className='planner-dialog meal-chain-dialog';let draft=structuredClone(items),meal=preferredMeal;
- const draw=()=>{const t=totals(draft);d.innerHTML='<div class="planner-dialog-head"><h2>'+esc(name)+'</h2><button type="button" data-dismiss aria-label="Close meal">×</button></div>'+(source?'<p class="muted">'+esc(source)+'</p>':'')+(suggestions.length?'<div class="vision-candidates"><b>Possible matches</b>'+suggestions.map((x,i)=>'<button type="button" data-visual-choice="'+i+'">'+esc(foodTitle(x.label))+'</button>').join('')+'</div>':'')+ingredientChain(draft,{prefix:'chain',add:true})+'<div class="recipe-total"><b>'+fmt(t.kcal.sum,1)+' kcal · '+point(t.kcal.sum)+' TABs</b><small>'+['protein','carbs','fat'].map(k=>titleCase(k)+' '+(t[k].missing||!draft.length?'—':fmt(t[k].sum,1)+' g')).join(' · ')+'</small></div>'+(onLog?mealSelect():'')+'<div class="actions">'+(onSave?'<button type="button" class="primary" data-chain-save '+(!draft.length?'disabled':'')+'>Save changes</button>':'')+(onLog?'<button type="button" class="primary" data-chain-log '+(!draft.length?'disabled':'')+'>Add to diary</button>':'')+'</div>';
+function openMealChain(name,items,{onSave,onLog,source='',suggestions=[],components=[]}={}){
+ const d=document.createElement('dialog');d.className='planner-dialog meal-chain-dialog';let draft=structuredClone(items),meal=preferredMeal,visualMode='';
+ const draw=()=>{const t=totals(draft);d.innerHTML='<div class="planner-dialog-head"><h2>'+esc(name)+'</h2><button type="button" data-dismiss aria-label="Close meal">×</button></div>'+(source?'<p class="muted">'+esc(source)+'</p>':'')+(suggestions.length?'<div class="vision-candidates"><b>Possible matches</b>'+suggestions.map((x,i)=>'<button type="button" data-visual-choice="'+i+'">'+esc(foodTitle(x.label))+'</button>').join('')+'</div>':'')+(components.length?'<div class="vision-candidates"><b>Possible individual foods</b>'+components.map((x,i)=>'<button type="button" data-visual-component="'+i+'">＋ '+esc(foodTitle(x.label))+'</button>').join('')+'</div>':'')+ingredientChain(draft,{prefix:'chain',add:true})+'<div class="recipe-total"><b>'+fmt(t.kcal.sum,1)+' kcal · '+point(t.kcal.sum)+' TABs</b><small>'+['protein','carbs','fat'].map(k=>titleCase(k)+' '+(t[k].missing||!draft.length?'—':fmt(t[k].sum,1)+' g')).join(' · ')+'</small></div>'+(onLog?mealSelect():'')+'<div class="actions">'+(onSave?'<button type="button" class="primary" data-chain-save '+(!draft.length?'disabled':'')+'>Save changes</button>':'')+(onLog?'<button type="button" class="primary" data-chain-log '+(!draft.length?'disabled':'')+'>Add to diary</button>':'')+'</div>';
   if(onLog)d.querySelector('[name=meal]').value=meal;
   d.querySelector('[name=meal]')?.addEventListener('change',e=>meal=e.target.value);
   d.querySelector('[data-dismiss]').onclick=()=>d.close();
@@ -142,7 +142,8 @@ function openMealChain(name,items,{onSave,onLog,source='',suggestions=[]}={}){
   d.querySelectorAll('[data-chain-amount]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.chainAmount);editIngredientAmount(draft[i],next=>change(i,next))});
   d.querySelectorAll('[data-chain-remove]').forEach(b=>b.onclick=()=>{draft.splice(Number(b.dataset.chainRemove),1);draw()});
   d.querySelector('[data-chain-add-new]').onclick=()=>chooseIngredient('',null,next=>change(null,next));
-  d.querySelectorAll('[data-visual-choice]').forEach(b=>b.onclick=()=>chooseIngredient(suggestions[Number(b.dataset.visualChoice)].label,draft[0]||null,next=>change(draft.length?0:null,next)));
+  d.querySelectorAll('[data-visual-choice]').forEach(b=>b.onclick=()=>{if(draft.length&&visualMode!=='whole'&&!confirm('Replace the individual foods with this whole-dish match?'))return;chooseIngredient(suggestions[Number(b.dataset.visualChoice)].label,visualMode==='whole'?draft[0]||null:null,next=>{draft=[next];visualMode='whole';draw()})});
+  d.querySelectorAll('[data-visual-component]').forEach(b=>b.onclick=()=>{if(visualMode==='whole'&&draft.length&&!confirm('Replace the whole-dish estimate with individual foods?'))return;chooseIngredient(components[Number(b.dataset.visualComponent)].label,null,next=>{if(visualMode==='whole')draft=[];visualMode='components';change(null,next)})});
   d.querySelector('[data-chain-save]')?.addEventListener('click',()=>{onSave(draft);d.close()});
   d.querySelector('[data-chain-log]')?.addEventListener('click',()=>{onLog(draft,meal);d.close()});
  };
@@ -160,12 +161,12 @@ async function scanVisualMeal(file){
  const d=document.createElement('dialog');d.className='planner-dialog meal-chain-dialog';
  d.innerHTML='<div class="planner-dialog-head"><h2>Visual meal scanner</h2><button type="button" data-dismiss aria-label="Cancel">×</button></div><p role="status">Loading local vision model… First use may take a while. Your photo stays on this device.</p><progress></progress>';
  document.body.append(d);d.showModal();d.querySelector('[data-dismiss]').onclick=()=>d.close();d.onclose=()=>d.remove();
- let options=[],message='Photo matches are estimates. Choose each food and confirm its actual quantity before logging.';
- try{const match=await recognizeMeal(file,p=>{if(d.open&&p.status==='progress'){const status=d.querySelector('[role=status]');status.textContent='Downloading local vision model… '+Math.round(p.progress||0)+'%';const bar=d.querySelector('progress');bar.max=100;bar.value=p.progress||0}});
-  options=match.candidates;if(match.nonFood)message='The photo may not show food. Check the suggested matches or search manually.';else if(match.uncertain)message='Several meals could match this photo. Choose the applicable foods, then check quantities.';
+ let options=[],components=[],message='Photo matches are estimates. Choose each food and confirm its actual quantity before logging.';
+ try{const match=await recognizeMeal(file,p=>{if(d.open&&p.status==='analyzing'){d.querySelector('[role=status]').textContent=p.detail+'…';d.querySelector('progress').removeAttribute('value')}else if(d.open&&p.status==='progress'){const status=d.querySelector('[role=status]');status.textContent='Downloading local vision model… '+Math.round(p.progress||0)+'%';const bar=d.querySelector('progress');bar.max=100;bar.value=p.progress||0}});
+  options=match.candidates;components=match.components||[];if(match.nonFood)message='The photo may not show food. Check the suggested matches or search manually.';else if(match.uncertain)message='Several meals could match this photo. Choose the applicable foods, then check quantities.';
  }catch{message='The local vision model could not load. Search for the foods manually; no guesses were logged.'}
  if(!d.open)return;d.close();
- openMealChain('Review scanned meal',[],{source:message,suggestions:options,onLog:(items,meal)=>{data.foods.push(...items.map(x=>({...x,id:uid(),date:selected,meal,visualEstimate:true})));save();render();toast('Meal logged')}});
+ openMealChain('Review scanned meal',[],{source:message+' Catalog serving sizes are starting estimates; adjust using the quantity buttons. Use a whole-dish match OR its component foods to avoid double counting.',suggestions:options,components,onLog:(items,meal)=>{data.foods.push(...items.map(x=>({...x,id:uid(),date:selected,meal,visualEstimate:true})));save();render();toast('Meal logged')}});
 }
 
 const recipeKeys=['kcal','protein','carbs','fat','fiber','sugar','saturatedFat','sodium'];
