@@ -2350,3 +2350,18 @@ dialog.tcg-collector .exercise-detail-instructions ol,dialog.tcg-collector .exer
 dialog.tcg-collector .tcg-user-notes textarea{background:#10263e;color:#f1f8ff;border:1px solid #90b9df88;border-radius:7px;padding:8px;font-size:12px}
 dialog.tcg-collector .tcg-user-notes textarea::placeholder{color:#aac2dc}
 dialog.tcg-collector .tcg-note-actions button{background:linear-gradient(130deg,#527ca2,#294967);border:1px solid #a6ccef88;color:#fff;border-radius:7px}
+
+
+/* Unified anatomy-style workout controls; retain the pool's former two-line footer space. */
+#fitness-workouts .workout-pool-reserve{height:42px;min-height:42px;pointer-events:none}
+.fitness-search-window>#fitness-discovery .fit-core-scroll{--result-font:9px}
+.fitness-search-window>#fitness-discovery .fit-map-panel .fit-anatomy-controls .fit-facet-trigger{justify-content:flex-start;text-align:left}
+.fitness-search-window>#fitness-discovery .fit-anatomy-controls .fit-trigger-label{text-align:left}
+#fitness-workouts .workout-board :is(.planner-pool-info,.planner-head>[data-board=settings]){position:relative;display:grid;place-items:center;box-sizing:border-box;width:23px;height:23px;min-width:23px;min-height:23px;flex:0 0 23px;padding:0;margin:0;border:1px solid #b6dfff85;border-radius:7px;background:#315783c9;color:#deefff;line-height:1;box-shadow:none;transform:none!important}
+#fitness-workouts .workout-board :is(.planner-pool-info,.planner-head>[data-board=settings]) .planner-icon{display:block;width:15px;height:15px;margin:0;stroke-width:1.7;pointer-events:none}
+#fitness-workouts .workout-board :is(.workout-pool-tabs,.workout-deck-filters,.workout-view-pill) button{box-sizing:border-box;border:1px solid #a9d8ff75;border-radius:7px;background:#315783c9;color:#deefff;box-shadow:none;transform:none!important}
+#fitness-workouts .workout-board :is(.workout-pool-tabs,.workout-deck-filters,.workout-view-pill) button[aria-pressed=true]{background:linear-gradient(140deg,#8bc9ff8c,#387dbbc9);border-color:#aee1ffb0;box-shadow:inset 0 1px 4px #c9efff45}
+#fitness-workouts .workout-board .workout-view-pill{border-radius:9px;border-color:#a9d8ff75}
+#fitness-workouts .workout-board .planner-scroll-arrow{display:grid;place-items:center;border:1px solid #b6dfff85!important;border-radius:7px;background:#315783c9!important;color:#deefff;box-shadow:none;min-height:23px;font-size:16px;line-height:1}
+#fitness-workouts .workout-board :is(.tcg-inspect,.section-customize,.slot-tools button){border:1px solid #b6dfff85;border-radius:7px;background:#315783c9;color:#deefff;box-shadow:none}
+#fitness-workouts .workout-board .planner-bubble{border:1px solid #b6dfff85!important;border-radius:7px!important;background:#315783c9!important;color:#deefff;box-shadow:none}
