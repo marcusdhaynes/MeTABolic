@@ -2355,7 +2355,7 @@ dialog.tcg-collector .tcg-note-actions button{background:linear-gradient(130deg,
 /* Unified anatomy-style workout controls; retain the pool's former two-line footer space. */
 #fitness-workouts .workout-pool-reserve{height:42px;min-height:42px;pointer-events:none}
 .fitness-search-window>#fitness-discovery .fit-core-scroll{--result-font:9px}
-.fitness-search-window>#fitness-discovery .fit-map-panel .fit-anatomy-controls .fit-facet-trigger{justify-content:flex-start;text-align:left}
+.fitness-search-window>#fitness-discovery .fit-map-panel .fit-anatomy-controls button.fit-facet-trigger{justify-content:flex-start;text-align:left}
 .fitness-search-window>#fitness-discovery .fit-anatomy-controls .fit-trigger-label{text-align:left}
 #fitness-workouts .workout-board :is(.planner-pool-info,.planner-head>[data-board=settings]){position:relative;display:grid;place-items:center;box-sizing:border-box;width:23px;height:23px;min-width:23px;min-height:23px;flex:0 0 23px;padding:0;margin:0;border:1px solid #b6dfff85;border-radius:7px;background:#315783c9;color:#deefff;line-height:1;box-shadow:none;transform:none!important}
 #fitness-workouts .workout-board :is(.planner-pool-info,.planner-head>[data-board=settings]) .planner-icon{display:block;width:15px;height:15px;margin:0;stroke-width:1.7;pointer-events:none}
