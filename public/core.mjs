@@ -109,6 +109,12 @@ export function foodUnits(food,system='metric'){
  const units=[...mass.map(([key,label,amount],i)=>({key,label,amount,dimension:'g',system:i<3?'metric':'imperial'})),...volume.map(([key,label,amount],i)=>({key,label,amount,dimension:'mL',system:i<5?'metric':'imperial'}))].map(u=>{if(u.dimension===basis)return {...u,unit:basis,kind:'measurement'};const knownCup=basis==='g'&&u.key==='cup'?source.find(p=>/^1\s+cup(?:\s*\(.*\))?$/i.test(p.label)):null,knownTbsp=basis==='g'&&u.key==='tbsp'?source.find(p=>/^1\s+(?:tbsp|tablespoon)(?:\s*\(.*\))?$/i.test(p.label)):null,knownTsp=basis==='g'&&u.key==='tsp'?source.find(p=>/^1\s+(?:tsp|teaspoon)(?:\s*\(.*\))?$/i.test(p.label)):null,known=knownCup||knownTbsp||knownTsp;if(known)return {...u,amount:known.amount,unit:basis,kind:'measurement'};const density=typeof food.density==='number'&&Number.isFinite(food.density)&&food.density>0?food.density:null;return {...u,amount:density?(basis==='g'?u.amount*density:u.amount/density):null,unit:basis,kind:density?'measurement':'conversion-required'}});
  return [...source,...units.filter(x=>x.system===system&&x.amount!==null),...units.filter(x=>x.system!==system&&x.amount!==null),...units.filter(x=>x.amount===null&&x.system===system),...units.filter(x=>x.amount===null&&x.system!==system)];
 }
+// Source-specific servings (slice, item, package) remain available when they
+// do not advertise an opposite-system measurement.
+export function foodSearchUnits(food,system='metric'){
+ const opposite=system==='imperial'?/(?:^|[^a-z])(?:mg|g|kg|ml|l|grams?|kilograms?|milligrams?|liters?|litres?|milliliters?|millilitres?|metric)(?![a-z])/i:/(?:^|[^a-z])(?:oz|lb|lbs|fl oz|ounces?|pounds?|us|uk|pints?|gallons?|quarts?)(?![a-z])/i;
+ return foodUnits(food,system).filter(u=>u.system?u.system===system:!opposite.test(u.label)&&(system!=='metric'||/metric/i.test(u.label)||!/(?:^|[^a-z])(?:cups?|tbsp|tsp|tablespoons?|teaspoons?)(?![a-z])/i.test(u.label)));
+}
 export function displayFoodAmount(amount,basis,system='metric'){
  const unit=system==='imperial'?(basis==='mL'?'fl oz':'oz'):(basis==='mL'?'mL':'g'),factor=unit==='oz'?28.349523125:unit==='fl oz'?29.5735295625:1;
  return {value:amount/factor,unit,factor};

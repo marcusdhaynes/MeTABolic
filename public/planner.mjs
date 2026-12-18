@@ -306,12 +306,28 @@ export function mealFoodSlot(data,date,id,uid){
  const slot={id:uid(),kind:'meal',date,label:'Meal '+String(n).padStart(2,'0')};
  data.boardSlots.push(slot);return slot;
 }
-export function transferMealFood(data,date,foodId,destination,uid){
+// Coordinates are normalized to the folder diameter; placement is independent
+// of viewport, zoom or device. Reserve the name and TAB footer strips.
+export function snapMealPosition(wanted,occupied=[],radius=.19,diamond=false){
+ const valid=(x,y)=>Math.abs(y)<=.59&& (diamond?Math.abs(x)+Math.abs(y)<=1-radius*1.35:Math.hypot(x,y)<=.94-radius);
+ const desired={x:Number.isFinite(wanted?.x)?wanted.x:0,y:Number.isFinite(wanted?.y)?wanted.y:0};
+ const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+ const points=[desired];for(let y=-.59;y<=.591;y+=.035)for(let x=-.85;x<=.851;x+=.035)points.push({x,y});
+ let best=null,score=Infinity;for(const p of points){if(!valid(p.x,p.y))continue;const overlap=occupied.reduce((n,q)=>n+Math.max(0,radius+(q.radius??radius)-distance(p,q)-.015)**2,0),cost=overlap*10000+distance(p,desired);if(cost<score){best=p;score=cost}}
+ return {x:Number((best?.x??0).toFixed(4)),y:Number((best?.y??0).toFixed(4))};
+}
+export function mealFoodPositions(entries,diamond=false){
+ const n=entries.length,radius=n===1?.28:n<=4?.22:.17,placed=[],out=new Map();
+ const defaults=n===1?[[0,0]]:n<=4?[[-.3,-.27],[.3,-.27],[-.3,.27],[.3,.27]]:[[0,0],[-.38,-.37],[0,-.38],[.38,-.37],[-.45,0],[.45,0],[-.38,.37],[0,.38],[.38,.37]];
+ for(const [i,item] of entries.entries()){const d=defaults[i]||[0,0],pos=snapMealPosition(item.mealPosition??{x:d[0],y:d[1]},placed,radius,diamond);placed.push({...pos,radius});out.set(item.id,{...pos,radius})}
+ return out;
+}
+export function transferMealFood(data,date,foodId,destination,uid,position=null){
  const item=data.foods.find(x=>x.id===foodId&&x.date===date&&x.slotId&&data.boardSlots.some(s=>s.id===x.slotId&&s.kind==='meal'&&s.date===date));
  if(!item)return false;
  if(destination===null){data.foods=data.foods.filter(x=>x!==item);return true}
- const slot=mealFoodSlot(data,date,destination,uid);if(!slot||slot.id===item.slotId)return false;
- item.slotId=slot.id;item.meal=slot.label;return true;
+ const slot=mealFoodSlot(data,date,destination,uid);if(!slot||slot.id===item.slotId&&!position)return false;
+ item.slotId=slot.id;item.meal=slot.label;if(position)item.mealPosition=position;else delete item.mealPosition;return true;
 }
 export function createPlanner({get,date,setDate,save,render,toast,uid,target,navigate,openExercise=()=>{},mealExtras=()=>'',mealSearch=()=>'',workoutSearch=()=>'',openRecipe=()=>{},openSavedMealChain=()=>{},openLoggedMealChain=()=>{},mealPreview=()=>''}){
  let active={meal:'All',workout:'All'},deckTab='All',chosen=null,drag=null,justCreated=null,suppressClick=0,ghost=null;const mealPages=new Map(),deckFocus=new Map(),deckFaces=new Set(),deckSeen=new Set();let lifted=null;
@@ -384,8 +400,8 @@ export function createPlanner({get,date,setDate,save,render,toast,uid,target,nav
   const outline='<svg class="slot-outline" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">'+(shape==='circle'?'<circle cx="50" cy="50" r="47"/>':shape==='diamond'?'<polygon points="50,2 86,28 98,50 86,72 50,98 14,72 2,50 14,28"/>':shape==='weight'?'<polygon points="37,3 63,3 85,15 97,37 97,63 85,85 63,97 37,97 15,85 3,63 3,37 15,15"/>':'<rect x="3" y="3" width="94" height="94" rx="17"/>')+'</svg>';
   const rename='<button type="button" data-board="rename-slot" data-kind="'+k+'" data-id="'+esc(id)+'"'+(workout?' class="workout-slot-label" aria-label="Rename '+esc(name)+'" title="Rename Workout"':'')+'>'+(workout?esc(name):'Rename')+'</button>';
   if(!workout){
-   const entries=x?logs(k,id):[],limit=9,pages=Math.max(1,Math.ceil(entries.length/limit)),page=Math.min(mealPages.get(id)||0,pages-1),visible=entries.slice(page*limit,(page+1)*limit),t=totals(entries);
-   const folder=entries.length?(shape==='diamond'?outline:'')+'<div class="meal-food-folder" data-meal-folder="'+esc(id)+'"><button type="button" class="planner-slot-main meal-folder-title" data-board="drop" data-kind="meal" data-id="'+esc(id)+'" aria-label="Open '+esc(name)+'" title="'+esc(name)+'">'+esc(name)+'</button><div class="meal-food-grid" data-food-count="'+visible.length+'">'+visible.map(e=>'<button type="button" class="meal-food-icon" data-meal-food="'+esc(e.id)+'" title="'+esc(e.name)+'" aria-label="Edit '+esc(e.name)+'">'+ingredientIconHTML(e.name)+'</button>').join('')+'</div><div class="meal-folder-footer">'+(pages>1?'<button type="button" data-board="meal-page" data-id="'+esc(id)+'" data-value="-1" aria-label="Previous foods">‹</button>':'')+'<span title="'+fmt(t.kcal.sum,1)+' kcal">'+displayTabs(tabs(t.kcal.sum,target()))+' TABs'+(pages>1?' · '+(page+1)+'/'+pages:'')+'</span>'+(pages>1?'<button type="button" data-board="meal-page" data-id="'+esc(id)+'" data-value="1" aria-label="Next foods">›</button>':'')+'</div></div>':outline+'<button type="button" class="planner-slot-main" data-board="drop" data-kind="meal" data-id="'+esc(id)+'" aria-label="'+esc(name)+'"><small>'+esc(name)+'</small>'+icon('plus')+'<span>Drop Food</span></button>';
+   const entries=x?logs(k,id):[],limit=9,pages=Math.max(1,Math.ceil(entries.length/limit)),page=Math.min(mealPages.get(id)||0,pages-1),visible=entries.slice(page*limit,(page+1)*limit),positions=mealFoodPositions(visible,shape==='diamond'),t=totals(entries);
+   const folder=entries.length?(shape==='diamond'?outline:'')+'<div class="meal-food-folder" data-meal-folder="'+esc(id)+'"><button type="button" class="planner-slot-main meal-folder-title" data-board="drop" data-kind="meal" data-id="'+esc(id)+'" aria-label="Open '+esc(name)+'" title="'+esc(name)+'">'+esc(name)+'</button><div class="meal-food-grid" data-food-count="'+visible.length+'">'+visible.map(e=>{const p=positions.get(e.id);return '<button type="button" class="meal-food-icon" style="--food-x:'+((p.x+1)*50)+'%;--food-y:'+((p.y+1)*50)+'%;--food-size:'+(p.radius*100)+'%" data-food-x="'+p.x+'" data-food-y="'+p.y+'" data-food-radius="'+p.radius+'" data-meal-food="'+esc(e.id)+'" title="'+esc(e.name)+'" aria-label="Edit '+esc(e.name)+'">'+ingredientIconHTML(e.name)+'</button>'}).join('')+'</div><div class="meal-folder-footer">'+(pages>1?'<button type="button" data-board="meal-page" data-id="'+esc(id)+'" data-value="-1" aria-label="Previous foods">‹</button>':'')+'<span title="'+fmt(t.kcal.sum,1)+' kcal">'+displayTabs(tabs(t.kcal.sum,target()))+' TABs'+(pages>1?' · '+(page+1)+'/'+pages:'')+'</span>'+(pages>1?'<button type="button" data-board="meal-page" data-id="'+esc(id)+'" data-value="1" aria-label="Next foods">›</button>':'')+'</div></div>':outline+'<button type="button" class="planner-slot-main" data-board="drop" data-kind="meal" data-id="'+esc(id)+'" aria-label="'+esc(name)+'"><small>'+esc(name)+'</small>'+icon('plus')+'<span>Drop Food</span></button>';
    return '<div class="planner-slot-wrap"><div class="planner-slot '+shape+(entries.length?' filled meal-folder-filled':' empty')+'" data-drop-kind="meal" data-drop-id="'+esc(id)+'">'+folder+'</div><div class="slot-tools">'+rename+(x?'<button data-board="remove-slot" data-kind="meal" data-id="'+esc(id)+'">Remove</button>':'')+'</div></div>';
   }
   return '<div class="planner-slot-wrap'+(planned?' deck-slot-wrap':'')+'"><div class="planner-slot '+shape+(planned?' has-workout-deck':'')+(filled?' filled':' empty')+(justCreated===id?' born':'')+'" data-drop-kind="'+k+'" data-drop-id="'+esc(id)+'">'+(planned?deckHTML(x):outline+'<button type="button" class="planner-slot-main"'+(workout&&!filled?'':' data-board="drop"')+' data-kind="'+k+'" data-id="'+esc(id)+'"'+(workout&&!filled?' data-auto-hold="true" aria-describedby="auto-hint-'+esc(id)+'"':'')+' aria-label="'+esc(name)+'">'+(workout&&!filled?liquidMarkup():'')+(workout?'':'<small>'+esc(name)+'</small>')+icon(filled?k:'plus')+(filled?'<b>'+esc(x.templateName||name)+'</b>'+stats(k,logs(k,id)):workout?'<span class="auto-slot-label">Drop Exercises</span><small class="auto-hold-hint" id="auto-hint-'+esc(id)+'">Hold to Auto-Build</small>':'<span>Drop or tap</span>')+'</button>')+'</div><div class="slot-tools">'+rename+(!workout&&x?'<button data-board="remove-slot" data-kind="'+k+'" data-id="'+esc(id)+'">Remove</button>':'')+'</div></div>';

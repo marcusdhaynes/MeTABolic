@@ -2457,3 +2457,54 @@ dialog.meal-chain-dialog{max-width:min(92vw,680px)}
 .aurora-home .aurora-hero .hero-center .hero-tab-counter[data-counter-width=long]{font-size:clamp(24px,7.5vw,50px)}
 #tab-counter-preferences .counter-reset-setting{display:flex;align-items:center;gap:8px}
 #tab-counter-preferences .counter-reset-setting input{width:20px;height:20px;min-height:20px;margin:0;accent-color:var(--accent2)}
+
+/* Movable tokens use full-folder coordinates, reserving the title and footer. */
+.meal-board .meal-folder-filled .meal-food-folder{position:absolute;inset:0;width:100%;height:100%;display:block}
+.meal-board .meal-folder-filled .meal-folder-title{position:absolute;top:6%;left:17%;width:66%;height:14%;z-index:2}
+.meal-board .meal-folder-filled .meal-folder-footer{position:absolute;bottom:7%;left:8%;width:84%;height:12%;z-index:2}
+.meal-board .meal-folder-filled .meal-food-grid{position:absolute;inset:0;width:100%;height:100%;display:block}
+.meal-board .meal-food-grid .meal-food-icon{position:absolute;left:var(--food-x);top:var(--food-y);width:var(--food-size);height:var(--food-size);transform:translate(-50%,-50%);display:grid;place-items:center}
+.meal-board .meal-food-grid .meal-food-icon:hover{transform:translate(-50%,-50%) scale(1.08)}
+.meal-board .meal-food-grid .meal-food-icon.meal-food-lifted{transform:translate(-50%,-50%) scale(.86)}
+.meal-board .meal-food-grid .meal-food-icon>.food-illustration{font-size:clamp(15px,2.6vw,24px)}
+.meal-board .meal-food-grid[data-food-count="1"] .meal-food-icon>.food-illustration{font-size:clamp(25px,4.8vw,39px)}
+.meal-board .meal-food-grid:is([data-food-count="2"],[data-food-count="3"],[data-food-count="4"]) .meal-food-icon>.food-illustration{font-size:clamp(20px,3.2vw,29px)}
+
+/* Arc: five positions at equal 57.5-degree increments around the central ring. */
+:root[data-page=today]:not([data-plan-screen]) .aurora-home .aurora-tracker{--arc-radius:min(36vw,190px);--arc-center:min(28vw,145px);--arc-bubble:clamp(53px,16vw,86px);width:min(100%,510px);height:calc(var(--arc-center) + var(--arc-radius) + var(--arc-bubble)/2 + 19px);display:block;margin:0 auto;position:relative;padding:0}
+:root[data-page=today]:not([data-plan-screen]) .aurora-home .aurora-hero.ring{position:absolute;left:50%;top:0;transform:translateX(-50%);margin:0;width:calc(var(--arc-center)*2)}
+:root[data-page=today]:not([data-plan-screen]) .aurora-home .four-dials{position:absolute;inset:0;display:block;width:100%;max-width:none;height:100%;padding:0;margin:0;pointer-events:none}
+.aurora-home .four-dials .aurora-dial{position:absolute;left:calc(50% + var(--arc-x)*var(--arc-radius));top:calc(var(--arc-center) + var(--arc-y)*var(--arc-radius));width:var(--arc-bubble);transform:translate(-50%,-50%);pointer-events:auto;gap:2px}
+.aurora-home .four-dials .aurora-dial:nth-child(1){--arc-x:-.9063;--arc-y:-.4226}
+.aurora-home .four-dials .aurora-dial:nth-child(2){--arc-x:-.8434;--arc-y:.5373}
+.aurora-home .four-dials .aurora-dial:nth-child(3){--arc-x:0;--arc-y:1}
+.aurora-home .four-dials .aurora-dial:nth-child(4){--arc-x:.8434;--arc-y:.5373}
+.aurora-home .four-dials .aurora-dial:nth-child(5){--arc-x:.9063;--arc-y:-.4226}
+.aurora-home .four-dials .dial-face{width:100%;max-width:100%}
+.aurora-home .four-dials .dial-face b{font-size:clamp(11px,3vw,17px)}
+.aurora-home .four-dials .dial-face .glyph{width:clamp(13px,3.5vw,20px);height:clamp(13px,3.5vw,20px);margin:0}
+.aurora-home .four-dials .aurora-dial>strong{font-size:clamp(8px,2vw,10px);letter-spacing:.04em;white-space:nowrap}
+.aurora-home .dashboard-summary-stack>.compact-tdee{grid-template-rows:auto minmax(0,1fr);gap:3px}
+.aurora-home .compact-tdee .equation{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:3px;height:100%;min-height:0;margin:0;padding:0}
+.aurora-home .compact-tdee .equation-cell{grid-column:span 2;display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;align-content:center;align-items:center;justify-items:center;min-height:0;min-width:0;aspect-ratio:auto;padding:1px 2px;gap:0 2px}
+.aurora-home .compact-tdee .equation-cell .glyph{width:clamp(9px,3.4cqw,14px);height:clamp(9px,3.4cqw,14px);grid-row:span 2}
+.aurora-home .compact-tdee .equation-cell small{font-size:clamp(7px,2.25cqw,10px);line-height:1}
+.aurora-home .compact-tdee .equation-cell b{font-size:clamp(9px,3cqw,13px);line-height:1.15}
+.aurora-home .compact-tdee .equation-total{grid-column:4/span 2;grid-row:2}
+.aurora-home .compact-tdee .glass-heading h2{font-size:clamp(12px,4cqw,16px)}
+.aurora-home .compact-tdee .glass-heading button{width:24px;min-width:24px;height:24px;min-height:24px;padding:0;line-height:1}
+:root[data-page=today]:not([data-plan-screen]) .horizon-top[data-has-reset]{grid-template-columns:40px minmax(0,1fr) 34px 40px;gap:3px}
+:root[data-page=today]:not([data-plan-screen]) .horizon-top[data-has-reset] #header-quick{grid-column:1;grid-row:1}
+:root[data-page=today]:not([data-plan-screen]) .horizon-top[data-has-reset] .aurora-brand{grid-column:2;grid-row:1}
+:root[data-theme=calm][data-page=today]:not([data-plan-screen]) .horizon-top[data-has-reset] .profile-shortcut,:root[data-page=today]:not([data-plan-screen]) .horizon-top[data-has-reset] .profile-shortcut{grid-column:4;grid-row:1;justify-self:end}
+.horizon-top[data-has-reset] .counter-daily-reset{grid-column:3;grid-row:1;width:32px;height:32px;min-height:32px;justify-self:center}
+.horizon-top .counter-daily-reset:disabled{opacity:.45}
+:root[data-dock-boundary]:not([data-plan-screen]) main{isolation:isolate}
+:root[data-dock-boundary]:not([data-plan-screen]) body::after{content:"";position:fixed;inset:auto 0 0;height:var(--dock-boundary-height,90px);background:var(--bg);z-index:19;pointer-events:none}
+:root[data-theme=calm][data-dock-boundary]:not([data-plan-screen]) body::after{background:linear-gradient(160deg,#39758f 0%,#3b608d 45%,#414781 100%);background-attachment:fixed}
+
+:root[data-theme=calm][data-page=today]:not([data-plan-screen]) .aurora-home .aurora-hero.ring{transform:translateX(-50%);width:calc(var(--arc-center)*2)}
+:root[data-theme=calm][data-page=today]:not([data-plan-screen]) .aurora-home .four-dials{padding:0;gap:0}
+:root[data-theme=calm][data-page=today]:not([data-plan-screen]) .aurora-home .compact-tdee .equation-cell,.aurora-home .compact-tdee .equation-cell{height:100%;max-height:none;gap:0 2px}
+:root[data-theme=calm][data-page=today]:not([data-plan-screen]) .aurora-home .four-dials .dial-face{max-width:100%}
+.aurora-home .compact-tdee .equation-total .glyph{display:block}

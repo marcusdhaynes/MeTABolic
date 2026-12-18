@@ -43,3 +43,14 @@ test('compound food labels use dish-specific illustrations, including catalog in
  assert.match(ingredientIconHTML('Pasta Salad'),/food-illustration-composite.*🥗.*🍝/);
  assert.doesNotMatch(ingredientIconHTML('<img onerror=alert(1)>'),/<img/);
 });
+
+test('meal tokens snap inside the outline and avoid an occupied position',async()=>{
+ const {snapMealPosition,mealFoodPositions}=await import('../public/planner.mjs');
+ const p=snapMealPosition({x:1.06,y:0},[{x:.65,y:0,radius:.22}],.22);
+ assert.ok(Math.hypot(p.x,p.y)<=.721);
+ assert.ok(Math.hypot(p.x-.65,p.y)>=.42);
+ const exact={x:-.4,y:.2};assert.deepEqual(snapMealPosition(exact,[],.22),exact);
+ const data={foods:[{id:'food',date,slotId:'s'}],boardSlots:[{id:'s',date,kind:'meal',label:'Meal 01'}]};
+ assert.equal(transferMealFood(data,date,'food','s',()=>'',exact),true);
+ assert.deepEqual(mealFoodPositions(data.foods).get('food'),{...exact,radius:.28});
+});
