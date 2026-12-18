@@ -2393,3 +2393,28 @@ dialog.meal-chain-dialog{max-width:min(92vw,680px)}
 .saved-meal-chain{padding:8px 4px;border-top:1px solid var(--line);margin-top:8px;min-width:0}.saved-meal-chain>.ingredient-chain{padding-bottom:5px}.saved-meal-chain>b{font-size:13px}
 
 .saved-chain-expand{margin-left:8px;padding:3px 8px;min-height:26px;font-size:11px;border-radius:10px}
+
+/* Meal folders: compact app-folder clusters with independent food tokens. */
+.meal-board .planner-slot.meal-folder-filled{border-radius:50%;background:radial-gradient(circle at 36% 20%,#b8e4ff38,transparent 64%),linear-gradient(155deg,#79b3e935,#244b8d55);border:1px solid #aad7fb88;box-shadow:inset 0 1px 9px #d9f8ff38,0 3px 11px #17396744;box-sizing:border-box}
+.meal-board .meal-folder-filled.diamond{border:0;border-radius:0;background:transparent;box-shadow:none}.meal-board .meal-folder-filled.diamond .meal-food-folder{width:70%;height:74%}
+.meal-food-folder{width:82%;height:84%;display:grid;grid-template-rows:16% minmax(0,1fr) 16%;align-items:center;justify-items:center;gap:0;min-width:0}
+.meal-board .meal-folder-title.planner-slot-main{width:100%;height:100%;font-size:clamp(9px,1.5vw,12px);line-height:1;display:block;white-space:nowrap;text-overflow:ellipsis;text-align:center;font-weight:700}
+.meal-food-grid{width:86%;height:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:2px;align-content:center;justify-content:center;align-items:center;justify-items:center}
+.meal-food-grid[data-food-count="1"]{grid-template:1fr / 1fr;width:65%}
+.meal-food-grid:is([data-food-count="2"],[data-food-count="3"],[data-food-count="4"]){grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}
+.meal-food-grid[data-food-count="2"]{grid-template-rows:1fr}
+.meal-food-grid:is([data-food-count="5"],[data-food-count="6"]){grid-template-rows:repeat(2,minmax(0,1fr))}
+.meal-board .meal-food-icon{display:grid;place-items:center;width:100%;height:100%;min-height:0!important;min-width:0;padding:0!important;border:0!important;border-radius:25%;background:transparent!important;box-shadow:none!important;line-height:1;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:opacity .15s,transform .16s}
+.meal-food-icon span{font-size:clamp(15px,2.5vw,23px);font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;filter:drop-shadow(0 2px 2px #13223b65);pointer-events:none}
+.meal-food-grid[data-food-count="1"] .meal-food-icon span{font-size:clamp(32px,5vw,48px)}
+.meal-food-grid:is([data-food-count="2"],[data-food-count="3"],[data-food-count="4"]) .meal-food-icon span{font-size:clamp(22px,3.3vw,31px)}
+.meal-food-icon:hover{transform:scale(1.14)}.meal-food-icon.meal-food-lifted{opacity:.22;transform:scale(.84)}
+.meal-folder-footer{display:flex;align-items:center;justify-content:center;gap:2px;font-size:9px;line-height:1;white-space:nowrap;color:var(--accent2);max-width:100%}
+.meal-board .meal-folder-footer button{padding:0 2px;min-height:0;height:16px;background:transparent;border:0;box-shadow:none;line-height:1;font-size:13px}
+.food-search-result [data-food-drag-title]{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.meal-food-hover{filter:drop-shadow(0 0 8px #7cfff0);transform:scale(1.04);transition:transform .15s,filter .15s}
+.meal-food-ghost,.meal-food-dissolve{position:fixed;top:0;left:0;z-index:2147483001;width:46px;height:46px;display:grid;place-items:center;font:36px/1 "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;pointer-events:none;user-select:none}
+.meal-food-ghost{filter:drop-shadow(0 7px 7px #15294080);will-change:transform}
+.meal-food-dissolve{transform:translate(-50%,-50%)}
+.meal-food-dissolve span{position:absolute;inset:0;display:grid;place-items:center;will-change:transform,opacity}
+@media(prefers-reduced-motion:reduce){.meal-food-icon,.meal-food-hover{transition:none!important}.meal-food-hover{transform:none}}
