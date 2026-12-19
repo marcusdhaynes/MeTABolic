@@ -2475,12 +2475,12 @@ dialog.meal-chain-dialog{max-width:min(92vw,680px)}
 :root[data-page=today]:not([data-plan-screen]) .aurora-home .aurora-hero.ring{position:absolute;left:50%;top:0;transform:translateX(-50%);margin:0;width:calc(var(--arc-center)*2)}
 :root[data-page=today]:not([data-plan-screen]) .aurora-home .four-dials{position:absolute;inset:0;display:block;width:100%;max-width:none;height:100%;padding:0;margin:0;pointer-events:none}
 .aurora-home .four-dials .aurora-dial{position:absolute;left:calc(50% + var(--arc-x)*var(--arc-radius));top:calc(var(--arc-center) + var(--arc-y)*var(--arc-radius));width:var(--arc-bubble);transform:translate(-50%,-50%);pointer-events:auto;gap:2px}
-.aurora-home .four-dials .aurora-dial:nth-child(1){--arc-x:-.9063;--arc-y:-.4226}
-.aurora-home .four-dials .aurora-dial:nth-child(2){--arc-x:-.8434;--arc-y:.5373}
-.aurora-home .four-dials .aurora-dial:nth-child(3){--arc-x:-.4226;--arc-y:.9063}
-.aurora-home .four-dials .aurora-dial:nth-child(4){--arc-x:.4226;--arc-y:.9063}
-.aurora-home .four-dials .aurora-dial:nth-child(5){--arc-x:.8434;--arc-y:.5373}
-.aurora-home .four-dials .aurora-dial:nth-child(6){--arc-x:.9063;--arc-y:-.4226}
+.aurora-home .four-dials .aurora-dial:nth-child(1){--arc-x:-0.90630779;--arc-y:-0.42261826}
+.aurora-home .four-dials .aurora-dial:nth-child(2){--arc-x:-0.93358043;--arc-y:0.35836795}
+.aurora-home .four-dials .aurora-dial:nth-child(3){--arc-x:-0.39073113;--arc-y:0.92050485}
+.aurora-home .four-dials .aurora-dial:nth-child(4){--arc-x:0.39073113;--arc-y:0.92050485}
+.aurora-home .four-dials .aurora-dial:nth-child(5){--arc-x:0.93358043;--arc-y:0.35836795}
+.aurora-home .four-dials .aurora-dial:nth-child(6){--arc-x:0.90630779;--arc-y:-0.42261826}
 .aurora-home .four-dials .dial-face{width:100%;max-width:100%}
 .aurora-home .four-dials .dial-face b{font-size:clamp(11px,3vw,17px)}
 .aurora-home .four-dials .dial-face .glyph{width:clamp(13px,3.5vw,20px);height:clamp(13px,3.5vw,20px);margin:0}
