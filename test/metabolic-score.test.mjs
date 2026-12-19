@@ -99,6 +99,18 @@ test('bubble placement matches spec: Recovery bottom-left, Nourishment bottom-ri
  assert.match(css,/\.mfi-br\{[^}]*right:/);
 });
 
+test('bubble stage declares an explicit width so the bottom anchors cannot cross',()=>{
+ const css=readFileSync(new URL('../public/metabolic-score.css',import.meta.url),'utf8');
+ // Root cause of the live left/right swap: the dashboard panel is
+ // display:grid (style.css), so .mfi-bubbles as a grid item with auto side
+ // margins shrink-wraps to its content; every child is absolutely
+ // positioned, so the stage collapsed to 0 wide and left:6px (Recovery)
+ // and right:6px (Nourishment) both anchored to the same centre point,
+ // rendering the two bottom bubbles crossed over. String checks on the
+ // class mapping cannot catch that — the stage must keep a real width.
+ assert.match(css,/\.mfi-bubbles\{[^}]*\bwidth:100%/);
+});
+
 test('metabolic score panel has its own 3-column factor grid',()=>{
  const css=readFileSync(new URL('../public/metabolic-score.css',import.meta.url),'utf8');
  // The shared .equation grid expects 5 cells + operator tracks; the panel's
