@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {fviScore,foodAspects,combineFactors,recoveryScore,interactionModeration,fviReferences} from '../public/metabolic-score.mjs';
+import {evaluateThreeFactor} from '../public/metabolic-index.mjs';
+import {normalize,totals} from '../public/core.mjs';
+
+const profile={sex:'male',age:30,weight:70};
+const rich=normalize({kcal:2000,protein:56,fiber:38,calcium:1000,iron:8,magnesium:400,potassium:3400,zinc:11,vitaminC:90,vitaminD:15,vitaminB12:2.4,folate:400,vitaminA:900,vitaminE:15,vitaminK:120,thiamin:1.2,riboflavin:1.3,niacin:16,pantothenicAcid:5,vitaminB6:1.3,biotin:30,phosphorus:700,copper:.9,manganese:2.3,selenium:55,iodine:150,choline:550,fluoride:4000,chloride:2300,chromium:35,molybdenum:45,linoleicAcid:17,alphaLinolenicAcid:1.6,water:2000,histidine:.7,isoleucine:1.4,leucine:2.73,lysine:2.1,methionine:1.05,phenylalanine:1.75,threonine:1.05,tryptophan:.28,valine:1.82,sodium:1000,saturatedFat:10,addedSugar:10,transFat:0});
+const item=nutrients=>({nutrients});
+
+test('FVI references include the tracked amino acids and water',()=>{
+ const refs=fviReferences(profile);
+ for(const k of ['histidine','isoleucine','leucine','lysine','methionine','phenylalanine','threonine','tryptophan','valine','water'])assert.ok(refs[k]>0,k);
+ assert.ok(Object.keys(refs).length>=42);
+});
+
+test('a nutritionally complete food scores 100 individually',()=>{
+ const r=fviScore([item(rich)],profile);
+ assert.equal(r.score,100);
+ assert.ok(r.coverage>.9);
+});
+
+test('sugar+fat+salt together are worse than the sum of independent penalties',()=>{
+ const base={kcal:2000,protein:56,fiber:38,calcium:1000,iron:8,magnesium:400,potassium:3400,zinc:11,vitaminC:90,vitaminD:15,vitaminB12:2.4,folate:400};
+ const sugarOnly=fviScore([item(normalize({...base,addedSugar:75}))],profile);
+ const fatOnly=fviScore([item(normalize({...base,saturatedFat:33.3}))],profile);
+ const saltOnly=fviScore([item(normalize({...base,sodium:3450}))],profile);
+ const allThree=fviScore([item(normalize({...base,addedSugar:75,saturatedFat:33.3,sodium:3450}))],profile);
+ // Each single excess leaves moderation partly intact; all three together
+ // trigger the interaction term and score strictly lower than any single one.
+ assert.ok(allThree.score<sugarOnly.score&&allThree.score<fatOnly.score&&allThree.score<saltOnly.score);
+ const inter=interactionModeration(totals([item(normalize({addedSugar:75,saturatedFat:33.3,sodium:3450}))]),1);
+ assert.ok(inter.factor<1);
+ const single=interactionModeration(totals([item(normalize({addedSugar:75}))]),1);
+ assert.equal(single.factor,1);
+});
+
+test('food aspects cover protein/amino acids, vitamins, minerals, moderation',()=>{
+ const a=foodAspects([item(rich)],profile);
+ for(const k of ['Protein & Amino Acids','Fiber','Vitamins','Minerals','Essential Fats','Hydration','Moderation'])assert.equal(a[k],100,k);
+});
+
+test('score is always provided when only one factor has data',()=>{
+ const r=combineFactors({energy:.8,recovery:NaN,nourishment:NaN});
+ assert.ok(Number.isFinite(r.score));
+ assert.deepEqual(r.estimated.sort(),['nourishment','recovery']);
+ assert.equal(combineFactors({}).score,null);
+});
+
+test('factors interact pairwise before combining',()=>{
+ // Same energy, but low recovery+nourishment must drag the result below
+ // the result with high recovery+nourishment.
+ const supported=combineFactors({energy:.6,recovery:1,nourishment:1});
+ const dragged=combineFactors({energy:.6,recovery:.1,nourishment:.1});
+ assert.ok(dragged.score<supported.score);
+ assert.ok(dragged.factors.energy<supported.factors.energy);
+});
+
+test('recovery uses sleep quality, with duration fallback',()=>{
+ const withQuality=recoveryScore({sleepHours:7,sleepQuality:20,hydration:NaN});
+ const fallback=recoveryScore({sleepHours:7,sleepQuality:NaN,hydration:NaN});
+ assert.ok(withQuality<fallback);
+ assert.ok(recoveryScore({sleepHours:NaN,sleepQuality:NaN,hydration:.5})>0);
+});
+
+test('QuickRead and Precision both drive the same 3-factor system',()=>{
+ const answers={age:30,movement:'regular',strength:'two',sleepDuration:'7to8',sleepQuality:'regular',foodVariety:'regular',foodAdequacy:'regular',energy:'regular'};
+ const q=evaluateThreeFactor(answers,'QuickRead');
+ assert.ok(Number.isFinite(q.score));
+ assert.deepEqual(Object.keys(q.factors).sort(),['energy','nourishment','recovery']);
+ const p=evaluateThreeFactor({...answers,sleepHours:8,moderateMinutes:150,vigorousMinutes:0},'Precision');
+ assert.ok(Number.isFinite(p.score));
+ assert.equal(p.mode,'Precision');
+ // One answer alone still yields a score (estimated factors flagged).
+ const sparse=evaluateThreeFactor({age:30,sleepQuality:'regular'},'QuickRead');
+ assert.ok(Number.isFinite(sparse.score));
+ assert.ok(sparse.estimated.length>0);
+});

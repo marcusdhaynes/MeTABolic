@@ -93,3 +93,40 @@ export function evaluate(raw={},mode='QuickRead'){
  const suggestions=everyday.filter(d=>d.value!==null&&d.value<75).sort((a,b)=>a.value-b.value).slice(0,2).map(d=>({id:d.id,text:d.action}));
  return {version:VERSION,mode:mode==='Precision'?'Precision':'QuickRead',score,coverage,bounds:coverage?[round(points),round(points+100-coverage)]:null,practical,habitCoverage:habitCov,domains,alerts,notes,contexts,suggestions,status:child?'youth':!adult?'age-needed':!coverage?'not-scored':coverage<100?'partial':'complete',youth:child?{sleepReference:sleepTarget(p.age),sleep:p.sleepDuration??null,rested:p.sleepQuality??null,food:p.foodVariety??null,energy:p.energy??null,activity:p.movement??null}:null};
 }
+
+// --- Unified 3-factor system (Marcus's spec) -------------------------------
+// QuickRead and Precision drive THIS system, not a separate score. The
+// questionnaire answers and the Precision measurements are mapped into the
+// same three factors the dashboard uses — Energy, Recovery, Nourishment —
+// and combined with the same pairwise-interaction step. Precision-only
+// inputs feed the factors they belong to: sleep hours/quality -> Recovery,
+// activity minutes and measured resting expenditure -> Energy, body-fat
+// interpretation and glucose context -> Nourishment.
+import {combineFactors} from './metabolic-score.mjs';
+export function evaluateThreeFactor(raw={},mode='QuickRead'){
+ const p=cleanInput(raw),precision=mode==='Precision';
+ const activityMinutes=precision&&p.moderateMinutes!==undefined&&p.vigorousMinutes!==undefined?p.moderateMinutes+2*p.vigorousMinutes:null;
+ const energyParts=[
+  adultScore(p,activityMinutes!==null?activityScore(activityMinutes):movementBands[p.movement]),
+  adultScore(p,p.strengthDays!==undefined&&precision?clamp(p.strengthDays/2*100):strengthBands[p.strength]),
+  adultScore(p,FREQ[p.energy]),
+  // Measured resting expenditure only refines Energy in Precision: its mere
+  // presence adds a neutral-to-positive evidence component, never a guess.
+  precision&&p.restingMetabolism!==undefined?75:null];
+ const sleepHours=precision&&p.sleepHours!==undefined?p.sleepHours:(p.sleepDuration?roughHours[p.sleepDuration]:undefined);
+ const durationScore=sleepHours!==undefined?sleepScore(sleepHours,p.age):null;
+ const qualityScore=p.sleepQuality!==undefined?FREQ[p.sleepQuality]:null;
+ // Recovery here is sleep duration + sleep quality (hydration lives in the
+ // dashboard logs version of Recovery, via recoveryScore in metabolic-score).
+ const recoveryDirect=(()=>{const parts=[durationScore,qualityScore].filter(isKnown);return parts.length?Math.round(parts.reduce((a,b)=>a+b,0)/parts.length):null})();
+ const glucose=precision?(p.a1c!==undefined?(p.a1c<5.7?100:p.a1c<6.5?60:30):p.fastingGlucose!==undefined?(p.fastingGlucose<100?100:p.fastingGlucose<126?60:30):null):null;
+ const fatAdj=precision&&p.bodyFatAssessment?(p.bodyFatAssessment==='within-reference'?100:p.bodyFatAssessment==='below-reference'?75:55):null;
+ const nourishmentParts=[adultScore(p,FREQ[p.foodVariety]),adultScore(p,FREQ[p.foodAdequacy]),glucose,fatAdj].filter(isKnown);
+ const rawFactors={
+  energy:(()=>{const v=energyParts.filter(isKnown);return v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length):null})(),
+  recovery:recoveryDirect,
+  nourishment:nourishmentParts.length?Math.round(nourishmentParts.reduce((a,b)=>a+b,0)/nourishmentParts.length):null};
+ const combined=combineFactors({energy:rawFactors.energy===null?NaN:rawFactors.energy/100,recovery:rawFactors.recovery===null?NaN:rawFactors.recovery/100,nourishment:rawFactors.nourishment===null?NaN:rawFactors.nourishment/100});
+ return {version:'metabolic-score-1.0',mode:precision?'Precision':'QuickRead',score:combined.score,factors:combined.factors,rawFactors,estimated:combined.estimated};
+}
+function adultScore(p,v){return p.age>=18&&isKnown(v)?v:null}
