@@ -1,3 +1,5 @@
+import {openMetabolicIndex} from './metabolic-index-ui.mjs';
+document.addEventListener('click',e=>{if(e.target.closest?.('[data-mfi-open]'))openMetabolicIndex({getProfile:()=>data.metabolicProfile,getUnits:()=>data.measurementSystem,getWellness:()=>data.wellness});});
 import {ENGINE_VERSION,normalize,portion,tabs,displayTabs,displayCounterTabs,counterPreferences,resetDailyTabs,totals,dayKey,validEntry,positive,UNITS,QUALITY_KEYS,nutritionCoverage,nutrientFit,tabLedger,distributeTabs,foodTitle,foodPortions,servingFacts,foodUnits,foodSearchUnits,foodQuantity,displayFoodAmount} from './core.mjs';
 import {searchUSDA,searchOFF,searchFDC,searchExercises,warmFoodCatalog,FOOD_MARKETS,foodSearchText,combineFoods,buildFoodIndex,rankFoodIndex,foodIdentity,foodCategory,canonicalFoodQuery,cachedFoodSearch,foodInMarket,foodRemoteWait,warmMarketProducts,searchMarketProducts,cleanFoodFavorites,foodFavoriteId,foodResultSources,foodSourceLayout,foodSourceIdentity,foodDisplayName,favoriteMatches} from './catalog.mjs';
 import {openCamera,scanImage} from './scanner.mjs';
@@ -42,17 +44,17 @@ function mfiClamp(x){return Math.max(0,Math.min(1,x))}
 function fviScore(items,p,daily=false){
  if(!items.length)return {score:null,coverage:0};
  const male=p?.sex!=='female',age=Number(p?.age)||30;
- const refs={protein:Math.max(1,Number(p?.weight)||70)*.8,fiber:male?38:25,calcium:age>70||(!male&&age>50)?1200:1000,iron:male||age>50?8:18,magnesium:male?420:320,potassium:male?3400:2600,zinc:male?11:8,vitaminC:male?90:75,vitaminD:age>70?20:15,vitaminB12:2.4,folate:400,vitaminA:male?900:700,vitaminE:15,vitaminK:male?120:90,thiamin:male?1.2:1.1,riboflavin:male?1.3:1.1,niacin:male?16:14,pantothenicAcid:5,vitaminB6:age>50?(male?1.7:1.5):1.3,biotin:30,phosphorus:700,copper:.9,manganese:male?2.3:1.8,selenium:55,iodine:150,choline:male?550:425,chloride:2300,chromium:male?35:25,molybdenum:45,linoleicAcid:male?17:12,alphaLinolenicAcid:male?1.6:1.1};
+ const refs={protein:Math.max(1,Number(p?.weight)||70)*.8,fiber:age>50?(male?30:21):(male?38:25),calcium:age>70||(!male&&age>50)?1200:1000,iron:male||age>50?8:18,magnesium:age<31?(male?400:310):(male?420:320),potassium:male?3400:2600,zinc:male?11:8,vitaminC:male?90:75,vitaminD:age>70?20:15,vitaminB12:2.4,folate:400,vitaminA:male?900:700,vitaminE:15,vitaminK:male?120:90,thiamin:male?1.2:1.1,riboflavin:male?1.3:1.1,niacin:male?16:14,pantothenicAcid:5,vitaminB6:age>50?(male?1.7:1.5):1.3,biotin:30,phosphorus:700,copper:.9,manganese:male?2.3:1.8,selenium:55,iodine:150,choline:male?550:425,fluoride:male?4000:3000,chloride:age>70?1800:age>50?2000:2300,chromium:age>50?(male?30:20):(male?35:25),molybdenum:45,linoleicAcid:age>50?(male?14:11):(male?17:12),alphaLinolenicAcid:male?1.6:1.1};
  const t=totals(items),k=t.kcal.sum,scale=daily?1:k/2000;
- if(!(scale>0))return {score:null,coverage:0};
+ if(t.kcal.missing||!(scale>0))return {score:null,coverage:0};
  const vals=Object.entries(refs).filter(([key])=>t[key]&&!t[key].missing).map(([key,target])=>mfiClamp(t[key].sum/(target*scale)));
  const limits={sodium:2300,saturatedFat:2000*.1/9,addedSugar:2000*.1/4,transFat:2000*.01/9};
  const penalties=Object.entries(limits).filter(([key])=>t[key]&&!t[key].missing).map(([key,target])=>mfiClamp(1-Math.max(0,t[key].sum/(target*scale)-1)));
  const adequacy=mfiMean(vals),moderation=mfiMean(penalties);
- return {score:adequacy===null?null:Math.round(100*(moderation===null?adequacy:Math.sqrt(adequacy*moderation))),coverage:vals.length/Object.keys(refs).length};
+ return {score:adequacy===null||vals.length<3?null:Math.round(100*(moderation===null?adequacy:Math.sqrt(adequacy*moderation))),coverage:vals.length/Object.keys(refs).length};
 }
 function mfiPanel(){
- const p=data.metabolicProfile,dates=[...new Set([...data.foods,...data.moves,...data.water,...data.wellness].map(x=>x.date).filter(d=>d<=selected))].sort();
+ const p=data.metabolicProfile,dates=[...new Set([...data.foods,...data.moves,...data.water,...data.wellness].map(x=>x.date).filter(d=>d<=selected&&Date.parse(selected)-Date.parse(d)<28*86400000))].sort();
  const series=[[],[],[]];const now=Date.parse(selected);
  for(const date of dates){
  const foods=data.foods.filter(x=>x.date===date),moves=data.moves.filter(x=>x.date===date),well=data.wellness.find(x=>x.date===date),water=data.water.filter(x=>x.date===date),plan=metabolicPlan(p,moves),t=totals(foods),f=fviScore(foods,p,true);
@@ -60,7 +62,7 @@ function mfiPanel(){
  const sleep=well&&Number.isFinite(well.sleep)?mfiClamp(well.sleep/7):null;
  const fluid=water.length&&p?.waterGoal>0?mfiClamp((water.reduce((n,x)=>n+x.ml,0)+(t.water?.sum||0))/p.waterGoal):null;
  const recovery=mfiMean([sleep,fluid]);
- const confirmed=date<dayKey()&&data.intakeConfirmations.some(x=>x.id===date&&x.signature===intakeSignature(data.foods,date));
+ const confirmed=date<dayKey()&&(data.intakeConfirmations||[]).some(x=>x.id===date&&x.signature===intakeSignature(data.foods,date));
  const fuel=confirmed&&plan?mfiClamp(t.kcal.sum/Math.max(1,plan.tdee)):null;
  const protein=confirmed&&p?.weight>0&&!t.protein.missing?mfiClamp(t.protein.sum/(p.weight*(moves.length?1.2:.8))):null;
  const nourishment=mfiMean([fuel,protein,confirmed&&f.score!==null?f.score/100:null]);
@@ -69,9 +71,9 @@ function mfiPanel(){
  [energy,recovery,nourishment].forEach((v,i)=>{if(v!==null)series[i].push([v,Math.exp(-Math.max(0,(now-Date.parse(date))/86400000)/[14,3,7][i])])});
  }
  const scores=series.map(a=>a.length?100*a.reduce((n,[v,w])=>n+v*w,0)/a.reduce((n,[v,w])=>n+w,0):null);
- const known=scores.filter(Number.isFinite),score=known.length?Math.round(100*Math.pow(known.reduce((n,v)=>n*v/100,1),1/known.length)):null;
+ const known=scores.filter(Number.isFinite),score=known.length===3?Math.round(100*Math.pow(known.reduce((n,v)=>n*v/100,1),1/known.length)):null;
  const show=v=>v===null?'—':String(Math.round(v));
- return '<section class="aurora-glass daily-summary" id="mfi-panel"><div class="glass-heading"><div><h2>Metabolic Function Index</h2><small>QuickRead · Experimental lifestyle estimate</small></div><strong>'+show(score)+' / 100</strong></div><div class="equation">'+['Energy','Recovery','Nourishment'].map((n,i)=>'<div class="equation-cell"><small>'+n+'</small><b>'+show(scores[i])+'</b></div>').join('')+'</div><details><summary>Data coverage and methodology</summary><p>'+known.length+' of 3 domains available. Missing logs are not zero. Complete intake confirmation is needed for daily adequacy. Activity, sleep, hydration and fueling interact; decay rates and scoring are provisional, not clinically validated. Precision measurements are not yet supported.</p></details></section>';
+ return '<section class="aurora-glass daily-summary" id="mfi-panel"><div class="glass-heading"><div><h2>Metabolic Function Index</h2><small>28-day log estimate · Experimental</small></div><strong>'+show(score)+' / 100</strong></div><div class="equation">'+['Energy','Recovery','Nourishment'].map((n,i)=>'<div class="equation-cell"><small>'+n+'</small><b>'+show(scores[i])+'</b></div>').join('')+'</div><details><summary>Data coverage and methodology</summary><p>'+known.length+' of 3 domains available. Missing logs are not zero. Complete intake confirmation is needed for daily adequacy. Activity, sleep, hydration and fueling interact; decay rates and scoring are provisional, not clinically validated. The separate assessment lets you add measurements. Neither score measures metabolic function directly.</p></details><button type="button" class="primary" data-mfi-open>QuickRead / Precision</button></section>';
 }
 
 function mealOverview(){const names=['Breakfast','Lunch','Dinner','Snack'];return '<div class="meal-overview">'+names.map((m,i)=>{const items=data.foods.filter(e=>e.date===selected&&e.meal===m);return '<button data-meal="'+m+'"><span class="meal-glyph">'+icon(['sun','food','moon','leaf'][i])+'</span><span><b>'+m+'</b><small>'+items.length+' logged · '+fmt(totals(items).kcal.sum)+' kcal</small></span><span class="meal-plus">+</span></button>'}).join('')+'</div>'}
@@ -171,7 +173,7 @@ function chooseIngredient(query,item,onSave){
 }
 function openMealChain(name,items,{onSave,onLog,source='',suggestions=[],components=[]}={}){
  const d=document.createElement('dialog');d.className='planner-dialog meal-chain-dialog';let draft=structuredClone(items),meal=preferredMeal,visualMode='';
- const draw=()=>{const t=totals(draft);d.innerHTML='<div class="planner-dialog-head"><h2>'+esc(name)+'</h2><button type="button" data-dismiss aria-label="Close meal">×</button></div>'+(source?'<p class="muted">'+esc(source)+'</p>':'')+(suggestions.length?'<div class="vision-candidates"><b>Possible matches</b>'+suggestions.map((x,i)=>'<button type="button" data-visual-choice="'+i+'">'+esc(foodTitle(x.label))+'</button>').join('')+'</div>':'')+(components.length?'<div class="vision-candidates"><b>Possible individual foods</b>'+components.map((x,i)=>'<button type="button" data-visual-component="'+i+'">＋ '+esc(foodTitle(x.label))+'</button>').join('')+'</div>':'')+ingredientChain(draft,{prefix:'chain',add:true})+'<div class="recipe-total"><b>'+fmt(t.kcal.sum,1)+' kcal · '+point(t.kcal.sum)+' TABs</b><small>'+['protein','carbs','fat'].map(k=>titleCase(k)+' '+(t[k].missing||!draft.length?'—':fmt(t[k].sum,1)+' g')).join(' · ')+'</small></div>'+(onLog?mealSelect():'')+'<div class="actions">'+(onSave?'<button type="button" class="primary" data-chain-save '+(!draft.length?'disabled':'')+'>Save changes</button>':'')+(onLog?'<button type="button" class="primary" data-chain-log '+(!draft.length?'disabled':'')+'>Add to diary</button>':'')+'</div>';
+ const draw=()=>{const t=totals(draft);d.innerHTML='<div class="planner-dialog-head"><h2>'+esc(name)+'</h2><button type="button" data-dismiss aria-label="Close meal">×</button></div>'+(source?'<p class="muted">'+esc(source)+'</p>':'')+(suggestions.length?'<div class="vision-candidates"><b>Possible matches</b>'+suggestions.map((x,i)=>'<button type="button" data-visual-choice="'+i+'">'+esc(foodTitle(x.label))+'</button>').join('')+'</div>':'')+(components.length?'<div class="vision-candidates"><b>Possible individual foods</b>'+components.map((x,i)=>'<button type="button" data-visual-component="'+i+'">＋ '+esc(foodTitle(x.label))+'</button>').join('')+'</div>':'')+ingredientChain(draft,{prefix:'chain',add:true})+mealValue(draft)+'<div class="recipe-total"><b>'+fmt(t.kcal.sum,1)+' kcal · '+point(t.kcal.sum)+' TABs</b><small>'+['protein','carbs','fat'].map(k=>titleCase(k)+' '+(t[k].missing||!draft.length?'—':fmt(t[k].sum,1)+' g')).join(' · ')+'</small></div>'+(onLog?mealSelect():'')+'<div class="actions">'+(onSave?'<button type="button" class="primary" data-chain-save '+(!draft.length?'disabled':'')+'>Save changes</button>':'')+(onLog?'<button type="button" class="primary" data-chain-log '+(!draft.length?'disabled':'')+'>Add to diary</button>':'')+'</div>';
   if(onLog)d.querySelector('[name=meal]').value=meal;
   d.querySelector('[name=meal]')?.addEventListener('change',e=>meal=e.target.value);
   d.querySelector('[data-dismiss]').onclick=()=>d.close();
@@ -187,7 +189,8 @@ function openMealChain(name,items,{onSave,onLog,source='',suggestions=[],compone
  };
  draw();document.body.append(d);d.showModal();d.onclose=()=>d.remove();
 }
-function mealPreview(existing){const f=fviScore(existing.items||[],data.metabolicProfile);return '<small>FVI '+(f.score??'—')+' · '+Math.round(f.coverage*100)+'% nutrient coverage</small>'+'<div class="saved-meal-chain" data-preview-meal="'+esc(existing.id)+'"><b>'+esc(existing.name)+'</b><button type="button" class="saved-chain-expand" data-board="open-meal-chain" data-kind="meal" data-id="'+esc(existing.id)+'">Open meal</button>'+ingredientChain(existing.items,{prefix:'saved-chain',add:true})+'</div>'}
+function mealValue(items){const f=fviScore(items||[],data.metabolicProfile);return '<small>FVI '+(f.score??'—')+' · '+Math.round(f.coverage*100)+'% nutrient coverage</small>'}
+function mealPreview(existing){return mealValue(existing.items)+'<div class="saved-meal-chain" data-preview-meal="'+esc(existing.id)+'"><b>'+esc(existing.name)+'</b><button type="button" class="saved-chain-expand" data-board="open-meal-chain" data-kind="meal" data-id="'+esc(existing.id)+'">Open meal</button>'+ingredientChain(existing.items,{prefix:'saved-chain',add:true})+'</div>'}
 function openSavedMealChain(existing){
  openMealChain(existing.name,existing.items,{onSave:items=>{const current=data.meals.find(x=>x.id===existing.id);if(!current)return;current.items=structuredClone(items);save();render();toast('Meal updated')},onLog:(items,meal)=>{data.foods.push(...items.map(x=>({...x,id:uid(),date:selected,meal,slotId:undefined})));save();render();toast('Meal logged')}});
 }
