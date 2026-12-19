@@ -43,8 +43,8 @@ for(const board of [meal,work]){
 }
 await p.setViewportSize({width:1280,height:900});
 const checkCalendarStack=async()=>{
- const geometry=await p.evaluate(()=>{const r=s=>document.querySelector(s).getBoundingClientRect(),stackEl=document.querySelector('.dashboard-summary-stack'),t=stackEl.getBoundingClientRect(),w=r('.dashboard-summary-stack>.planner-schedule'),c=r('.aurora-more>.planner-calendar'),inner=r('.dashboard-summary-stack .schedule-blueprint-inner');const kids=[...stackEl.children].map(e=>e.getBoundingClientRect());const childGaps=kids.slice(1).map((k,i)=>k.top-kids[i].bottom);return {sameWidth:Math.abs(t.width-w.width)<1&&Math.abs(c.width-w.width)<1,calendarHeight:Math.abs(c.height-t.height)<1,top:Math.abs(t.top-c.top)<1,bottom:Math.abs(w.bottom-c.bottom)<1,innerHeight:Math.abs(inner.height-w.height)<1,childGaps,horizontalGap:c.left-t.right}});
- assert.ok(geometry.sameWidth&&geometry.calendarHeight&&geometry.top&&geometry.bottom&&geometry.innerHeight&&geometry.childGaps.every(x=>Math.abs(x-8)<1)&&Math.abs(geometry.horizontalGap-8)<1,JSON.stringify(geometry));
+ const geometry=await p.evaluate(()=>{const r=s=>document.querySelector(s).getBoundingClientRect(),stackEl=document.querySelector('.dashboard-summary-stack'),t=stackEl.getBoundingClientRect(),w=r('.dashboard-summary-stack>.planner-schedule'),c=r('.aurora-more>.planner-calendar'),inner=r('.dashboard-summary-stack .schedule-blueprint-inner');return {sameWidth:Math.abs(t.width-w.width)<1&&Math.abs(c.width-w.width)<1,calendarHeight:Math.abs(c.height-t.height)<1,top:Math.abs(t.top-c.top)<1,schedTop:Math.abs(w.top-t.top)<1,schedHalf:Math.abs(w.height-(c.height-8)/2)<1,innerHeight:Math.abs(inner.height-w.height)<1,horizontalGap:c.left-t.right}});
+ assert.ok(geometry.sameWidth&&geometry.calendarHeight&&geometry.top&&geometry.schedTop&&geometry.schedHalf&&geometry.innerHeight&&Math.abs(geometry.horizontalGap-8)<1,JSON.stringify(geometry));
  assert.equal(await p.locator('.aurora-more>.planner-calendar h2').textContent(),'Calendar');
 };
 await checkCalendarStack();

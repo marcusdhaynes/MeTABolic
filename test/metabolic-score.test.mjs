@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {fviScore,foodAspects,combineFactors,recoveryScore,interactionModeration,fviReferences} from '../public/metabolic-score.mjs';
+import {fviScore,foodAspects,combineFactors,recoveryScore,interactionModeration,fviReferences,foodLight,foodLights} from '../public/metabolic-score.mjs';
 import {evaluateThreeFactor} from '../public/metabolic-index.mjs';
 import {normalize,totals} from '../public/core.mjs';
 
@@ -116,4 +116,62 @@ test('metabolic score panel has its own 3-column factor grid',()=>{
  // The shared .equation grid expects 5 cells + operator tracks; the panel's
  // 3 cells need their own equal grid or the middle cell is clipped.
  assert.match(css,/#mfi-panel \.equation\{[^}]*grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+});
+
+test('food light mapping: position and reverse-ROYGBIV colour encode the same score',()=>{
+ // No score ("FVI —") -> no light.
+ assert.equal(foodLight(null),null);
+ assert.equal(foodLight(undefined),null);
+ assert.equal(foodLight(NaN),null);
+ // Worst food: red, at the top where the ring's arc starts.
+ const worst=foodLight(0);
+ assert.equal(worst.hue,0);
+ assert.equal(worst.angleDeg,-90);
+ assert.ok(Math.abs(worst.x-120)<1e-9&&Math.abs(worst.y-44)<1e-9);
+ // Best food: violet, arc fully travelled (back at the top, colour tells
+ // it apart from score 0).
+ const best=foodLight(100);
+ assert.equal(best.hue,275);
+ assert.equal(best.angleDeg,270);
+ assert.ok(Math.abs(best.x-120)<1&&Math.abs(best.y-44)<1);
+ // Midpoint: halfway along the arc (bottom of the ring), halfway hue.
+ const mid=foodLight(50);
+ assert.equal(mid.hue,137.5);
+ assert.equal(mid.angleDeg,90);
+ assert.ok(Math.abs(mid.x-120)<1e-9&&Math.abs(mid.y-196)<1e-9);
+ // Both encodings rise monotonically with the score.
+ const seq=[0,25,50,75,100].map(s=>foodLight(s));
+ for(let i=1;i<seq.length;i++){assert.ok(seq[i].hue>seq[i-1].hue);assert.ok(seq[i].angleDeg>seq[i-1].angleDeg)}
+ // Out-of-range scores clamp to the ends.
+ assert.equal(foodLight(140).score,100);
+ assert.equal(foodLight(-5).score,0);
+});
+
+test('food lights: one per scored food, duplicates step inward',()=>{
+ const lights=foodLights([null,50,50,50,undefined]);
+ assert.equal(lights.length,3);
+ assert.deepEqual(lights.map(l=>l.radius),[76,65,54]);
+ assert.ok(lights.every(l=>l.hue===137.5));
+ assert.deepEqual(foodLights([]),[]);
+ assert.deepEqual(foodLights([null]),[]);
+});
+
+test('home layout: TDEE and metabolic panels live in their bubbles, not inline',()=>{
+ const app=readFileSync(new URL('../public/app.mjs',import.meta.url),'utf8');
+ const aurora=readFileSync(new URL('../public/aurora.mjs',import.meta.url),'utf8');
+ // The TDEE dial opens the TDEE window; the Metabolic dial sits in the
+ // tracker (before Streak) and opens the metabolic window.
+ assert.ok(app.includes("'data-tdee-open'"));
+ assert.ok(app.includes("dial('Metabolic'"));
+ assert.ok(app.indexOf("dial('Metabolic'")<app.indexOf("dial('Streak'"));
+ assert.ok(app.includes('data-mfi-bubble'));
+ assert.ok(app.includes('function openTdee()'));
+ assert.ok(app.includes('function openMfiWindow()'));
+ // The summary stack on Home holds only the schedule again (its
+ // pre-v0.2.0 content); neither panel is rendered inline anymore.
+ assert.ok(app.includes("dashboard-summary-stack\">'+planner.schedule()+'</div>"));
+ assert.ok(!app.includes('mfiPanel()+breakdown'));
+ // The hero renders the food-quality lights overlay.
+ assert.ok(aurora.includes('hero-lights'));
+ assert.ok(app.includes('foodLights('));
 });

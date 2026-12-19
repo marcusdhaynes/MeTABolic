@@ -117,3 +117,37 @@ export function combineFactors(raw={}){
  const score=Math.round(100*Math.pow(adjusted.energy*adjusted.recovery*adjusted.nourishment,1/3));
  return {score,factors:{energy:Math.round(100*adjusted.energy),recovery:Math.round(100*adjusted.recovery),nourishment:Math.round(100*adjusted.nourishment)},estimated};
 }
+
+// --- TABs ring food-quality lights -------------------------------------
+// One light per food logged for the selected day, drawn inside the TABs
+// ring (the 240x240 hero viewBox, centre 120,120). A food's Food Value
+// Index score (0-100) drives BOTH encodings the same way, so position and
+// colour always agree:
+//   position — the light sits on an inner circle at angle
+//     theta = -90deg + (score/100) * 360deg, i.e. it starts at the top of
+//     the ring (score 0) and travels clockwise along the ring's arc as the
+//     score rises, ending back at the top at score 100 — the same path
+//     the ring's own progress arc takes.
+//   colour — hue travels the ROYGBIV spectrum in REVERSE: hue =
+//     (score/100) * 275, so score 0 is red (0deg, worst) and score 100 is
+//     violet (275deg, best), passing orange/yellow/green/blue/indigo in
+//     order between.
+// Foods whose FVI score is null ("FVI —") get no light. When several
+// foods share a rounded score, later ones step inward (radius 76, 65,
+// 54, ...) so they stay individually visible instead of stacking into a
+// single dot.
+export function foodLight(score,occurrence=0){
+ if(score===null||score===undefined||!Number.isFinite(score))return null;
+ const s=Math.max(0,Math.min(100,score));
+ const angleDeg=-90+(s/100)*360,rad=angleDeg*Math.PI/180,radius=76-(occurrence%3)*11;
+ return {score:s,angleDeg,hue:(s/100)*275,radius,x:120+radius*Math.cos(rad),y:120+radius*Math.sin(rad)};
+}
+export function foodLights(scores){
+ const seen=new Map(),out=[];
+ for(const score of scores){
+  if(score===null||score===undefined||!Number.isFinite(score))continue;
+  const key=Math.round(score),n=seen.get(key)||0;seen.set(key,n+1);
+  out.push(foodLight(score,n));
+ }
+ return out;
+}
