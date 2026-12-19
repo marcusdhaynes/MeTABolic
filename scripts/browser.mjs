@@ -125,7 +125,7 @@ ok(kind+' saved ingredient chain and quantity persistence');
 // Use the actual Meals route across phone, tablet and desktop dimensions, not
 // only a portrait screenshot. A draft must survive an orientation change.
 const originalMealViewport=p.viewportSize();
-assert.equal(await p.locator('.meal-board > .planner-pool:not(.meal-search-panel) h2').first().textContent(),'Saved');
+assert.equal(await p.locator('.meal-board > .planner-pool:not(.meal-search-panel) h2').first().textContent(),'Favorites');
 assert.equal(await p.locator('.meal-board > .planner-pool:not(.meal-search-panel) > .planner-pool-head small').count(),0);
 assert.equal(await p.locator('.meal-board .planner-note').count(),0);
 
