@@ -46,34 +46,35 @@ function mfiMean(a){const v=a.filter(Number.isFinite);return v.length?v.reduce((
 function mfiClamp(x){return Math.max(0,Math.min(1,x))}
 function fviScore(items,p,daily=false){return fviScoreImpl(items,p,daily)}
 function computeMfi(){
- const p=data.metabolicProfile,dates=[...new Set([...data.foods,...data.moves,...data.water,...data.wellness].map(x=>x.date).filter(d=>d<=selected&&Date.parse(selected)-Date.parse(d)<28*86400000))].sort();
- const series=[[],[],[]];const now=Date.parse(selected);
+ const p=data.metabolicProfile,now=Date.parse(selected),dates=[...new Set([...data.foods,...data.moves,...data.water,...data.wellness].map(x=>x.date).filter(d=>d<=selected&&Number.isFinite(Date.parse(d))))].sort();
+ if(!dates.includes(selected))dates.push(selected);
+ const series=[[],[],[]];
  for(const date of dates){
- const foods=data.foods.filter(x=>x.date===date),moves=data.moves.filter(x=>x.date===date),well=data.wellness.find(x=>x.date===date),water=data.water.filter(x=>x.date===date),plan=metabolicPlan(p,moves),t=totals(foods),f=fviScore(foods,p,true);
- const activity=moves.length?mfiClamp(moves.reduce((n,x)=>n+x.minutes*(x.intensity==='vigorous'?2:x.intensity==='light'?.5:1),0)/(150/7)):well&&Number.isFinite(well.steps)?mfiClamp(well.steps/7000):null;
- // Recovery = sleep duration + sleep quality + hydration (hydration inside
- // Recovery). Sleep quality is a self-answer; unanswered, recoveryScore
- // falls back to the duration score so a value is always produced.
- const fluid=water.length&&p?.waterGoal>0?(water.reduce((n,x)=>n+x.ml,0)+(t.water?.sum||0))/p.waterGoal:null;
- const recovery=recoveryScore({sleepHours:well&&Number.isFinite(well.sleep)?well.sleep:NaN,sleepQuality:well&&Number.isFinite(well.sleepQuality)?well.sleepQuality:NaN,hydration:fluid===null?NaN:fluid});
- const confirmed=date<dayKey()&&(data.intakeConfirmations||[]).some(x=>x.id===date&&x.signature===intakeSignature(data.foods,date));
- // Nourishment "enough food" is measured against the minimum calories the
- // metabolism needs (the plan BMR), not total TDEE.
- const fuel=confirmed&&plan?mfiClamp(t.kcal.sum/Math.max(1,plan.bmr)):null;
- const protein=confirmed&&p?.weight>0&&!t.protein.missing?mfiClamp(t.protein.sum/(p.weight*(moves.length?1.2:.8))):null;
- const nourishment=mfiMean([fuel,protein,confirmed&&f.score!==null?f.score/100:null]);
- const energy=activity;
- [energy,recovery,nourishment].forEach((v,i)=>{if(v!==null&&v!==undefined)series[i].push([v,Math.exp(-Math.max(0,(now-Date.parse(date))/86400000)/[14,3,7][i])])});
+ const foods=data.foods.filter(x=>x.date===date),moves=data.moves.filter(x=>x.date===date),well=data.wellness.find(x=>x.date===date),water=data.water.filter(x=>x.date===date),t=totals(foods),f=fviScore(foods,p,true);
+ const confirmed=(data.intakeConfirmations||[]).some(x=>x.id===date&&x.signature===intakeSignature(data.foods,date));
+ const plan=metabolicPlan(p,moves,confirmed&&!t.kcal.missing?t.kcal.sum:null);
+ const activity=plan?.bmr>0?mfiClamp((plan.tdee/plan.bmr-1)/.65):moves.length?mfiClamp(moves.reduce((n,x)=>n+x.minutes,0)/30):null;
+ const steps=Number.isFinite(well?.steps)?mfiClamp(well.steps/7000):null;
+ const energy=mfiMean([activity,steps]);
+ const sleep=Number.isFinite(well?.sleep)?mfiClamp(well.sleep/7.5):null;
+ const fluid=water.reduce((n,x)=>n+(Number(x.ml)||0),0)+(t.water?.sum||0);
+ // Partial fluid logs establish adequacy only when the target is reached.
+ const hydration=fluid>=(p?.waterGoal||2500)?1:null;
+ const recovery=mfiMean([sleep,hydration]);
+ const ratio=confirmed&&plan?.tdee>0&&!t.kcal.missing?t.kcal.sum/plan.tdee:null;
+ const fuel=ratio===null?null:mfiClamp(ratio/.8);
+ const protein=confirmed&&p?.weight>0&&!t.protein.missing?mfiClamp(t.protein.sum/(p.weight*1.2)):null;
+ const nourishment=mfiMean([fuel,protein,foods.length&&Number.isFinite(f.score)?f.score/100:null]);
+ [energy,recovery,nourishment].forEach((v,i)=>{if(Number.isFinite(v))series[i].push([v,Math.pow(.5,Math.max(0,(now-Date.parse(date))/86400000)/[14,3,7][i])])});
  }
- const raw=series.map(a=>a.length?a.reduce((n,[v,w])=>n+v*w,0)/a.reduce((n,[v,w])=>n+w,0):NaN);
- // Factors interact with each other first (combineFactors), and a missing
- // factor is estimated from the others — the score is always provided
- // whenever any factor has data.
- const combined=combineFactors({energy:raw[0],recovery:raw[1],nourishment:raw[2]});
- const scores=[combined.factors.energy,combined.factors.recovery,combined.factors.nourishment],score=combined.score;
+ const raw=series.map(a=>{const w=a.reduce((n,x)=>n+x[1],0);return w>=.05?a.reduce((n,[v,k])=>n+v*k,0)/w:null});
  const known=raw.filter(Number.isFinite).length;
- const show=v=>v===null||v===undefined?'est.':String(Math.round(v));
- const bubble=(cls,name,v)=>'<div class="mfi-bubble '+cls+'"><small>'+name+'</small><b>'+show(v)+'</b>'+(combined.estimated.includes(name.toLowerCase())?'<small>estimated</small>':'')+'</div>';
+ // Interactions use observed factors only; missing data is not imputed.
+ const adjusted=raw.map((v,i)=>{if(v===null)return null;const others=raw.filter((x,j)=>j!==i&&Number.isFinite(x));return others.length?v*(.85+.15*mfiMean(others)):v});
+ const observed=adjusted.filter(Number.isFinite);
+ const score=observed.length?Math.round(100*Math.pow(observed.reduce((n,v)=>n*Math.max(0,v),1),1/observed.length)):null;
+ const scores=adjusted.map(v=>v===null?null:Math.round(v*100));
+ const combined={estimated:[],factors:{energy:scores[0],recovery:scores[1],nourishment:scores[2]},score};
  const todayFoods=data.foods.filter(x=>x.date===selected);
  const fvi=fviScore(todayFoods,p,true);
  const aspects=fvi.aspects||{};
@@ -86,9 +87,9 @@ function computeMfi(){
 }
 function mfiPanel(){
  const {scores,score,known,fviDash,combined}=computeMfi();
- const show=v=>v===null||v===undefined?'est.':String(Math.round(v));
+ const show=v=>v===null||v===undefined?'—':String(Math.round(v));
  const bubble=(cls,name,v)=>'<div class="mfi-bubble '+cls+'"><small>'+name+'</small><b>'+show(v)+'</b>'+(combined.estimated.includes(name.toLowerCase())?'<small>estimated</small>':'')+'</div>';
- return '<section class="aurora-glass daily-summary mfi-panel-big" id="mfi-panel"><div class="glass-heading"><div><h2>Metabolic Score</h2><small>28-day log estimate · Experimental · QuickRead / Precision</small></div></div><div class="mfi-bubbles" role="img" aria-label="Metabolic score bubble with Energy, Recovery and Nourishment bubbles"><svg class="mfi-links" viewBox="0 0 300 190" preserveAspectRatio="none" aria-hidden="true"><line x1="150" y1="95" x2="150" y2="28"/><line x1="150" y1="95" x2="62" y2="158"/><line x1="150" y1="95" x2="238" y2="158"/></svg><div class="mfi-bubble mfi-center"><small>Score</small><b>'+(score===null?'—':score)+'</b><small>/ 100</small></div>'+bubble('mfi-top','Energy',scores[0])+bubble('mfi-bl','Recovery',scores[1])+bubble('mfi-br','Nourishment',scores[2])+'</div><div class="equation">'+['Energy','Recovery','Nourishment'].map((n,i)=>'<div class="equation-cell"><small>'+n+'</small><b>'+show(scores[i])+'</b></div>').join('')+'</div>'+fviDash+'<details><summary>Data coverage and methodology</summary><p>'+known+' of 3 factors measured directly; any missing factor is estimated from the others, so a score is provided as soon as any factor has data. The factors affect each other first, then the score. Complete intake confirmation is needed for daily nourishment adequacy, measured against minimum needs (BMR). Activity, sleep, sleep quality, hydration and fueling interact; decay rates and scoring are provisional, not clinically validated. QuickRead uses your logs; Precision adds measurements. Neither score measures metabolic function directly.</p></details><button type="button" class="primary" data-mfi-open>QuickRead / Precision</button></section>';
+ return '<section class="aurora-glass daily-summary mfi-panel-big" id="mfi-panel"><div class="glass-heading"><div><h2>Metabolic Score</h2><small>Automatic QuickRead · Fat-loss readiness estimate</small></div></div><div class="mfi-bubbles" role="img" aria-label="Metabolic score bubble with Energy, Recovery and Nourishment bubbles"><svg class="mfi-links" viewBox="0 0 300 190" preserveAspectRatio="none" aria-hidden="true"><line x1="150" y1="95" x2="150" y2="28"/><line x1="150" y1="95" x2="62" y2="158"/><line x1="150" y1="95" x2="238" y2="158"/></svg><div class="mfi-bubble mfi-center"><small>Score</small><b>'+(score===null?'—':score)+'</b><small>/ 100</small></div>'+bubble('mfi-top','Energy',scores[0])+bubble('mfi-bl','Recovery',scores[1])+bubble('mfi-br','Nourishment',scores[2])+'</div><div class="equation">'+['Energy','Recovery','Nourishment'].map((n,i)=>'<div class="equation-cell"><small>'+n+'</small><b>'+show(scores[i])+'</b></div>').join('')+'</div>'+fviDash+'<details><summary>Data coverage and methodology</summary><p>'+known+' of 3 factors available. Missing information is excluded, not penalized. Energy expenditure relative to BMR, recovery and nourishment interact before scoring. Food quality is available from ordinary logs; calorie and protein adequacy require complete intake records. Partial hydration logs cannot establish dehydration. Recent records carry more weight. This is a provisional readiness estimate, not a measurement of metabolic health or a prediction of fat loss. Sustained energy balance determines fat loss.</p></details><button type="button" class="primary" data-mfi-open>Optional Precision measurements</button></section>';
 }
 function mealOverview(){const names=['Breakfast','Lunch','Dinner','Snack'];return '<div class="meal-overview">'+names.map((m,i)=>{const items=data.foods.filter(e=>e.date===selected&&e.meal===m);return '<button data-meal="'+m+'"><span class="meal-glyph">'+icon(['sun','food','moon','leaf'][i])+'</span><span><b>'+m+'</b><small>'+items.length+' logged · '+fmt(totals(items).kcal.sum)+' kcal</small></span><span class="meal-plus">+</span></button>'}).join('')+'</div>'}
 let preferredMeal='Breakfast';
