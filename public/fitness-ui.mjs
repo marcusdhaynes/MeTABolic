@@ -195,7 +195,7 @@ export function createFitness({exerciseIds=()=>[],toggleExercise=()=>false,impor
  let poolObserver=null,observedPool=null,overlayAnimation=null;
  function syncPoolHeight(){
   const r=root(),windowBox=r?.closest('.fitness-search-window'),pool=windowBox?.parentElement.querySelector(':scope > .planner-pool');if(!pool||!windowBox)return;
-  const resize=()=>{if(pool.isConnected&&windowBox.isConnected)windowBox.style.setProperty('--fitness-pool-height',pool.getBoundingClientRect().height+'px')};
+  const resize=()=>{if(pool.isConnected&&windowBox.isConnected){const h=pool.getBoundingClientRect().height+'px';windowBox.style.setProperty('--fitness-pool-height',h);document.querySelector('.aurora-home .meal-board')?.style.setProperty('--meal-search-height',h)}};
   if(observedPool!==pool){poolObserver?.disconnect();observedPool=pool;if('ResizeObserver' in window){poolObserver=new ResizeObserver(resize);poolObserver.observe(pool)}}
   resize();
  }
@@ -244,7 +244,7 @@ export function createFitness({exerciseIds=()=>[],toggleExercise=()=>false,impor
    if(!expanded)return core;
    const matching=g.variants;
    return core+matching.map(x=>{
-    return '<tr class="fit-matrix-leaf fit-filter-result" data-variant="'+esc(x.id)+'"><td colspan="2"><div class="fit-leaf-top"><button type="button" class="fit-leaf-name" data-fit="variant" data-value="'+esc(x.id)+'" aria-haspopup="dialog" title="'+esc(x.name)+'"><span class="fit-accordion-arrow" aria-hidden="true"></span><strong>'+esc(x.name)+'</strong></button>'+scoreBubble((x.ratings||exerciseScores(x)).overall)+'</div></td><td class="fit-star-cell"><button type="button" class="fit-exercise-star" data-fit="save" data-value="'+esc(x.id)+'" aria-label="Save '+esc(x.name)+'" aria-pressed="'+saved.includes(String(x.id))+'">'+(saved.includes(String(x.id))?'★':'☆')+'</button></td></tr>';
+    return '<tr class="fit-matrix-leaf fit-filter-result" data-variant="'+esc(x.id)+'"><td colspan="2"><div class="fit-leaf-top"><button type="button" class="fit-leaf-name" data-drag-kind="exercise" data-drag-id="'+esc(x.id)+'" data-search-exercise="'+esc(JSON.stringify(x))+'" draggable="false" data-fit="variant" data-value="'+esc(x.id)+'" aria-haspopup="dialog" title="'+esc(x.name)+'"><span class="fit-accordion-arrow" aria-hidden="true"></span><strong>'+esc(x.name)+'</strong></button>'+scoreBubble((x.ratings||exerciseScores(x)).overall)+'</div></td><td class="fit-star-cell"><button type="button" class="fit-exercise-star" data-fit="save" data-value="'+esc(x.id)+'" aria-label="Save '+esc(x.name)+'" aria-pressed="'+saved.includes(String(x.id))+'">'+(saved.includes(String(x.id))?'★':'☆')+'</button></td></tr>';
 
 
    }).join('');
