@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {fviScore,foodAspects,combineFactors,recoveryScore,interactionModeration,fviReferences} from '../public/metabolic-score.mjs';
 import {evaluateThreeFactor} from '../public/metabolic-index.mjs';
 import {normalize,totals} from '../public/core.mjs';
@@ -75,4 +76,32 @@ test('QuickRead and Precision both drive the same 3-factor system',()=>{
  const sparse=evaluateThreeFactor({age:30,sleepQuality:'regular'},'QuickRead');
  assert.ok(Number.isFinite(sparse.score));
  assert.ok(sparse.estimated.length>0);
+});
+
+test('FVI dashboard always renders, including the no-food empty state',()=>{
+ const app=readFileSync(new URL('../public/app.mjs',import.meta.url),'utf8');
+ // Regression: the dashboard used to be gated on todayFoods.length, so a
+ // fresh session with nothing logged showed no dashboard at all.
+ assert.ok(!app.includes("todayFoods.length?'<div class=\"fvi-dashboard\""));
+ assert.ok(app.includes('class="fvi-dashboard"'));
+ assert.ok(app.includes('data-fvi-toggle'));
+ assert.ok(app.includes('No food logged for this day yet'));
+ assert.ok(app.includes('fvi-aspects'));
+});
+
+test('bubble placement matches spec: Recovery bottom-left, Nourishment bottom-right',()=>{
+ const app=readFileSync(new URL('../public/app.mjs',import.meta.url),'utf8');
+ const css=readFileSync(new URL('../public/metabolic-score.css',import.meta.url),'utf8');
+ assert.ok(app.includes("bubble('mfi-top','Energy'"));
+ assert.ok(app.includes("bubble('mfi-bl','Recovery'"));
+ assert.ok(app.includes("bubble('mfi-br','Nourishment'"));
+ assert.match(css,/\.mfi-bl\{[^}]*left:/);
+ assert.match(css,/\.mfi-br\{[^}]*right:/);
+});
+
+test('metabolic score panel has its own 3-column factor grid',()=>{
+ const css=readFileSync(new URL('../public/metabolic-score.css',import.meta.url),'utf8');
+ // The shared .equation grid expects 5 cells + operator tracks; the panel's
+ // 3 cells need their own equal grid or the middle cell is clipped.
+ assert.match(css,/#mfi-panel \.equation\{[^}]*grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
 });

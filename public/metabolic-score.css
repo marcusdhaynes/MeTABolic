@@ -20,4 +20,14 @@
 .fvi-bar{display:block;height:6px;border-radius:3px;background:#ffffff22;overflow:hidden}
 .fvi-bar i{display:block;height:100%;background:linear-gradient(90deg,#86cfa6,#62eedb)}
 .food-fvi-badge{color:#aafceb;font-weight:600}
+.fvi-empty{opacity:.75}
+/* Metabolic Score panel layout fix: the shared .equation grid in style.css
+   is built for the TDEE panel's 5 cells plus 10px operator columns. This
+   panel has only 3 factor cells, so the middle cell landed in a 10px
+   operator track and was clipped behind its neighbours. Give the panel its
+   own equal 3-column grid (ID selector outranks the .aurora-home rules). */
+#mfi-panel .equation{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:stretch;margin-top:10px}
+#mfi-panel .equation-cell{min-width:0;height:auto;min-height:57px;padding:9px 4px;gap:4px;align-content:center;justify-items:center}
+#mfi-panel .equation-cell small{white-space:normal;text-align:center;line-height:1.2}
+#mfi-panel .equation-cell b{font-size:clamp(14px,4vw,20px);line-height:1.05}
 
