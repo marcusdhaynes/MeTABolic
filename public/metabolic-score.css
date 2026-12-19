@@ -46,3 +46,14 @@
    the full panel lives here now, not inline on Home. */
 dialog.mfi-window{width:min(94vw,480px)}
 dialog.mfi-window .mfi-panel-big{margin-top:10px}
+/* The TDEE window hosts the breakdown panel outside .aurora-home, where
+   the panel's compact equation layout is normally scoped. Mirror that
+   layout here so the window shows the panel exactly as it was on Home:
+   four equal cells on the first row, the TDEE total spanning the second. */
+.tdee-window .compact-tdee .equation{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:3px;margin:0;padding:0}
+.tdee-window .compact-tdee .equation-cell{grid-column:span 2;display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;align-content:center;align-items:center;justify-items:center;min-height:0;min-width:0;aspect-ratio:auto;padding:1px 2px;gap:0 2px}
+.tdee-window .compact-tdee .equation-cell .glyph{width:14px;height:14px;grid-row:span 2}
+.tdee-window .compact-tdee .equation-cell small{font-size:10px;line-height:1}
+.tdee-window .compact-tdee .equation-cell b{font-size:13px;line-height:1.15}
+.tdee-window .compact-tdee .equation-total{grid-column:1/-1;grid-row:2;grid-template-columns:auto auto auto;grid-template-rows:1fr;justify-content:center;gap:5px}
+.tdee-window .compact-tdee .equation-total .glyph{grid-row:1}
