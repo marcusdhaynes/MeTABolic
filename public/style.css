@@ -2525,3 +2525,8 @@ dialog.meal-chain-dialog{max-width:min(92vw,680px)}
 :root[data-page=today]:not([data-plan-screen]) .aurora-home .aurora-hero.ring{height:calc(var(--arc-center)*2)}
 .workout-board .exercise-tcg[data-drag-kind]{cursor:grab}
 .workout-board .exercise-tcg[data-drag-kind] .exercise-tcg-main{cursor:zoom-in}
+
+/* Shared meal/workout library geometry and direct exercise dragging. */
+.aurora-home .meal-board>.planner-pool{padding:4px;gap:3px;margin-block:0;min-height:var(--meal-search-height);box-sizing:border-box}
+.fitness-search-window .fit-core-scroll .fit-leaf-name[data-search-exercise]{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.fitness-search-window .fit-leaf-name[data-search-exercise]:active{cursor:grabbing}
