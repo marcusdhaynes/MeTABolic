@@ -63,7 +63,10 @@ export function muscleSide(view,mirror){return (view==='Front'?!mirror:mirror)?'
 export function anatomySelectionKeys(muscle,side,scope='pairs'){
  if(!sideNames.includes(side)||!Object.values(ANATOMY_GROUPS).flat().includes(muscle))return [];
  if(scope==='singles')return [muscle+'|'+side];
- const muscles=scope==='groups'?ANATOMY_GROUPS[muscleGroup(muscle)]||[muscle]:[muscle];
+ const region=muscleGroup(muscle);
+ // Groups select broad training regions; pairs select only the clicked muscle bilaterally.
+ const broad={Arms:[...ANATOMY_GROUPS.Arms,...ANATOMY_GROUPS.Shoulders],Shoulders:[...ANATOMY_GROUPS.Arms,...ANATOMY_GROUPS.Shoulders],Chest:ANATOMY_GROUPS.Chest,Back:[...ANATOMY_GROUPS.Back,...ANATOMY_GROUPS.Neck],Neck:[...ANATOMY_GROUPS.Back,...ANATOMY_GROUPS.Neck],Core:[...ANATOMY_GROUPS.Core,'lower back'],'Legs & Hips':ANATOMY_GROUPS['Legs & Hips']};
+ const muscles=scope==='groups'?broad[region]||[muscle]:[muscle];
  return muscles.flatMap(m=>sideNames.map(s=>m+'|'+s));
 }
 // Source catalog records muscle groups, not anatomical laterality. Never assume
