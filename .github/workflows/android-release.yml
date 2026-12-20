@@ -1,11 +1,18 @@
 name: Android full release APK
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'public/**'
+      - 'native/mobile/**'
+      - 'scripts/**'
+      - '.github/workflows/android-release.yml'
 permissions:
   contents: write
 concurrency:
-  group: android-release-${{ github.sha }}
-  cancel-in-progress: false
+  group: android-release-main
+  cancel-in-progress: true
 jobs:
   apk:
     runs-on: ubuntu-24.04
