@@ -1,5 +1,10 @@
-import pathlib,sys,xml.etree.ElementTree as ET,plistlib
+import pathlib,sys,xml.etree.ElementTree as ET,plistlib,re
 if sys.argv[1]=='android':
+ variables=pathlib.Path('android/variables.gradle')
+ source=variables.read_text()
+ source,count=re.subn(r'(minSdkVersion\s*=\s*)\d+',r'\g<1>26',source)
+ assert count, 'Android minimum SDK setting missing'
+ variables.write_text(source)
  p=pathlib.Path('android/app/src/main/AndroidManifest.xml');ET.register_namespace('android','http://schemas.android.com/apk/res/android');tree=ET.parse(p);root=tree.getroot();key='{http://schemas.android.com/apk/res/android}name'
  if not any(x.get(key)=='android.permission.CAMERA' for x in root.findall('uses-permission')):ET.SubElement(root,'uses-permission',{key:'android.permission.CAMERA'})
  for permission in ['android.permission.INTERNET','android.permission.REQUEST_INSTALL_PACKAGES','android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION']:
