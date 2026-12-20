@@ -2551,3 +2551,11 @@ dialog.workout-deck-viewer{height:min(620px,calc(100dvh - 32px));inset:0}
 .aurora-home .meal-search-panel #food-search-options .food-filter-group input[type=checkbox]{flex:none;min-height:0;width:15px;height:15px}
 .aurora-home .meal-search-panel #food-search-options .food-filter-group legend{font-size:12px}
 .aurora-home .meal-search-panel #food-search-options-toggle[aria-expanded=true] .glyph{transform:none}
+
+/* Five equally spaced bubbles when TDEE is hidden; six retain original arc. */
+.aurora-home .four-dials[data-dial-count="5"] .aurora-dial:nth-child(1){--arc-x:-0.90630779;--arc-y:-0.42261826}
+.aurora-home .four-dials[data-dial-count="5"] .aurora-dial:nth-child(2){--arc-x:-0.84339145;--arc-y:0.53729961}
+.aurora-home .four-dials[data-dial-count="5"] .aurora-dial:nth-child(3){--arc-x:0.00000000;--arc-y:1.00000000}
+.aurora-home .four-dials[data-dial-count="5"] .aurora-dial:nth-child(4){--arc-x:0.84339145;--arc-y:0.53729961}
+.aurora-home .four-dials[data-dial-count="5"] .aurora-dial:nth-child(5){--arc-x:0.90630779;--arc-y:-0.42261826}
+.aurora-home .four-dials[data-dial-count="5"] .aurora-dial:first-child .dial-face small{display:block}
