@@ -1,7 +1,7 @@
 import {FRUITS,shapeName,metabolicPlan} from './metabolism.mjs';
 let serial=0;
 const safe=n=>Number.isFinite(n)?n:0, clamp=n=>Math.max(0,Math.min(1,safe(n)));
-export function fviFill(score){if(!Number.isFinite(score))return null;const stops=[[239,116,132],[244,166,112],[244,220,142],[111,220,163],[109,190,249],[142,151,244],[202,154,244]],p=clamp(score/100)*6,i=Math.min(5,Math.floor(p)),t=p-i;return '#'+stops[i].map((v,j)=>Math.round(v+(stops[i+1][j]-v)*t).toString(16).padStart(2,'0')).join('')}
+export function fviFill(score){if(!Number.isFinite(score))return null;const stops=[[220,65,54],[244,143,65],[244,220,142],[111,220,163],[70,205,207],[75,165,245],[38,105,235]],p=clamp(score/100)*6,i=Math.min(5,Math.floor(p)),t=p-i;return '#'+stops[i].map((v,j)=>Math.round(v+(stops[i+1][j]-v)*t).toString(16).padStart(2,'0')).join('')}
 function foodArc(path,ratio,foods){
  const total=foods.reduce((sum,food)=>sum+Math.max(0,Number(food.share)||0),0),scale=Math.max(1,total),end=100*clamp(ratio),rows=[];let cursor=0;
  for(const food of foods){const width=Math.min(100-cursor,Math.max(0,Number(food.share)||0)*100/scale);if(width<=0)continue;rows.push({start:cursor,end:cursor+width,color:fviFill(food.score)||'#6bd9ff'});cursor+=width;if(cursor>=100)break}
