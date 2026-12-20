@@ -171,7 +171,10 @@ test('home layout: TDEE and metabolic panels live in their bubbles, not inline',
  // pre-v0.2.0 content); neither panel is rendered inline anymore.
  assert.ok(app.includes("dashboard-summary-stack\">'+planner.schedule()+'</div>"));
  assert.ok(!app.includes('mfiPanel()+breakdown'));
- // The hero renders the food-quality lights overlay.
- assert.ok(aurora.includes('hero-lights'));
- assert.ok(app.includes('foodLights('));
+ // The hero uses food-specific FVI colors proportional to TAB usage, without floating lights.
+ assert.ok(aurora.includes('function foodArc('));
+ assert.ok(aurora.includes('fviFill(food.score)'));
+ assert.ok(app.includes('share:Math.max(0,Number(e.nutrients?.kcal)||0)/goal'));
+ assert.ok(!aurora.includes('hero-lights'));
+ assert.ok(!app.includes('foodLights('));
 });
