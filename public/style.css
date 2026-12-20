@@ -2530,3 +2530,7 @@ dialog.meal-chain-dialog{max-width:min(92vw,680px)}
 .aurora-home .meal-board>.planner-pool{padding:4px;gap:3px;margin-block:0;min-height:var(--meal-search-height);box-sizing:border-box}
 .fitness-search-window .fit-core-scroll .fit-leaf-name[data-search-exercise]{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
 .fitness-search-window .fit-leaf-name[data-search-exercise]:active{cursor:grabbing}
+
+/* Shared detail-window viewport gutters; deck content scrolls within the same compact frame. */
+dialog.food-serving-dialog,dialog.exercise-tcg-legend.tcg-collector,dialog.workout-deck-viewer{box-sizing:border-box;width:min(calc(100vw - 32px),500px);max-width:calc(100vw - 32px);max-height:min(calc(100dvh - 32px),820px);padding:10px;margin:auto}
+dialog.workout-deck-viewer{height:min(620px,calc(100dvh - 32px));inset:0}
