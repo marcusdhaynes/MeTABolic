@@ -22,7 +22,7 @@ test('anatomy scopes maintain independent sides across front and back and conser
  assert.equal(muscleSide('Front',true),'left');assert.equal(muscleSide('Back',false),'left');
  assert.deepEqual(anatomySelectionKeys('biceps','left','singles'),['biceps|left']);
  assert.deepEqual(anatomySelectionKeys('biceps','left','pairs'),['biceps|left','biceps|right']);
- assert.equal(anatomySelectionKeys('biceps','left','groups').length,6);
+ assert.equal(anatomySelectionKeys('biceps','left','groups').length,8);assert.deepEqual(anatomySelectionKeys('biceps','left','groups'),['biceps','triceps','forearms','shoulders'].flatMap(m=>[m+'|left',m+'|right']));
  let s=applyAnatomySelection({},anatomySelectionKeys('biceps','left','singles'),'target');
  assert.deepEqual(s,{'biceps|left':'target'});
  s=applyAnatomySelection(s,anatomySelectionKeys('biceps','right','singles'),'avoid');
