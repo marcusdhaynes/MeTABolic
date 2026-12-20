@@ -2562,3 +2562,12 @@ dialog.workout-deck-viewer{height:min(620px,calc(100dvh - 32px));inset:0}
 
 /* Food filter labels must retain Title Case regardless of inherited dashboard typography. */
 #food-search-options,#food-search-options label,#food-search-options legend,#food-search-options select,#food-search-options option,#food-search-options button,#food-search-options small{ text-transform:capitalize!important; }
+
+/* Consistent section heading scale across meal and fitness panels. */
+.aurora-home .meal-board .planner-head h2,#fitness-workouts .workout-board .planner-head h2{font-size:14px;font-weight:700;line-height:1.15}
+.aurora-home .meal-board .planner-head .planner-emblem,#fitness-workouts .workout-board .planner-head .planner-emblem{box-sizing:border-box;width:28px;height:28px;min-width:28px;flex:0 0 28px;border-radius:9px}
+.aurora-home .meal-board .planner-head .planner-emblem svg,#fitness-workouts .workout-board .planner-head .planner-emblem svg{width:18px;height:18px;stroke-width:1.7}
+.schedule-blueprint .schedule-week-nav small{font-size:3.15cqw;font-weight:750;letter-spacing:0}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .schedule-week-nav small{font-size:2.9cqw;font-weight:750;letter-spacing:-.02em}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .planner-schedule-title{left:38%;right:3%;gap:.4cqw}
+.aurora-home .dashboard-summary-stack .schedule-blueprint .planner-head{right:63%}
