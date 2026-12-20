@@ -35,29 +35,47 @@ export const FVI_LIMITS={sodium:2300,saturatedFat:2000*.1/9,addedSugar:2000*.1/4
 // multiplied down by up to a further 25%, scaled by their average excess.
 // Sugar alone, fat alone or salt alone only ever earns its own independent
 // penalty — the combination is worse than the sum of its parts.
-export function interactionModeration(t,scale){
- const excess={
-  sugar:t.addedSugar&&!t.addedSugar.missing?Math.max(0,t.addedSugar.sum/(FVI_LIMITS.addedSugar*scale)-1):null,
-  fat:t.saturatedFat&&!t.saturatedFat.missing?Math.max(0,t.saturatedFat.sum/(FVI_LIMITS.saturatedFat*scale)-1):null,
-  salt:t.sodium&&!t.sodium.missing?Math.max(0,t.sodium.sum/(FVI_LIMITS.sodium*scale)-1):null};
- if(excess.sugar===null||excess.fat===null||excess.salt===null)return {factor:1,excess};
- const avg=(excess.sugar+excess.fat+excess.salt)/3;
- return {factor:avg>0?1-.25*Math.min(1,avg):1,excess};
+// FVI v2: weighted nutrient density, conservative missing-data estimates,
+// independent excess penalties and explicit combined excess interaction.
+const FVI_GROUPS=[
+ [.22,['protein']], [.18,['fiber']], [.22,['vitaminC','vitaminD','vitaminB12','folate','vitaminA','vitaminE','vitaminK','thiamin','riboflavin','niacin','pantothenicAcid','vitaminB6','biotin','choline']],
+ [.22,['calcium','iron','magnesium','potassium','zinc','phosphorus','copper','manganese','selenium','iodine','chloride','fluoride','chromium','molybdenum']],
+ [.08,['linoleicAcid','alphaLinolenicAcid']], [.06,['histidine','isoleucine','leucine','lysine','methionine','phenylalanine','threonine','tryptophan','valine']], [.02,['water']]
+];
+function excesses(t,scale){
+ const known=k=>t[k]&&!t[k].missing?t[k].sum:null;
+ const sugar=known('addedSugar'),total=known('sugar');
+ // Total sugar alone cannot distinguish fruit/milk sugars from added sugar.
+ const proxy=sugar===null&&total!==null?Math.max(0,total-50*scale)*.5:null;
+ return Object.fromEntries(Object.entries(FVI_LIMITS).map(([k,limit])=>{const v=k==='addedSugar'?(sugar??proxy):known(k);return [k,v===null?null:Math.max(0,v/(limit*scale)-1)]}));
 }
-
+export function interactionModeration(t,scale){
+ const e=excesses(t,scale),v=[e.addedSugar,e.saturatedFat,e.sodium];
+ return {factor:v.every(x=>x!==null&&x>0)?1-.25*Math.min(1,v.reduce((a,b)=>a+b,0)/3):1,excess:{sugar:v[0],fat:v[1],salt:v[2]}};
+}
+function moderationScore(t,scale){
+ const e=excesses(t,scale),weights={addedSugar:.32,saturatedFat:.26,sodium:.24,transFat:.18};
+ let penalty=0;
+ for(const [k,w] of Object.entries(weights))penalty+=w*(e[k]===null?.10:1-Math.exp(-e[k]));
+ return clamp01((1-penalty)*interactionModeration(t,scale).factor);
+}
 export function fviScore(items,p,daily=false){
  if(!items?.length)return {score:null,coverage:0,aspects:{}};
  const refs=fviReferences(p),t=totals(items),k=t.kcal.sum,scale=daily?1:k/2000;
  if(t.kcal.missing||!(scale>0))return {score:null,coverage:0,aspects:{}};
  const ratio=key=>t[key]&&!t[key].missing?clamp01(t[key].sum/(refs[key]*scale)):null;
- const vals=Object.keys(refs).map(ratio).filter(Number.isFinite);
- const penalties=Object.entries(FVI_LIMITS).filter(([key])=>t[key]&&!t[key].missing).map(([key,target])=>clamp01(1-Math.max(0,t[key].sum/(target*scale)-1)));
- const adequacy=mean(vals);
- let moderation=mean(penalties);
- const interaction=interactionModeration(t,scale);
- if(moderation!==null)moderation=clamp01(moderation*interaction.factor);
- const score=adequacy===null||vals.length<3?null:Math.round(100*(moderation===null?adequacy:Math.sqrt(adequacy*moderation)));
- return {score,coverage:vals.length/Object.keys(refs).length,interaction:interaction.factor,aspects:foodAspects(items,p,daily)};
+ const vals=Object.keys(refs).map(ratio).filter(Number.isFinite),coverage=vals.length/Object.keys(refs).length;
+ let adequacy=0;
+ for(const [weight,keys] of FVI_GROUPS){
+  const known=keys.map(ratio).filter(Number.isFinite),avg=mean(known);
+  // Unknown is not zero, but cannot earn full credit. Protein can inform
+  // missing amino-acid estimates without assuming complete protein quality.
+  const prior=keys[0]==='histidine'?Math.min(.65,(ratio('protein')??.2)*.65):Math.min(.35,(avg??.2)*.6);
+  adequacy+=weight*(known.reduce((a,b)=>a+b,0)+(keys.length-known.length)*prior)/keys.length;
+ }
+ const moderation=moderationScore(t,scale),interaction=interactionModeration(t,scale);
+ const score=vals.length<3?null:Math.round(100*clamp01(adequacy)*moderation);
+ return {score,coverage,interaction:interaction.factor,aspects:foodAspects(items,p,daily)};
 }
 
 // Aspect breakdown for the FVI dashboard: each aspect is the mean adequacy
@@ -69,9 +87,7 @@ export function foodAspects(items,p,daily=false){
  if(t.kcal.missing||!(scale>0))return {};
  const ratio=key=>t[key]&&!t[key].missing?clamp01(t[key].sum/(refs[key]*scale)):null;
  const group=keys=>{const v=keys.map(ratio).filter(Number.isFinite);return v.length?Math.round(100*mean(v)):null};
- const penalties=Object.entries(FVI_LIMITS).filter(([key])=>t[key]&&!t[key].missing).map(([key,target])=>clamp01(1-Math.max(0,t[key].sum/(target*scale)-1)));
- let moderation=mean(penalties);
- if(moderation!==null)moderation=clamp01(moderation*interactionModeration(t,scale).factor);
+ const moderation=moderationScore(t,scale);
  return {
   'Protein & Amino Acids':group(['protein','histidine','isoleucine','leucine','lysine','methionine','phenylalanine','threonine','tryptophan','valine']),
   'Fiber':group(['fiber']),
