@@ -1,6 +1,6 @@
 export const scopes=['steps','sleep','restingHeartRate','weight'];
 export function sleepHours(samples){
- const spans=samples.filter(s=>['asleep','deep','light','rem','core','asleepUnspecified','asleepCore','asleepDeep','asleepREM'].includes(s.sleepStage??s.stage)).map(s=>[Date.parse(s.startDate),Date.parse(s.endDate)]).filter(([a,b])=>Number.isFinite(a)&&b>a).sort((a,b)=>a[0]-b[0]);
+ const spans=samples.filter(s=>['asleep','deep','light','rem','core','asleepUnspecified','asleepCore','asleepDeep','asleepREM','sleeping'].includes(s.sleepState??s.sleepStage??s.stage)).map(s=>[Date.parse(s.startDate),Date.parse(s.endDate)]).filter(([a,b])=>Number.isFinite(a)&&b>a).sort((a,b)=>a[0]-b[0]);
  let total=0,end=-Infinity;for(const [a,b] of spans){total+=Math.max(0,b-Math.max(a,end));end=Math.max(end,b)}return spans.length?Math.min(24,total/3600000):null;
 }
 export async function readDaily(health,date){
