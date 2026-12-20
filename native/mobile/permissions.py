@@ -4,6 +4,9 @@ if sys.argv[1]=='android':
  if not any(x.get(key)=='android.permission.CAMERA' for x in root.findall('uses-permission')):ET.SubElement(root,'uses-permission',{key:'android.permission.CAMERA'})
  for permission in ['android.permission.INTERNET','android.permission.REQUEST_INSTALL_PACKAGES','android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION']:
   if not any(x.get(key)==permission for x in root.findall('uses-permission')):ET.SubElement(root,'uses-permission',{key:permission})
+ for permission in ['READ_STEPS','READ_SLEEP','READ_RESTING_HEART_RATE','READ_WEIGHT']:
+  name='android.permission.health.'+permission
+  if not any(x.get(key)==name for x in root.findall('uses-permission')):ET.SubElement(root,'uses-permission',{key:name})
  app=root.find('application')
  ET.SubElement(app,'receiver',{key:'.MetabolicInstallReceiver','{http://schemas.android.com/apk/res/android}exported':'false'})
  tree.write(p,encoding='utf-8',xml_declaration=True)
@@ -81,3 +84,18 @@ class MetabolicBridgeViewController: CAPBridgeViewController {
     }
 }
 ''')
+
+if sys.argv[1]=='ios':
+ p=pathlib.Path('ios/App/App/Info.plist');d=plistlib.loads(p.read_bytes())
+ d['NSHealthShareUsageDescription']='Import steps, sleep, resting heart rate and weight with your permission.'
+ d['NSHealthUpdateUsageDescription']='MeTABolic requests read access only.'
+ p.write_bytes(plistlib.dumps(d))
+ ent=pathlib.Path('ios/App/App/App.entitlements')
+ values=plistlib.loads(ent.read_bytes()) if ent.exists() else {}
+ values['com.apple.developer.healthkit']=True
+ ent.write_bytes(plistlib.dumps(values))
+ project=pathlib.Path('ios/App/App.xcodeproj/project.pbxproj')
+ source=project.read_text()
+ if 'CODE_SIGN_ENTITLEMENTS = App/App.entitlements;' not in source:
+  source=source.replace('INFOPLIST_FILE = App/Info.plist;', 'CODE_SIGN_ENTITLEMENTS = App/App.entitlements;\n\t\t\t\tINFOPLIST_FILE = App/Info.plist;')
+  project.write_text(source)
