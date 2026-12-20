@@ -8,9 +8,9 @@ function foodArc(path,ratio,foods){
  if(!rows.length||end<=0)return '';
  const rgb=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));
  const mix=(a,b,t)=>'#'+rgb(a).map((v,i)=>Math.round(v+(rgb(b)[i]-v)*t).toString(16).padStart(2,'0')).join('');
- const colorAt=x=>{let i=rows.findIndex(r=>x<=r.end);if(i<0)i=rows.length-1;const r=rows[i],prev=rows[i-1],next=rows[i+1];if(prev){const w=Math.min(1.5,(r.end-r.start)/3,(prev.end-prev.start)/3);if(w>0&&x<r.start+w)return mix(prev.color,r.color,.5+(x-r.start)/(2*w))}if(next){const w=Math.min(1.5,(r.end-r.start)/3,(next.end-next.start)/3);if(w>0&&x>r.end-w)return mix(r.color,next.color,.5+(x-r.end)/(2*w))}return r.color};
+ const colorAt=x=>{let i=rows.findIndex(r=>x<=r.end);if(i<0)i=rows.length-1;const r=rows[i],prev=rows[i-1],next=rows[i+1];if(prev){const w=Math.min(6,(r.end-r.start)/3,(prev.end-prev.start)/3);if(w>0&&x<r.start+w)return mix(prev.color,r.color,.5+(x-r.start)/(2*w))}if(next){const w=Math.min(6,(r.end-r.start)/3,(next.end-next.start)/3);if(w>0&&x>r.end-w)return mix(r.color,next.color,.5+(x-r.end)/(2*w))}return r.color};
  const count=Math.max(1,Math.ceil(end*8)),step=end/count;let out='';
- for(let i=0;i<count;i++){const start=i*step,len=Math.min(end-start,step+.025),color=colorAt(start+step/2);out+='<path d="'+path+'" pathLength="100" fill="none" stroke="'+color+'" stroke-width="10" stroke-linecap="butt" stroke-dasharray="0 '+start+' '+len+' '+(100-start-len)+'" style="stroke:'+color+'!important;stroke-dasharray:0 '+start+' '+len+' '+(100-start-len)+'!important"/>'}
+ for(let i=0;i<count;i++){const start=i*step,len=Math.min(end-start,step+.12),color=colorAt(start+step/2);out+='<path d="'+path+'" pathLength="100" fill="none" stroke="'+color+'" stroke-width="10" stroke-linecap="butt" stroke-dasharray="'+len+' 100" stroke-dashoffset="'+(-start)+'" style="stroke:'+color+'!important;stroke-dasharray:'+len+' 100!important;stroke-dashoffset:'+(-start)+'!important"/>'}
  return out;
 }
 export function shapeSVG(shape='circle',ratio=0,mini=false,fvi=null){
