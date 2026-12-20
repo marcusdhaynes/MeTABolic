@@ -3,14 +3,15 @@ let serial=0;
 const safe=n=>Number.isFinite(n)?n:0, clamp=n=>Math.max(0,Math.min(1,safe(n)));
 export function fviFill(score){if(!Number.isFinite(score))return null;const stops=[[239,116,132],[244,166,112],[244,220,142],[111,220,163],[109,190,249],[142,151,244],[202,154,244]],p=clamp(score/100)*6,i=Math.min(5,Math.floor(p)),t=p-i;return '#'+stops[i].map((v,j)=>Math.round(v+(stops[i+1][j]-v)*t).toString(16).padStart(2,'0')).join('')}
 function foodArc(path,ratio,foods){
- const end=100*clamp(ratio),rows=[];let cursor=0;
- for(const food of foods){const width=Math.min(100-cursor,Math.max(0,Number(food.share)||0)*100);if(width<=0)continue;rows.push({start:cursor,end:cursor+width,color:fviFill(food.score)||'#6bd9ff'});cursor+=width;if(cursor>=100)break}
+ const total=foods.reduce((sum,food)=>sum+Math.max(0,Number(food.share)||0),0),scale=Math.max(1,total),end=100*clamp(ratio),rows=[];let cursor=0;
+ for(const food of foods){const width=Math.min(100-cursor,Math.max(0,Number(food.share)||0)*100/scale);if(width<=0)continue;rows.push({start:cursor,end:cursor+width,color:fviFill(food.score)||'#6bd9ff'});cursor+=width;if(cursor>=100)break}
  if(!rows.length||end<=0)return '';
  const rgb=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));
  const mix=(a,b,t)=>'#'+rgb(a).map((v,i)=>Math.round(v+(rgb(b)[i]-v)*t).toString(16).padStart(2,'0')).join('');
  const colorAt=x=>{let i=rows.findIndex(r=>x<=r.end);if(i<0)i=rows.length-1;const r=rows[i],prev=rows[i-1],next=rows[i+1];if(prev){const w=Math.min(6,(r.end-r.start)/3,(prev.end-prev.start)/3);if(w>0&&x<r.start+w)return mix(prev.color,r.color,.5+(x-r.start)/(2*w))}if(next){const w=Math.min(6,(r.end-r.start)/3,(next.end-next.start)/3);if(w>0&&x>r.end-w)return mix(r.color,next.color,.5+(x-r.end)/(2*w))}return r.color};
  const count=Math.max(1,Math.ceil(end*8)),step=end/count;let out='';
  for(let i=0;i<count;i++){const start=i*step,len=Math.min(end-start,step+.12),color=colorAt(start+step/2);out+='<path d="'+path+'" pathLength="100" fill="none" stroke="'+color+'" stroke-width="10" stroke-linecap="butt" stroke-dasharray="'+len+' 100" stroke-dashoffset="'+(-start)+'" style="stroke:'+color+'!important;stroke-dasharray:'+len+' 100!important;stroke-dashoffset:'+(-start)+'!important"/>'}
+ if(total>1){const boundary=100/total;out+='<path class="tabs-limit-marker" d="'+path+'" pathLength="100" fill="none" stroke="#f4f8ff" stroke-width="14" stroke-linecap="butt" stroke-dasharray=".55 100" stroke-dashoffset="'+(-boundary+.275)+'" style="stroke:#f4f8ff!important;stroke-dasharray:.55 100!important;stroke-dashoffset:'+(-boundary+.275)+'!important"/>'}
  return out;
 }
 export function shapeSVG(shape='circle',ratio=0,mini=false,fvi=null){
