@@ -2559,3 +2559,6 @@ dialog.workout-deck-viewer{height:min(620px,calc(100dvh - 32px));inset:0}
 .aurora-home .four-dials[data-dial-count="5"] .aurora-dial:nth-child(4){--arc-x:0.84339145;--arc-y:0.53729961}
 .aurora-home .four-dials[data-dial-count="5"] .aurora-dial:nth-child(5){--arc-x:0.90630779;--arc-y:-0.42261826}
 .aurora-home .four-dials[data-dial-count="5"] .aurora-dial:first-child .dial-face small{display:block}
+
+/* Food filter labels must retain Title Case regardless of inherited dashboard typography. */
+#food-search-options,#food-search-options label,#food-search-options legend,#food-search-options select,#food-search-options option,#food-search-options button,#food-search-options small{ text-transform:capitalize!important; }
