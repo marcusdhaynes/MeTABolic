@@ -17,6 +17,7 @@ jobs:
         with:
           name: sur-bundle
           path: sur/dist/sur-bundle.tar.gz
+          if-no-files-found: error
   android:
     needs: bundle
     runs-on: ubuntu-24.04
@@ -30,6 +31,7 @@ jobs:
         with:
           name: sur-android-apk
           path: sur/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
   desktop:
     needs: bundle
     strategy:
@@ -50,6 +52,7 @@ jobs:
         with:
           name: ${{ matrix.artifact }}
           path: sur/desktop/dist/*
+          if-no-files-found: error
   ios-unsigned:
     needs: bundle
     runs-on: macos-latest
@@ -62,3 +65,4 @@ jobs:
         with:
           name: sur-ios-unsigned
           path: sur/ios/build/*.ipa
+          if-no-files-found: error

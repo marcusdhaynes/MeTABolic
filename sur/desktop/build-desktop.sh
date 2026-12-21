@@ -2,10 +2,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 OS=$(uname -s)
+# Real interpreter test: windows-latest `python3` can be a hanging stub.
+PY=python3; "$PY" -c 'import sys' >/dev/null 2>&1 || PY=python
 mkdir -p sur/dist/bundle && tar -xzf sur/dist/sur-bundle.tar.gz -C sur/dist/bundle
 mkdir -p sur/desktop-tauri/bundled && cp -R sur/dist/bundle/interface/. sur/desktop-tauri/bundled/
 cp sur/dist/bundle/bundled-release.json sur/desktop-tauri/bundled/
-python3 -c "import base64,pathlib;p=pathlib.Path('sur/desktop-tauri/src-tauri/icons');(p/'icon.png').write_bytes(base64.b64decode((p/'icon.png.b64').read_text()))" || python -c "import base64,pathlib;p=pathlib.Path('sur/desktop-tauri/src-tauri/icons');(p/'icon.png').write_bytes(base64.b64decode((p/'icon.png.b64').read_text()))"
+"$PY" -c "import base64,pathlib;p=pathlib.Path('sur/desktop-tauri/src-tauri/icons');(p/'icon.png').write_bytes(base64.b64decode((p/'icon.png.b64').read_text()))"
 if [ "$OS" = Linux ]; then
   sudo apt-get update
   sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
@@ -25,9 +27,8 @@ case "$OS" in Linux) L=linux-x64;; Darwin) L=macos-$(uname -m);; *) L=windows-x6
 D="sur/desktop/dist/MeTABolic-$L-unsigned-portable"; mkdir -p "$D"
 cp "$EXE" "$D/"; cp -R sur/desktop-tauri/bundled "$D/bundled"
 printf 'MeTABolic SUR container, unsigned CI build. Universal bundle bundled/; signed updates inside container.\n' > "$D/README.txt"
-python3 -c "import shutil,sys;shutil.make_archive(sys.argv[1],'zip','sur/desktop/dist',sys.argv[2])" "$D" "$(basename $D)" || python -c "import shutil,sys;shutil.make_archive(sys.argv[1],'zip','sur/desktop/dist',sys.argv[2])" "$D" "$(basename $D)"
+"$PY" -c "import shutil,sys;shutil.make_archive(sys.argv[1],'zip','sur/desktop/dist',sys.argv[2])" "$D" "$(basename "$D")"
 rm -rf "$D"; ls -l sur/desktop/dist/
 # --- Artifact verification: green CI must mean the app is IN the zip. ---
 # Zip entry names use '/' on every OS (zipfile), Windows included.
-if python3 --version >/dev/null 2>&1; then PY=python3; else PY=python; fi
 "$PY" sur/tools/verify-artifact.py zip "$D.zip" --require '/metabolic-sur(\.exe)?$' --require '/bundled/index\.html$' --require '/bundled/bundled-release\.json$' --forbid '/bundled/sw\.js$'
