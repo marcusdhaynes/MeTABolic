@@ -16,6 +16,7 @@
   var pending = new Map(), seq = 0;
   window.__surHealthResolve = function (id, json) {
     var p = pending.get(id); if (!p) return; pending.delete(id);
+    if (p.timer) clearTimeout(p.timer);
     try {
       var r = typeof json === 'string' ? JSON.parse(json) : json;
       if (r && r.ok) p.resolve(r.value); else p.reject(new Error((r && r.error) || 'health bridge error'));
@@ -36,14 +37,15 @@
     }
     var id = 'h' + (++seq);
     return new Promise(function (resolve, reject) {
-      pending.set(id, { resolve: resolve, reject: reject });
-      setTimeout(function () {
+      var entry = { resolve: resolve, reject: reject, timer: null };
+      entry.timer = setTimeout(function () {
         if (pending.delete(id)) reject(new Error('health bridge timeout: ' + method));
       }, 60000);
+      pending.set(id, entry);
       try {
         if (t === 'android') window.SurHealthNative.call(id, method, JSON.stringify(args || {}));
         else window.webkit.messageHandlers.surHealth.postMessage({ id: id, method: method, args: args || {} });
-      } catch (e) { pending.delete(id); reject(e); }
+      } catch (e) { pending.delete(id); clearTimeout(entry.timer); reject(e); }
     });
   }
   var Health = {
