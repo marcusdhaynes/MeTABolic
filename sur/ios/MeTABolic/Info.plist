@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleDisplayName</key><string>MeTABolic</string>
+<key>CFBundleName</key><string>MeTABolic</string>
+<key>CFBundleShortVersionString</key><string>1.0.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>LSRequiresIPhoneOS</key><true/>
+<key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
+<key>UILaunchStoryboardName</key><string></string>
+<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
+<key>NSCameraUsageDescription</key><string>Scan food barcodes when you choose to use the camera.</string>
+<key>NSHealthShareUsageDescription</key><string>Import activity, workouts, sleep, heart measurements, oxygen saturation and body measurements with your permission.</string>
+<key>NSHealthUpdateUsageDescription</key><string>MeTABolic requests read access only.</string>
+</dict></plist>

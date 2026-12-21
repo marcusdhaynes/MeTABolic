@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+ <uses-permission android:name="android.permission.INTERNET"/>
+ <uses-permission android:name="android.permission.CAMERA"/>
+ <!-- Health Connect read-only, exactly the nine scopes the web app requests
+      (public/wearables.mjs; same list native/mobile/permissions.py declares
+      for the Capacitor build). No write permissions. -->
+ <uses-permission android:name="android.permission.health.READ_STEPS"/>
+ <uses-permission android:name="android.permission.health.READ_SLEEP"/>
+ <uses-permission android:name="android.permission.health.READ_RESTING_HEART_RATE"/>
+ <uses-permission android:name="android.permission.health.READ_WEIGHT"/>
+ <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED"/>
+ <uses-permission android:name="android.permission.health.READ_EXERCISE"/>
+ <uses-permission android:name="android.permission.health.READ_HEART_RATE_VARIABILITY"/>
+ <uses-permission android:name="android.permission.health.READ_BODY_FAT"/>
+ <uses-permission android:name="android.permission.health.READ_OXYGEN_SATURATION"/>
+ <queries>
+  <package android:name="com.google.android.apps.healthdata"/>
+ </queries>
+ <uses-feature android:name="android.software.leanback" android:required="false"/>
+ <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+ <application android:label="MeTABolic" android:usesCleartextTraffic="false">
+  <activity android:name=".MainActivity" android:exported="true"
+    android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|density">
+   <intent-filter><action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+   <!-- Health Connect permissions rationale (Android 13 and below) -->
+   <intent-filter><action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE"/></intent-filter>
+  </activity>
+  <!-- Health Connect permissions rationale (Android 14+) -->
+  <activity-alias android:name="ViewPermissionUsageActivity" android:exported="true"
+    android:targetActivity=".MainActivity"
+    android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+   <intent-filter><action android:name="android.intent.action.VIEW_PERMISSION_USAGE"/>
+    <category android:name="android.intent.category.HEALTH_PERMISSIONS"/></intent-filter>
+  </activity-alias>
+ </application></manifest>

@@ -1,0 +1,21 @@
+name: MeTABolic
+options: {bundleIdPrefix: com.somniel}
+targets:
+  MeTABolic:
+    type: application
+    platform: iOS
+    deploymentTarget: '16.0'
+    sources:
+      - MeTABolic
+      - path: www
+        type: folder
+        buildPhase: resources
+    info: {path: MeTABolic/Info.plist}
+    entitlements: {path: MeTABolic/MeTABolic.entitlements}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.somniel.metabolic
+        CODE_SIGNING_ALLOWED: NO
+        SWIFT_VERSION: '5.0'
+        TARGETED_DEVICE_FAMILY: '1,2'
+        GENERATE_INFOPLIST_FILE: NO

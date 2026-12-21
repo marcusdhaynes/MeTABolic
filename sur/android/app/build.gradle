@@ -1,0 +1,31 @@
+plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
+
+def surVersionCode = (project.findProperty('surVersionCode') ?: '1').toString().toInteger()
+def bundledReleaseId = (project.findProperty('bundledReleaseId') ?: '').toString()
+def bundledBuild = (project.findProperty('bundledBuild') ?: '0').toString()
+
+android {
+    namespace 'com.somniel.sur.metabolic'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.somniel.metabolic'
+        minSdk 26
+        targetSdk 35
+        versionCode surVersionCode
+        versionName '1.0.0'
+        buildConfigField 'String', 'BUNDLED_RELEASE_ID', '"' + bundledReleaseId + '"'
+        buildConfigField 'int', 'BUNDLED_BUILD', bundledBuild
+    }
+    buildTypes { release { minifyEnabled false } }
+    buildFeatures { buildConfig true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // Health Connect (stable 1.1.0) + coroutines for its suspend API.
+    implementation 'androidx.health.connect:connect-client:1.1.0'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1'
+}
