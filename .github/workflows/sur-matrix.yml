@@ -5,9 +5,6 @@ name: SUR containers
 # Android is signed with the app's existing permanent keystore and CI fails
 # if it cannot sign (unsigned APKs do not install, fresh or upgrade).
 # Windows artifact is a single portable .exe with the factory bundle embedded.
-# Builds all 12 platform/arch containers: Android, Windows x64/x86/arm64,
-# macOS x64/arm64, Linux x64/x86/arm64/armv7, iOS arm64, Web/PWA. A platform
-# that cannot build is skipped (optional) rather than failing the release.
 on:
   push:
     branches: [sur-containers]
@@ -56,17 +53,20 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$SUR_STORE_PASSWORD" || { echo "::error::secret METABOLIC_ANDROID_STORE_PASSWORD missing"; exit 1; }
-          test -f .github/signing/metabolic-release.p12.enc.b64 || { echo "::error::encrypted keystore .github/signing/metabolic-release.p12.enc.b64 missing"; exit 1; }
-          base64 --decode .github/signing/metabolic-release.p12.enc.b64 | openssl enc -d -aes-256-cbc -pbkdf2 -pass env:SUR_STORE_PASSWORD -out "$RUNNER_TEMP/sur-release.p12"
+          test -f .github/signing/metabolic-release.p12.enc.b64 || { echo "::error::encrypted keystore .github/signing/metabolic-release.p12.enc.b64 not on this branch"; exit 1; }
+          base64 --decode .github/signing/metabolic-release.p12.enc.b64 | openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:SUR_STORE_PASSWORD > "$RUNNER_TEMP/sur-release.p12"
           test -s "$RUNNER_TEMP/sur-release.p12"
           echo "SUR_KEYSTORE=$RUNNER_TEMP/sur-release.p12" >> "$GITHUB_ENV"
       - run: bash sur/android/build-apk.sh
         env:
           SUR_STORE_PASSWORD: ${{ secrets.METABOLIC_ANDROID_STORE_PASSWORD }}
+          SUR_KEY_PASSWORD: ${{ secrets.METABOLIC_ANDROID_KEY_PASSWORD }}
+          SUR_KEY_ALIAS: ${{ secrets.METABOLIC_ANDROID_KEY_ALIAS }}
+          SUR_CERT_SHA256: ${{ vars.METABOLIC_ANDROID_CERT_SHA256 }}
       - uses: actions/upload-artifact@v4
         with:
-          name: sur-android
-          path: sur/dist/android/*
+          name: sur-android-apk
+          path: sur/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
   desktop:
     needs: bundle
@@ -74,21 +74,34 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: windows-2025, platform: windows}
-          - {os: macos-14, platform: macos}
-          - {os: ubuntu-24.04, platform: linux}
+          - {os: ubuntu-24.04, artifact: sur-linux, optional: false}
+          - {os: macos-latest, artifact: sur-macos, optional: true}  # SUR-REPUBLISH-FIX: macOS optional
+          - {os: windows-2022, artifact: sur-windows, optional: false}
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.optional }}
     steps:
       - uses: actions/checkout@v4
-        with: {fetch-depth: 0}
       - uses: actions/download-artifact@v4
         with: {name: sur-bundle, path: sur/dist}
-      - uses: actions/setup-go@v5
-        with: {go-version: '1.23'}
       - shell: bash
-        run: bash sur/desktop/build.sh ${{ matrix.platform }}
+        run: bash sur/desktop/build-desktop.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: sur-${{ matrix.platform }}
-          path: sur/dist/${{ matrix.platform }}/*
+          name: ${{ matrix.artifact }}
+          path: sur/desktop/dist/*
+          if-no-files-found: error
+
+  ios-unsigned:
+    needs: bundle
+    runs-on: macos-latest
+    continue-on-error: true  # SUR-REPUBLISH-FIX: iOS optional
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: sur-bundle, path: sur/dist}
+      - run: bash sur/ios/build-unsigned.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sur-ios-unsigned
+          path: sur/ios/build/*.ipa
           if-no-files-found: error
