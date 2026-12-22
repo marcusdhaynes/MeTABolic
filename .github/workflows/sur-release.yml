@@ -1,0 +1,83 @@
+# SUR release (staged; copy to .github/workflows/sur-release.yml to activate).
+# Downloads the CI container artifact, verifies checksums, publishes a
+# GitHub Release with the signed APK + macOS/Windows containers.
+name: SUR release
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: CI run ID that produced the sur-containers artifact (blank = latest successful CI run on this branch)
+        required: false
+        type: string
+      app_name:
+        description: App display name for the release title
+        required: false
+        default: MeTABolic
+        type: string
+      signed_android:
+        description: The CI run produced a signed APK (release keystore)
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve CI run
+        id: run
+        run: |
+          if [ -n "${{ inputs.run_id }}" ]; then
+            echo "id=${{ inputs.run_id }}" >> "$GITHUB_OUTPUT"
+          else
+            ID=$(gh run list --workflow ci.yml --branch "${{ github.ref_name }}" --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+            echo "Latest successful CI run: $ID"
+            echo "id=$ID" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Download sur-containers artifact
+        run: gh run download "${{ steps.run.outputs.id }}" -n sur-containers -D sur-dist
+      - name: Verify checksums
+        working-directory: sur-dist
+        run: sha256sum -c SHA256SUMS.txt
+      - name: Read version
+        id: ver
+        working-directory: sur-dist
+        run: |
+          V=$(grep -o '"version": "[^"]*"' sur-manifest.json | head -1 | sed 's/.*"\([^"]*\)"/\1/')
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "Version: $V"
+      - name: Compose release notes
+        run: |
+          if [ "${{ inputs.signed_android }}" = "true" ]; then
+            ANDROID_NOTE="Signed Android APK (release keystore)."
+          else
+            ANDROID_NOTE="Android APK is debug-signed (no release keystore configured yet)."
+          fi
+          {
+            echo "${{ inputs.app_name }} ${{ steps.ver.outputs.version }} — SUR containers"
+            echo ""
+            echo "- $ANDROID_NOTE"
+            echo "- macOS .dmg and Windows NSIS installer are unsigned."
+            echo "- Verify downloads against SHA256SUMS.txt (sur-manifest.json lists every file)."
+            echo "- Built by CI run ${{ steps.run.outputs.id }} on branch ${{ github.ref_name }}."
+          } > release-notes.md
+          cat release-notes.md
+      - name: Publish release
+        run: |
+          TAG="sur-v${{ steps.ver.outputs.version }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" sur-dist/* --clobber
+          else
+            gh release create "$TAG" sur-dist/* \
+              --title "${{ inputs.app_name }} ${{ steps.ver.outputs.version }}" \
+              --notes-file release-notes.md \
+              --target "${{ github.sha }}"
+          fi
