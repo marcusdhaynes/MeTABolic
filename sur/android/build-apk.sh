@@ -15,11 +15,11 @@ if [ ! -d "$ANDROID_HOME/platforms/android-36" ]; then
   yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
   "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-36" "build-tools;35.0.0"
 fi
-if [ ! -x /tmp/gradle-8.9/bin/gradle ]; then
-  curl -fsSL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.9-bin.zip
+if [ ! -x /tmp/gradle-8.11.1/bin/gradle ]; then
+  curl -fsSL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.11.1-bin.zip
   unzip -q /tmp/gradle.zip -d /tmp
 fi
-export PATH="/tmp/gradle-8.9/bin:$PATH"
+export PATH="/tmp/gradle-8.11.1/bin:$PATH"  # SUR-REPUBLISH-FIX: AGP 8.9.3 needs Gradle 8.11.1+
 gradle --version | head -8
 ls "$ANDROID_HOME/platforms" || true
 printf "sdk.dir=%s\n" "$ANDROID_HOME" > sur/android/local.properties

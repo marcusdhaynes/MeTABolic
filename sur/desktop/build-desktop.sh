@@ -33,8 +33,18 @@ npx tauri icon src-tauri/icons/icon.png || true
 npx tauri build --no-bundle
 cd ../..
 mkdir -p sur/desktop/dist
-EXE=sur/desktop-tauri/src-tauri/target/release/metabolic-sur
-[ -f "$EXE.exe" ] && EXE="$EXE.exe"
+# SUR-REPUBLISH-FIX: resolve the built binary by Cargo bin name OR Tauri
+# productName (cp failed when the hardcoded path did not exist).
+REL=sur/desktop-tauri/src-tauri/target/release
+EXE=""
+for cand in "$REL/metabolic-sur" "$REL/metabolic-sur.exe" "$REL/MeTABolic" "$REL/MeTABolic.exe"; do
+  [ -f "$cand" ] && { EXE="$cand"; break; }
+done
+if [ -z "$EXE" ]; then
+  echo "::error::built binary not found in $REL (looked for metabolic-sur/MeTABolic); contents:"
+  ls -la "$REL" || true
+  exit 1
+fi
 ls -l "$EXE"
 case "$OS" in
   Linux) OUT="sur/desktop/dist/MeTABolic-linux-x64-unsigned-portable";;
