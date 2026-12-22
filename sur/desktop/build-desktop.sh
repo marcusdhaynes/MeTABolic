@@ -2,8 +2,21 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 OS=$(uname -s)
-# Real interpreter test: windows-latest `python3` can be a hanging stub.
-PY=python3; "$PY" -c 'import sys' >/dev/null 2>&1 || PY=python
+# Pick a real Python: windows-latest `python3` can be a hanging stub, so
+# prefer `python` under MINGW/MSYS and timeout-guard probes where possible.
+pick_py() {
+  local cand
+  case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) set -- python python3;; *) set -- python3 python;; esac
+  for cand in "$@"; do
+    if command -v timeout >/dev/null 2>&1; then
+      timeout 15 "$cand" -c 'import sys' >/dev/null 2>&1 && { echo "$cand"; return; }
+    else
+      "$cand" -c 'import sys' >/dev/null 2>&1 && { echo "$cand"; return; }
+    fi
+  done
+  echo python3
+}
+PY=$(pick_py); echo "PY=$PY"
 mkdir -p sur/dist/bundle && tar -xzf sur/dist/sur-bundle.tar.gz -C sur/dist/bundle
 mkdir -p sur/desktop-tauri/bundled && cp -R sur/dist/bundle/interface/. sur/desktop-tauri/bundled/
 cp sur/dist/bundle/bundled-release.json sur/desktop-tauri/bundled/

@@ -13,7 +13,8 @@ cd "$(dirname "$0")/.."
 LOG=$(mktemp)
 bash sur/desktop/build-desktop.sh >"$LOG" 2>&1; rc=$?
 cat "$LOG"
-PY=python3; "$PY" -c 'import sys' >/dev/null 2>&1 || PY=python
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) PY=python;; *) PY=python3;; esac
+if command -v timeout >/dev/null 2>&1; then timeout 15 "$PY" -c 'import sys' >/dev/null 2>&1 || PY=python3; fi
 if [ $rc -ne 0 ]; then
   "$PY" sur/tools/ci-annotate.py "$LOG" error 2>/dev/null || true
   echo "::error title=SUR desktop FAILED::sur/desktop/build-desktop.sh exited $rc on $(uname -s); the live workflow's || echo masks this, so this annotation is the failure signal"

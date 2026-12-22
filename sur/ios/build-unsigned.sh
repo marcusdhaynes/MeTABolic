@@ -29,11 +29,13 @@ mkdir -p build/Payload && cp -R "$APP" build/Payload/
 (cd build && zip -qr MeTABolic-ios-unsigned.ipa Payload && rm -rf Payload)
 cd ../..
 ls -l sur/ios/build/
+# The web interface ships .mjs modules, not .js (run 50929740513 built a
+# real IPA and failed only this regex); require JS in either spelling.
 python3 sur/tools/verify-artifact.py zip sur/ios/build/MeTABolic-ios-unsigned.ipa \
   --require '^Payload/[^/]+\.app/MeTABolic$' \
   --require '^Payload/[^/]+\.app/Info\.plist$' \
   --require '^Payload/[^/]+\.app/www/index\.html$' \
-  --require '^Payload/[^/]+\.app/www/.+\.js$' \
+  --require '^Payload/[^/]+\.app/www/.+\.m?js$' \
   --require '^Payload/[^/]+\.app/health-shim\.js$' \
   --forbid 'server\.cjs$' \
   --forbid '/www/sw\.js$'
