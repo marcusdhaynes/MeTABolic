@@ -15,16 +15,21 @@ function bundle(base,build,app,extra={}){const files=[
  return{manifest:sign(manifest,privateKey,'throwaway-1'),objects}}
 async function serve(){let cur=null,bytesOut=0,reqs=0;
  const srv=http.createServer((req,res)=>{reqs++;
+  // connection:close + closeAllConnections below: keep-alive sockets from
+  // the engine's fetch otherwise keep the test process alive indefinitely
+  // on windows-latest (runs 50928362264/50929740513/50931974180 hung in
+  // `node --test` inside build-bundle.sh; ubuntu/macos exited fine).
   const send=(buf,type)=>{const gz=zlib.gzipSync(buf);bytesOut+=gz.length;
-   res.writeHead(200,{'content-type':type,'content-encoding':'gzip',etag:'"'+sha256(buf).slice(0,16)+'"'});res.end(gz)};
+   res.writeHead(200,{'content-type':type,'content-encoding':'gzip',connection:'close',etag:'"'+sha256(buf).slice(0,16)+'"'});res.end(gz)};
   if(req.url==='/sur/stable.json'){const buf=Buffer.from(JSON.stringify(cur.manifest));
-   if(req.headers['if-none-match']==='"'+sha256(buf).slice(0,16)+'"'){res.writeHead(304);return res.end()}
+   if(req.headers['if-none-match']==='"'+sha256(buf).slice(0,16)+'"'){res.writeHead(304,{connection:'close'});return res.end()}
    return send(buf,'application/json')}
   const s=req.url.split('/').pop();const d=cur.objects.get(s);
-  if(!d){res.writeHead(404);return res.end()} send(d,'application/octet-stream')});
+  if(!d){res.writeHead(404,{connection:'close'});return res.end()} send(d,'application/octet-stream')});
  await new Promise(r=>srv.listen(0,'127.0.0.1',r));
  const base=`http://127.0.0.1:${srv.address().port}/sur/`;
- return{srv,base,set:c=>cur=c,stats:()=>({bytesOut,reqs}),reset:()=>{bytesOut=0;reqs=0}}}
+ return{srv,base,set:c=>cur=c,stats:()=>({bytesOut,reqs}),reset:()=>{bytesOut=0;reqs=0},
+  close:()=>{srv.close();srv.closeAllConnections?.()}}}
 const mk=(base,extra={})=>new SurEngine({root:fs.mkdtempSync(path.join(os.tmpdir(),'sur-')),
  manifestUrl:base+'stable.json',trusted:TRUST,allowLoopback:true,...extra});
 
@@ -69,11 +74,11 @@ test('full lifecycle: install, 304, delta, tamper, rollback, backoff',async()=>{
  await e.check({force:true});e.boot();const b2=e.boot();assert.equal(b2.why,'crash-or-timeout');
  // downgrade floor
  s.set(v2);r=await e.check({force:true});assert.match(r.status,/current|gated/);
- s.srv.close()});
+ s.close()});
 test('bundled stamp: no redownload of factory release',async()=>{
  const s=await serve();const v1=bundle(s.base,1,'a'.repeat(1000));s.set(v1);
  const e=mk(s.base,{bundledReleaseId:v1.manifest.releaseId,bundledBuild:1});
- const r=await e.check({force:true});assert.equal(r.status,'current');s.srv.close()});
+ const r=await e.check({force:true});assert.equal(r.status,'current');s.close()});
 test('schema1/unknown/unsafe rejected',()=>{const{manifest}=buildManifest({appId:'metabolic',
  files:[{path:'index.html',data:Buffer.from('x')}],version:'1.0.0',buildNumber:1,
  createdAt:'2026-12-21T00:00:00Z',blobBaseUrl:'https://x/objects/'});
