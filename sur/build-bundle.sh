@@ -21,7 +21,17 @@ PY=$(pick_py); echo "PY=$PY"
 "$PY" -c 'import sys; print(sys.executable, sys.version)'
 echo "::notice title=SUR bundle stage::node tests"
 node --version
-if command -v timeout >/dev/null 2>&1; then timeout 180 node --test sur/tests/sur.test.mjs sur/tests/health-shim.test.mjs; else node --test sur/tests/sur.test.mjs sur/tests/health-shim.test.mjs; fi
+# --test-force-exit when supported: on windows-latest the test process
+# otherwise never exits (hangs in this stage, exit 124 via timeout).
+# Capture + annotate the TAP tail either way so the hang point is visible
+# in check-run annotations (logs are not readable unauthenticated).
+FORCE_EXIT=""; node --help 2>/dev/null | grep -q -- '--test-force-exit' && FORCE_EXIT=--test-force-exit
+echo "::notice title=SUR bundle stage::node tests force_exit=${FORCE_EXIT:-unsupported}"
+TESTLOG=$(mktemp); set +e
+if command -v timeout >/dev/null 2>&1; then timeout 120 node --test $FORCE_EXIT --test-reporter=tap sur/tests/sur.test.mjs sur/tests/health-shim.test.mjs >"$TESTLOG" 2>&1; else node --test $FORCE_EXIT --test-reporter=tap sur/tests/sur.test.mjs sur/tests/health-shim.test.mjs >"$TESTLOG" 2>&1; fi
+rc=$?; set -e; cat "$TESTLOG"
+"$PY" sur/tools/ci-annotate.py "$TESTLOG" test 2>/dev/null || true
+if [ $rc -ne 0 ]; then echo "::error title=SUR bundle tests FAILED::node --test exited $rc"; exit $rc; fi
 echo "::notice title=SUR bundle stage::prepare interface"
 bash sur/prepare.sh
 echo "::notice title=SUR bundle stage::secret scan"
