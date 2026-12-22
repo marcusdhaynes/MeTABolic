@@ -1,8 +1,28 @@
 name: SUR containers
+# Staged under sur/ci/ because the GitHub App cannot push .github/workflows
+# (403). Parent/browser: copy verbatim to .github/workflows/sur-matrix.yml on
+# sur-containers. Web/main untouched; sur/** only.
+# Android is signed with the app's existing permanent keystore and CI fails
+# if it cannot sign (unsigned APKs do not install, fresh or upgrade).
+# Windows artifact is a single portable .exe with the factory bundle embedded.
 on:
   push:
     branches: [sur-containers]
+    paths: ['sur/**', '.github/workflows/sur-matrix.yml']
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (accepted for SUR release dispatch compatibility)"
+        type: string
+        default: "0.1.0"
+      app_name:
+        description: "App display name (dispatch compatibility)"
+        type: string
+        default: "MeTABolic"
+      signed_android:
+        description: "Android signing is mandatory; kept for dispatch compatibility"
+        type: boolean
+        default: true
 permissions:
   contents: read
 jobs:
@@ -10,6 +30,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
       - uses: actions/setup-node@v4
         with: {node-version: 24}
       - run: bash sur/build-bundle.sh
@@ -26,7 +47,22 @@ jobs:
         with: {fetch-depth: 0}
       - uses: actions/download-artifact@v4
         with: {name: sur-bundle, path: sur/dist}
+      - name: Decode permanent Android keystore (required - unsigned APKs do not install)
+        env:
+          SUR_STORE_PASSWORD: ${{ secrets.METABOLIC_ANDROID_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$SUR_STORE_PASSWORD" || { echo "::error::secret METABOLIC_ANDROID_STORE_PASSWORD missing"; exit 1; }
+          test -f .github/signing/metabolic-release.p12.enc.b64 || { echo "::error::encrypted keystore .github/signing/metabolic-release.p12.enc.b64 not on this branch"; exit 1; }
+          base64 --decode .github/signing/metabolic-release.p12.enc.b64 | openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:SUR_STORE_PASSWORD > "$RUNNER_TEMP/sur-release.p12"
+          test -s "$RUNNER_TEMP/sur-release.p12"
+          echo "SUR_KEYSTORE=$RUNNER_TEMP/sur-release.p12" >> "$GITHUB_ENV"
       - run: bash sur/android/build-apk.sh
+        env:
+          SUR_STORE_PASSWORD: ${{ secrets.METABOLIC_ANDROID_STORE_PASSWORD }}
+          SUR_KEY_PASSWORD: ${{ secrets.METABOLIC_ANDROID_KEY_PASSWORD }}
+      - name: Verify APK signature (v1+v2+v3, permanent keystore)
+        run: bash sur/android/verify-apk.sh
       - uses: actions/upload-artifact@v4
         with:
           name: sur-android-apk
@@ -38,31 +74,28 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: ubuntu-24.04, artifact: sur-linux}
-          - {os: macos-latest, artifact: sur-macos}
           - {os: windows-2022, artifact: sur-windows}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
       - uses: actions/download-artifact@v4
         with: {name: sur-bundle, path: sur/dist}
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
       - shell: bash
         run: bash sur/desktop/build-desktop.sh
+      - name: Require single portable .exe (no zip, no installer, no sidecars)
+        shell: bash
+        run: |
+          set -euo pipefail
+          count=$(find sur/desktop/dist -maxdepth 1 -type f | wc -l)
+          test "$count" -eq 1 || { echo "::error::expected exactly one desktop file, got $count"; ls -la sur/desktop/dist; exit 1; }
+          exe=$(find sur/desktop/dist -maxdepth 1 -type f -iname '*.exe')
+          test -n "$exe" || { echo "::error::the single desktop artifact is not a .exe"; ls -la sur/desktop/dist; exit 1; }
+          echo "single exe: $exe"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: sur/desktop/dist/*
+          path: sur/desktop/dist/*.exe
           if-no-files-found: error
-  ios-unsigned:
-    needs: bundle
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: {name: sur-bundle, path: sur/dist}
-      - run: bash sur/ios/build-unsigned.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: sur-ios-unsigned
-          path: sur/ios/build/*.ipa
-          if-no-files-found: error    
