@@ -47,4 +47,6 @@ printf 'MeTABolic SUR container, unsigned CI build. Universal bundle bundled/; s
 rm -rf "$D"; ls -l sur/desktop/dist/
 # --- Artifact verification: green CI must mean the app is IN the zip. ---
 # Zip entry names use '/' on every OS (zipfile), Windows included.
-"$PY" sur/tools/verify-artifact.py zip "$D.zip" --require '/metabolic-sur(\.exe)?$' --require '/bundled/index\.html$' --require '/bundled/bundled-release\.json$' --forbid '/bundled/sw\.js$'
+# MSYS_NO_PATHCONV: Git Bash otherwise rewrites '/bundled/...' regex args
+# to 'C:/Program Files/Git/bundled/...' (run 50936574730 windows verify).
+MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "$PY" sur/tools/verify-artifact.py zip "$D.zip" --require 'metabolic-sur(\.exe)?$' --require 'bundled/index\.html$' --require 'bundled/bundled-release\.json$' --forbid 'bundled/sw\.js$'

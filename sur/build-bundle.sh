@@ -30,7 +30,9 @@ echo "::notice title=SUR bundle stage::node tests force_exit=${FORCE_EXIT:-unsup
 TESTLOG=$(mktemp); set +e
 if command -v timeout >/dev/null 2>&1; then timeout 120 node --test $FORCE_EXIT --test-reporter=tap sur/tests/sur.test.mjs sur/tests/health-shim.test.mjs >"$TESTLOG" 2>&1; else node --test $FORCE_EXIT --test-reporter=tap sur/tests/sur.test.mjs sur/tests/health-shim.test.mjs >"$TESTLOG" 2>&1; fi
 rc=$?; set -e; cat "$TESTLOG"
-"$PY" sur/tools/ci-annotate.py "$TESTLOG" test 2>/dev/null || true
+# TAP tail annotation only on failure: on success it crowds the verified
+# notices out of the check-run annotation cap.
+if [ $rc -ne 0 ]; then "$PY" sur/tools/ci-annotate.py "$TESTLOG" test 2>/dev/null || true; fi
 if [ $rc -ne 0 ]; then echo "::error title=SUR bundle tests FAILED::node --test exited $rc"; exit $rc; fi
 echo "::notice title=SUR bundle stage::prepare interface"
 bash sur/prepare.sh
