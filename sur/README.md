@@ -22,3 +22,4 @@ still break in container until proxy base configured; USDA/OFF direct ok.
 
 ## CI
 SUR matrix run 50942701648 (d63eb9c): bundle, android, desktop linux/windows and ios-unsigned succeeded; desktop macos was not acquired by a hosted runner (GitHub capacity/internal error, no code failure). This note retriggers the matrix to obtain the macos artifact.
+Run 50948035976 (552f790): bundle, android, desktop linux/windows succeeded; both macos jobs (desktop macos, ios-unsigned) were not acquired by a hosted runner. Retriggering again; no code change.
