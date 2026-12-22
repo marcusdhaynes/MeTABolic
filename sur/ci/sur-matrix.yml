@@ -1,8 +1,28 @@
 name: SUR containers
+# Staged under sur/ci/ because the GitHub App cannot push .github/workflows
+# (403). Parent/browser: copy verbatim to .github/workflows/sur-matrix.yml on
+# sur-containers. Web/main untouched; sur/** only.
+# Android is signed with the app's existing permanent keystore and CI fails
+# if it cannot sign (unsigned APKs do not install, fresh or upgrade).
+# Windows artifact is a single portable .exe with the factory bundle embedded.
 on:
   push:
     branches: [sur-containers]
+    paths: ['sur/**', '.github/workflows/sur-matrix.yml']
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (accepted for SUR release dispatch compatibility)"
+        type: string
+        default: "0.1.0"
+      app_name:
+        description: "App display name (dispatch compatibility)"
+        type: string
+        default: "MeTABolic"
+      signed_android:
+        description: "Android signing is mandatory; kept for dispatch compatibility"
+        type: boolean
+        default: true
 permissions:
   contents: read
 jobs:
@@ -10,6 +30,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
       - uses: actions/setup-node@v4
         with: {node-version: 24}
       - run: bash sur/build-bundle.sh
@@ -26,11 +47,26 @@ jobs:
         with: {fetch-depth: 0}
       - uses: actions/download-artifact@v4
         with: {name: sur-bundle, path: sur/dist}
+      - name: Decode permanent Android keystore (required - unsigned APKs do not install)
+        env:
+          SUR_STORE_PASSWORD: ${{ secrets.METABOLIC_ANDROID_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$SUR_STORE_PASSWORD" || { echo "::error::secret METABOLIC_ANDROID_STORE_PASSWORD missing"; exit 1; }
+          test -f .github/signing/metabolic-release.p12.enc.b64 || { echo "::error::encrypted keystore .github/signing/metabolic-release.p12.enc.b64 not on this branch"; exit 1; }
+          base64 --decode .github/signing/metabolic-release.p12.enc.b64 | openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:SUR_STORE_PASSWORD > "$RUNNER_TEMP/sur-release.p12"
+          test -s "$RUNNER_TEMP/sur-release.p12"
+          echo "SUR_KEYSTORE=$RUNNER_TEMP/sur-release.p12" >> "$GITHUB_ENV"
       - run: bash sur/android/build-apk.sh
+        env:
+          SUR_STORE_PASSWORD: ${{ secrets.METABOLIC_ANDROID_STORE_PASSWORD }}
+          SUR_KEY_PASSWORD: ${{ secrets.METABOLIC_ANDROID_KEY_PASSWORD }}
+          SUR_KEY_ALIAS: ${{ secrets.METABOLIC_ANDROID_KEY_ALIAS }}
+          SUR_CERT_SHA256: ${{ vars.METABOLIC_ANDROID_CERT_SHA256 }}
       - uses: actions/upload-artifact@v4
         with:
           name: sur-android-apk
-          path: sur/android/app/build/outputs/apk/release/*.apk
+          path: sur/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
   desktop:
     needs: bundle
@@ -53,6 +89,7 @@ jobs:
           name: ${{ matrix.artifact }}
           path: sur/desktop/dist/*
           if-no-files-found: error
+
   ios-unsigned:
     needs: bundle
     runs-on: macos-latest
