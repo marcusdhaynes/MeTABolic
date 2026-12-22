@@ -61,12 +61,12 @@ jobs:
         env:
           SUR_STORE_PASSWORD: ${{ secrets.METABOLIC_ANDROID_STORE_PASSWORD }}
           SUR_KEY_PASSWORD: ${{ secrets.METABOLIC_ANDROID_KEY_PASSWORD }}
-      - name: Verify APK signature (v1+v2+v3, permanent keystore)
-        run: bash sur/android/verify-apk.sh
+          SUR_KEY_ALIAS: ${{ secrets.METABOLIC_ANDROID_KEY_ALIAS }}
+          SUR_CERT_SHA256: ${{ vars.METABOLIC_ANDROID_CERT_SHA256 }}
       - uses: actions/upload-artifact@v4
         with:
           name: sur-android-apk
-          path: sur/android/app/build/outputs/apk/release/*.apk
+          path: sur/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
   desktop:
     needs: bundle
@@ -74,28 +74,32 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - {os: ubuntu-24.04, artifact: sur-linux}
+          - {os: macos-latest, artifact: sur-macos}
           - {os: windows-2022, artifact: sur-windows}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-        with: {fetch-depth: 0}
       - uses: actions/download-artifact@v4
         with: {name: sur-bundle, path: sur/dist}
-      - uses: actions/setup-node@v4
-        with: {node-version: 24}
       - shell: bash
         run: bash sur/desktop/build-desktop.sh
-      - name: Require single portable .exe (no zip, no installer, no sidecars)
-        shell: bash
-        run: |
-          set -euo pipefail
-          count=$(find sur/desktop/dist -maxdepth 1 -type f | wc -l)
-          test "$count" -eq 1 || { echo "::error::expected exactly one desktop file, got $count"; ls -la sur/desktop/dist; exit 1; }
-          exe=$(find sur/desktop/dist -maxdepth 1 -type f -iname '*.exe')
-          test -n "$exe" || { echo "::error::the single desktop artifact is not a .exe"; ls -la sur/desktop/dist; exit 1; }
-          echo "single exe: $exe"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: sur/desktop/dist/*.exe
+          path: sur/desktop/dist/*
+          if-no-files-found: error
+
+  ios-unsigned:
+    needs: bundle
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: sur-bundle, path: sur/dist}
+      - run: bash sur/ios/build-unsigned.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sur-ios-unsigned
+          path: sur/ios/build/*.ipa
           if-no-files-found: error
