@@ -19,3 +19,6 @@ REMAINING GATE: Marcus device test (permission sheet + real wearable
 data + unit parity vs @capgo/capacitor-health) and existing-keystore
 signing before replacing the Capacitor Android build. /api proxy sources
 still break in container until proxy base configured; USDA/OFF direct ok.
+
+## CI
+SUR matrix run 50942701648 (d63eb9c): bundle, android, desktop linux/windows and ios-unsigned succeeded; desktop macos was not acquired by a hosted runner (GitHub capacity/internal error, no code failure). This note retriggers the matrix to obtain the macos artifact.
