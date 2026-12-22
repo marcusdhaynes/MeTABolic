@@ -17,7 +17,7 @@ pick_py() {
   echo python3
 }
 PY=$(pick_py); echo "PY=$PY"
-echo "::notice title=SUR desktop stage::extract bundle on $OS"
+echo "== desktop stage: extract bundle on $OS =="
 mkdir -p sur/dist/bundle && tar -xzf sur/dist/sur-bundle.tar.gz -C sur/dist/bundle
 mkdir -p sur/desktop-tauri/bundled && cp -R sur/dist/bundle/interface/. sur/desktop-tauri/bundled/
 cp sur/dist/bundle/bundled-release.json sur/desktop-tauri/bundled/
@@ -28,11 +28,11 @@ if [ "$OS" = Linux ]; then
 fi
 command -v cargo >/dev/null || { curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal; . "$HOME/.cargo/env"; }
 rustc --version; node --version
-echo "::notice title=SUR desktop stage::npm install on $OS"
+echo "== desktop stage: npm install on $OS =="
 cd sur/desktop-tauri
 npm install --no-audit --no-fund
 npx tauri icon src-tauri/icons/icon.png || true
-echo "::notice title=SUR desktop stage::tauri build on $OS"
+echo "== desktop stage: tauri build on $OS =="
 npx tauri build --no-bundle
 cd ../..
 mkdir -p sur/desktop/dist
