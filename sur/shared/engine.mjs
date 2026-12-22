@@ -14,7 +14,9 @@ export class SurEngine{
    :{current:bundledReleaseId,previous:null,provisional:null,buildNumber:bundledBuild,
      installId:crypto.randomUUID(),etag:null,lastCheck:0,backoffUntil:0,failures:0,quarantine:[]};
   this.save()}
- save(){const t=this.statePath+'.tmp';fs.writeFileSync(t,JSON.stringify(this.state));const fd=fs.openSync(t,'r');fs.fsyncSync(fd);fs.closeSync(fd);fs.renameSync(t,this.statePath)}
+ // fsync needs a writable fd on Windows: openSync(t,'r') + fsyncSync throws
+ // EPERM there (run 50935535216 TAP: both engine tests failed in save()).
+ save(){const t=this.statePath+'.tmp';fs.writeFileSync(t,JSON.stringify(this.state));const fd=fs.openSync(t,'r+');try{fs.fsyncSync(fd)}finally{fs.closeSync(fd)}fs.renameSync(t,this.statePath)}
  async check({metered=false,force=false}={}){
   const now=this.now();
   if(!force&&now-this.state.lastCheck<THROTTLE)return{status:'throttled',bytes:0};
