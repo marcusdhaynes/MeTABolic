@@ -1,0 +1,42 @@
+name: SUR main integration disposable regression
+on:
+  push:
+    branches: [verify/sur-content-main-pilot]
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24'
+      - run: node --check sur/tools/content-feed.mjs && node --check sur/tools/verify-content-live.mjs
+      - run: node --test sur/fixtures/content-feed.fixture.mjs
+      - name: Compare existing normal release steps and web source to exact main parent
+        run: |
+          git show d51f66194e6012d6db401172bcd0a4f39662ef4c:.github/workflows/release.yml > "$RUNNER_TEMP/release-before.yml"
+          test -z "$(git diff --name-only d51f66194e6012d6db401172bcd0a4f39662ef4c HEAD -- public/)"
+          python3 - <<'PY'
+          import yaml,copy,os
+          before=yaml.safe_load(open(os.environ['RUNNER_TEMP']+'/release-before.yml'))
+          after=yaml.safe_load(open('.github/workflows/release.yml'))
+          candidate=copy.deepcopy(after)
+          added=candidate['jobs'].pop('sur-content')
+          assert added['needs']==['package','deploy','public-entry']
+          assert "vars.SUR_CONTENT_ENABLED == 'true'" in added['if'] and "vars.SUR_SIGNER_ORIGIN != ''" in added['if']
+          steps=candidate['jobs']['package']['steps']
+          excluded=[s for s in steps if s.get('name') in ('Archive exact normal web output','Carry the previous signed SUR feed unchanged') or s.get('with',{}).get('name')=='metabolic-qualified-web']
+          assert len(excluded)==3
+          assert all("vars.SUR_SIGNER_ORIGIN != ''" in s['if'] for s in excluded if s.get('name')!='Carry the previous signed SUR feed unchanged')
+          assert 'history-only' in next(s['run'] for s in excluded if s.get('name')=='Carry the previous signed SUR feed unchanged')
+          candidate['jobs']['package']['steps']=[s for s in steps if s not in excluded]
+          assert candidate==before, 'existing normal release behavior changed'
+          assert 'SUR_CONTENT_PRIVATE_KEY' not in open('.github/workflows/release.yml').read()
+          print('PASS exact original normal workflow preserved except three additive steps and gated post-success job; public source tree unchanged')
+          PY
