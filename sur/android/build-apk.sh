@@ -29,7 +29,7 @@ BLD=$(python3 -c "import json;print(json.load(open('sur/dist/bundle/bundled-rele
 # Retry only the public dependency mirror rate-limit failure, not compiler errors.
 # The dependencies, plugin versions, checksums and app sources remain unchanged.
 build_gradle() {
-  METABOLIC_MAVEN_CENTRAL="$1" gradle --init-script native/mobile/maven-central.init.gradle -p sur/android assembleRelease --no-daemon -PsurVersionCode="$((200000 + $(git rev-list --count HEAD)))" -PbundledReleaseId="$RID" -PbundledBuild="$BLD" > /tmp/gradle.log 2>&1
+  METABOLIC_MAVEN_CENTRAL="$1" gradle --init-script "$PWD/native/mobile/maven-central.init.gradle" -p sur/android assembleRelease --no-daemon -PsurVersionCode="$((200000 + $(git rev-list --count HEAD)))" -PbundledReleaseId="$RID" -PbundledBuild="$BLD" > /tmp/gradle.log 2>&1
 }
 build_gradle https://maven-central.storage-download.googleapis.com/maven2/ || {
   if grep -Eq '429|503|Read timed out|Connection timed out|Could not GET|Could not HEAD' /tmp/gradle.log; then
