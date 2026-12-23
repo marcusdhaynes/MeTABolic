@@ -1,0 +1,99 @@
+name: Qualify exact MeTABolic single-file Windows artifact
+on:
+  push:
+    branches: [verify/exact-windows-artifact]
+    paths: ['.github/workflows/verify-exact-windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exact-windows:
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - name: Retrieve exact immutable CI artifact and pin both archive and file
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $headers = @{Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json'; 'X-GitHub-Api-Version'='2022-11-28'}
+          $meta = Invoke-RestMethod -Uri 'https://api.github.com/repos/marcusdhaynes/MeTABolic/actions/artifacts/17659893350' -Headers $headers
+          if ($meta.name -ne 'sur-windows' -or $meta.workflow_run.id -ne 51327022875 -or $meta.workflow_run.head_sha -ne 'f08011c7df5a40271adb110f703190cff3e82a72' -or $meta.expired) { throw 'Unexpected source artifact identity' }
+          $archive = Join-Path $env:RUNNER_TEMP 'exact-metabolic-windows.zip'
+          Invoke-WebRequest -Uri 'https://api.github.com/repos/marcusdhaynes/MeTABolic/actions/artifacts/17659893350/zip' -Headers $headers -OutFile $archive
+          $archiveHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($archiveHash -ne '5088acb5e07eea4cbf705ea346ed7d1b16f9d9fcd495587c10ce8b01e4cd062c') { throw "Unexpected artifact ZIP hash: $archiveHash" }
+          $launchDir = Join-Path $env:RUNNER_TEMP 'exact-single-metabolic'
+          Expand-Archive -LiteralPath $archive -DestinationPath $launchDir
+          $files = @(Get-ChildItem -LiteralPath $launchDir -Recurse -File)
+          if ($files.Count -ne 1 -or $files[0].Name -ne 'MeTABolic-windows-x64-unsigned-portable.exe' -or $files[0].Length -ne 13460480) { throw 'Artifact does not contain exactly the expected single EXE' }
+          $exe = $files[0].FullName
+          $exeHash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $signature = Get-AuthenticodeSignature -LiteralPath $exe
+          Write-Host "EXACT EXE: $($files[0].Name) | $($files[0].Length) bytes | sha256 $exeHash | Authenticode $($signature.Status)"
+          "Exact EXE: $($files[0].Name) ($($files[0].Length) bytes), SHA-256 $exeHash, Authenticode $($signature.Status)" | Out-File -Append $env:GITHUB_STEP_SUMMARY
+          "EXACT_EXE=$exe" | Out-File -Append $env:GITHUB_ENV
+          "EXACT_EXE_SHA=$exeHash" | Out-File -Append $env:GITHUB_ENV
+      - name: Isolate EXE and installed WebView2 runtime from network; verify factory window and clean exit
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = $env:EXACT_EXE
+          if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne $env:EXACT_EXE_SHA) { throw 'EXE changed between steps' }
+          $dir = Split-Path -Parent $exe
+          if (@(Get-ChildItem -LiteralPath $dir -Recurse -File).Count -ne 1) { throw 'Unexpected companion file before launch' }
+          $runtime = @(Get-ChildItem -LiteralPath "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application" -Filter 'msedgewebview2.exe' -File -Recurse -ErrorAction SilentlyContinue)
+          $runtime += @(Get-ChildItem -LiteralPath "$env:ProgramFiles\Microsoft\EdgeWebView\Application" -Filter 'msedgewebview2.exe' -File -Recurse -ErrorAction SilentlyContinue)
+          $runtime = @($runtime | Sort-Object FullName -Unique)
+          if ($runtime.Count -lt 1) { throw 'System WebView2 runtime not found; cannot isolate/qualify' }
+          $rules = @()
+          $oldProfiles = @(Get-NetFirewallProfile | Select-Object Name,Enabled)
+          $p = $null
+          try {
+            Set-NetFirewallProfile -Profile Domain,Private,Public -Enabled True
+            $programs = @($exe) + @($runtime | ForEach-Object FullName)
+            foreach ($program in $programs) {
+              $name = 'SUR-qualification-' + [guid]::NewGuid().ToString()
+              New-NetFirewallRule -Name $name -DisplayName $name -Direction Outbound -Action Block -Program $program -Profile Any -Enabled True | Out-Null
+              $rules += $name
+              $rule = Get-NetFirewallRule -Name $name
+              if ($rule.Enabled -ne 'True' -or $rule.Action -ne 'Block') { throw 'Cannot prove outbound block for app or browser runtime' }
+            }
+            if (@(Get-NetFirewallProfile | Where-Object Enabled -ne 'True').Count -ne 0) { throw 'Firewall profiles not enabled' }
+            $profile = Join-Path $env:RUNNER_TEMP ('fresh-webview-' + [guid]::NewGuid())
+            $env:WEBVIEW2_USER_DATA_FOLDER = $profile
+            $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--disable-background-networking --disable-component-update --disable-sync'
+            # Ephemeral hosted runner, empty app data, no user credential, same single file.
+            $p = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru
+            Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+            $deadline = (Get-Date).AddSeconds(65)
+            $rendered = $false
+            do {
+              Start-Sleep -Seconds 2
+              $p.Refresh()
+              if ($p.HasExited) { throw "App exited before rendering, exit $($p.ExitCode)" }
+              if ($p.MainWindowHandle -eq [IntPtr]::Zero) { continue }
+              $root = [Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
+              if ($null -eq $root) { continue }
+              $desc = $root.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)
+              $names = @()
+              foreach ($node in $desc) {
+                try { if (!$node.Current.IsOffscreen -and $node.Current.Name) { $names += $node.Current.Name } } catch {}
+              }
+              $meaningful = @($names | Where-Object { $_ -match '(?i)\b(Meals|Fitness|Dashboard|Water|Energy|Sleep|Recovery|Nutrition|TDEE|TABs)\b' } | Sort-Object -Unique)
+              if ($meaningful.Count -ge 2) { Write-Host "Visible offline factory controls: $($meaningful -join ' | ')"; $rendered=$true }
+            } until ($rendered -or (Get-Date) -gt $deadline)
+            if (!$rendered) { throw 'Factory launch process/window present but meaningful rendered UI not verified' }
+            Write-Host "PASS: exact EXE launched offline from directory with no companion files; system WebView2 runtime only."
+            if (!$p.CloseMainWindow()) { throw 'App did not accept close request' }
+            if (!$p.WaitForExit(15000)) { throw 'App failed graceful exit' }
+            if ($p.ExitCode -ne 0) { throw "App exited with code $($p.ExitCode)" }
+            Write-Host 'PASS: normal window close and exit code 0'
+            "Offline factory launch and clean close verified for SHA-256 $env:EXACT_EXE_SHA; system WebView2 runtime required. No login, native API or updates tested." | Out-File -Append $env:GITHUB_STEP_SUMMARY
+          } finally {
+            if ($p -and !$p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+            foreach ($name in $rules) { Remove-NetFirewallRule -Name $name -ErrorAction SilentlyContinue }
+            foreach ($old in $oldProfiles) { Set-NetFirewallProfile -Profile $old.Name -Enabled $old.Enabled -ErrorAction SilentlyContinue }
+          }
