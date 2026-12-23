@@ -1,4 +1,4 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import os from 'node:os';import crypto from 'node:crypto';import http from 'node:http';
+import {test} from 'node:test';import {spawnSync} from 'node:child_process';import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import os from 'node:os';import crypto from 'node:crypto';import http from 'node:http';
 import {makeCandidate,planCandidate,materializeCandidate,overlay,checkHistory,verifyWebBytes,verifyLivePointer} from '../tools/content-feed.mjs';
 import {SurEngine} from './reference-engine.mjs';import {sha256,PINNED_B64,sign} from '../shared/sur.mjs';
 test('exact qualified web → original feed staging → signed delta, 304, rollback (disposable key only)',async()=>{
@@ -19,6 +19,21 @@ test('exact qualified web → original feed staging → signed delta, 304, rollb
  const missing=path.join(root,'empty'),out1=path.join(root,'out1'),out2=path.join(root,'out2'),out3=path.join(root,'out3');
  function stage(web,history,out,sha,buildNumber,extra={}){return makeCandidate({...common,web,history,out,sourceSha:sha,headSha:sha,liveSha:sha,buildNumber,...extra})}
  try{
+  // Actual GNU tar uses the reviewed Pages action's filters, not a weaker approximation.
+  const rawWeb=web('web-hidden',a,'console.log(1)');fs.writeFileSync(path.join(rawWeb,'.hidden'),'not served');
+  fs.mkdirSync(path.join(rawWeb,'.github'));fs.writeFileSync(path.join(rawWeb,'.github','secret.txt'),'not served');
+  fs.mkdirSync(path.join(rawWeb,'nested'));fs.writeFileSync(path.join(rawWeb,'nested','.hidden'),'not served');fs.writeFileSync(path.join(rawWeb,'nested','visible.txt'),'served');
+  const arch=path.join(root,'qualified.tar'),qualified=path.join(root,'qualified');fs.mkdirSync(qualified);
+  const archiveScript='sur/tools/archive-qualified-web.sh';
+  assert.equal(spawnSync('bash',[archiveScript,rawWeb,arch],{encoding:'utf8'}).status,0);
+  assert.equal(spawnSync('tar',['-xf',arch,'-C',qualified],{encoding:'utf8'}).status,0);
+  assert.equal(fs.existsSync(path.join(qualified,'.hidden')),false);assert.equal(fs.existsSync(path.join(qualified,'.github')),false);assert.equal(fs.existsSync(path.join(qualified,'nested','.hidden')),false);
+  assert.equal(fs.readFileSync(path.join(qualified,'nested','visible.txt'),'utf8'),'served');
+  const filtered=planCandidate({...common,web:qualified,history:missing,sourceSha:a,headSha:a,liveSha:a,buildNumber:1000001});
+  assert.ok(filtered.manifest.files.some(f=>f.path==='nested/visible.txt'));assert.ok(filtered.manifest.files.every(f=>!f.path.split('/').some(n=>n.startsWith('.'))));
+  assert.throws(()=>planCandidate({...common,web:rawWeb,history:missing,sourceSha:a,headSha:a,liveSha:a,buildNumber:1000001}),/non-served hidden path/);
+  fs.symlinkSync('index.html',path.join(rawWeb,'link'));assert.notEqual(spawnSync('bash',[archiveScript,rawWeb,path.join(root,'unsafe-symlink.tar')]).status,0);fs.unlinkSync(path.join(rawWeb,'link'));
+  fs.linkSync(path.join(rawWeb,'index.html'),path.join(rawWeb,'hardlink'));assert.notEqual(spawnSync('bash',[archiveScript,rawWeb,path.join(root,'unsafe-hardlink.tar')]).status,0);
   assert.throws(()=>stage(v1,missing,out1,a,1000001,{key:null}),/not provisioned/);
   assert.throws(()=>stage(v1,missing,out1,a,1000001,{pub:PINNED_B64}),/does not match/);
   assert.throws(()=>stage(v1,missing,out1,a,1000001,{headSha:b}),/stale/);

@@ -172,7 +172,7 @@ jobs:
       # download this same-run artifact, never rebuild from another ref.
       - name: Archive exact normal web output
         if: vars.SUR_CONTENT_ENABLED == 'true' && vars.SUR_SIGNER_ORIGIN != ''
-        run: tar -C public -cf "$RUNNER_TEMP/metabolic-web.tar" .
+        run: bash sur/tools/archive-qualified-web.sh public "$RUNNER_TEMP/metabolic-web.tar"
       - uses: actions/upload-artifact@v4
         if: vars.SUR_CONTENT_ENABLED == 'true' && vars.SUR_SIGNER_ORIGIN != ''
         with:

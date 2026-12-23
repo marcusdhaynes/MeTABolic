@@ -26,8 +26,9 @@ function srcFiles(root){
  const paths=walk(root);insist(!paths.some(p=>p.startsWith('sur/')),'reserved web sur namespace collision');
  insist(paths.includes('index.html'),'index.html missing');
  return paths.filter(p=>!skipped(p)).map(p=>{
+  insist(!p.split('/').some(n=>n.startsWith('.')),'non-served hidden path in exact Pages archive: '+p);
   insist(!forbidden(p),'private artifact path: '+p);
-  const abs=path.join(root,p);insist(fs.statSync(abs).size<=MAX_OBJECT,'object exceeds 25MiB: '+p);
+  const abs=path.join(root,p),stat=fs.statSync(abs);insist(stat.nlink===1,'hardlink rejected: '+p);insist(stat.size<=MAX_OBJECT,'object exceeds 25MiB: '+p);
   const data=fs.readFileSync(abs);insist(!secret.test(data.toString('latin1')),'secret-shaped content: '+p);
   return{path:p,kind:'interface',data};
  });
