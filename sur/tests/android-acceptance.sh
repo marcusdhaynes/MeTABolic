@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # Isolated emulator only. Never run against a customer device.
 set -euo pipefail
-test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 || { echo "Refusing non-emulator"; exit 1; }
-test "$#" = 2
-candidate=$(realpath "$1"); old=$(realpath "$2")
+test "$#" = 4
+mode="$1"; shift
+case "$mode" in prepare|run) ;; *) exit 1;; esac
+if [ "$mode" = run ]; then
+  test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 || { echo "Refusing non-emulator"; exit 1; }
+fi
+candidate=$(realpath "$1"); old=$(realpath "$2"); signed_fixture=$(realpath -m "$3")
 test -s "$candidate"; test -s "$old"
 expected=324a91539cc282d682124b59cdb78e2a58e0be1552946a8d5ec2c073772db28e
 echo "3c25d340d8ada9ce219ffbb1cc24b7c3728eec48719fed5a909a6babaa659d9f  $old" | sha256sum -c -
@@ -23,6 +27,7 @@ new_code=$("$tools/aapt" dump badging "$candidate" | sed -n "1s/.*versionCode='\
 test "$new_code" -gt "$old_code"
 
 fixture=$(mktemp -d); trap 'rm -rf "$fixture"' EXIT
+if [ "$mode" = prepare ]; then
 mkdir -p "$fixture/classes" "$fixture/dex"
 cat > "$fixture/AndroidManifest.xml" <<'XML'
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.somniel.metabolic.suracceptance">
@@ -64,6 +69,24 @@ public final class Acceptance extends Instrumentation {
     checkJS(web,"navigator.onLine===false","emulator/browser not genuinely offline");
     runJS(web,"window.__surProbe=null;Promise.all([Capacitor.Plugins.Health.isAvailable(),Capacitor.Plugins.Health.checkAuthorization({read:['steps']})]).then(a=>window.__surProbe=typeof a[0].available==='boolean'&&Array.isArray(a[1].granted)&&Array.isArray(a[1].denied)&&a[1].granted.length===0).catch(()=>window.__surProbe=false);true");
     waitJS(web,"window.__surProbe===true","foreground no-consent Health Connect handling");
+    if(mode.equals("fresh")){
+      // Synthetic invalid staged slot: must fall back as an entire release,
+      // not infer success from the old already-ready page. No signed slot is fabricated.
+      android.content.SharedPreferences prefs=c.getSharedPreferences("sur",0);
+      String legacy=prefs.getString("current",null);
+      require(legacy!=null,"missing factory identity");
+      String broken="sur-acceptance-missing-slot";
+      require(prefs.edit().putString("provisional",broken).putInt("pendingBuild",999999).putBoolean("provisionalBooted",true).commit(),"fixture preference write");
+      Class<?> updaterClass=Class.forName("com.somniel.sur.metabolic.SurUpdater");
+      Object updater=updaterClass.getConstructor(Context.class).newInstance(c);
+      Object stale=updaterClass.getMethod("healthOk",String.class).invoke(updater,legacy);
+      require(Boolean.FALSE.equals(stale)&&broken.equals(prefs.getString("provisional",null)),"old page credited pending release");
+      Object selected=updaterClass.getMethod("beginBoot").invoke(updater);
+      java.lang.reflect.Field id=selected.getClass().getDeclaredField("id");id.setAccessible(true);
+      java.lang.reflect.Field slot=selected.getClass().getDeclaredField("slot");slot.setAccessible(true);
+      require(legacy.equals(id.get(selected))&&slot.get(selected)==null,"failed to pin intact factory release");
+      require(!prefs.contains("provisional")&&prefs.getStringSet("quarantine",java.util.Collections.emptySet()).contains(broken),"broken staged release not quarantined");
+    }
     if(mode.equals("upgrade")){
       checkJS(web,"(()=>{let d=JSON.parse(localStorage.getItem('metabolic-v1'));return d.foods.some(x=>x.id==='sur-ci-diary'&&x.name==='SUR Acceptance Apple'&&x.nutrients.kcal===52);})()","legacy diary lost");
       checkJS(web,"(()=>{let b=document.querySelector('[data-meal-diary]');if(!b)return false;b.click();return !!document.querySelector('.meal-diary-content')?.innerText.includes('SUR Acceptance Apple');})()","legacy diary not visible");
@@ -87,6 +110,11 @@ export SUR_KEY_PASSWORD="${SUR_KEY_PASSWORD:-$SUR_STORE_PASSWORD}"
 # Same permanent certificate permits instrumentation of the release package; fixture never leaves CI.
 "$tools/apksigner" sign --ks "$SUR_KEYSTORE" --ks-key-alias "$SUR_KEY_ALIAS" --ks-pass env:SUR_STORE_PASSWORD --key-pass "env:SUR_KEY_PASSWORD" --v2-signing-enabled true --v3-signing-enabled true --out "$fixture/signed.apk" "$fixture/aligned.apk"
 "$tools/apksigner" verify --print-certs "$fixture/signed.apk" | grep -qi "$expected"
+cp "$fixture/signed.apk" "$signed_fixture"
+exit 0
+fi
+test -s "$signed_fixture"
+"$tools/apksigner" verify --print-certs "$signed_fixture" | grep -qi "$expected"
 pkg=com.somniel.metabolic
 runner=com.somniel.metabolic.suracceptance/.Acceptance
 probe(){
@@ -100,7 +128,7 @@ adb shell svc data disable
 adb uninstall com.somniel.metabolic.suracceptance >/dev/null 2>&1 || true
 adb uninstall "$pkg" >/dev/null 2>&1 || true
 adb install "$candidate"
-adb install "$fixture/signed.apk"
+adb install "$signed_fixture"
 probe fresh
 adb uninstall "$pkg"
 adb install "$old"

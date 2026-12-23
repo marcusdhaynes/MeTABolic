@@ -17,6 +17,7 @@ import java.security.*;
 import java.security.spec.X509EncodedKeySpec;
 import java.text.SimpleDateFormat;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class SurUpdater {
   static final String MANIFEST_URL = "https://marcusdhaynes.github.io/MeTABolic/sur/stable.json"; // parent: live-confirm
@@ -24,31 +25,83 @@ public final class SurUpdater {
   static final String PUBLIC_KEY_B64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEA0fCB3qZud+CflzAu+VH17+TOp1UrrFOyNGmkoZ/ItM9VtG+VlQ0r2mcIgtsjUJslwfSAM+UXjkCVZmDCjR/wA==";
   static final long THROTTLE = 6L*3600_000, METERED_MAX = 2L<<20, HARD_MAX = 25L<<20;
   private final Context ctx; private final SharedPreferences p; private final File root;
+  private static final AtomicBoolean CHECKING=new AtomicBoolean();
+  private static final Object STATE=new Object();
+  private static final String MANIFEST_FILE=".sur-manifest.json";
   public SurUpdater(Context c){ ctx=c; p=c.getSharedPreferences("sur",0);
     root=new File(c.getFilesDir(),"sur"); new File(root,"objects").mkdirs(); new File(root,"slots").mkdirs();
     if(!p.contains("installId")) p.edit().putString("installId",UUID.randomUUID().toString())
       .putString("current",BuildConfig.BUNDLED_RELEASE_ID).putInt("buildNumber",BuildConfig.BUNDLED_BUILD).apply(); }
 
-  public File activeSlot(){ String id=p.getString(p.contains("provisional")?"provisional":"current","");
-    File s=new File(new File(root,"slots"),id); return new File(s,".complete").exists()?s:null; }
+  /** One immutable source selection for the lifetime of a WebView. */
+  static final class Boot {
+    final String id; final File slot; final boolean provisional;
+    Boot(String id,File slot,boolean provisional){this.id=id;this.slot=slot;this.provisional=provisional;}
+  }
+  private File slotFor(String id){
+    if(id==null||!id.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,127}")||id.contains(".."))return null;
+    File s=new File(new File(root,"slots"),id);
+    return new File(s,".complete").isFile()?s:null;
+  }
+  private File verifiedSlot(String id){
+    File s=slotFor(id);if(s==null)return null;
+    try{
+      JSONObject m=new JSONObject(new String(Files.readAllBytes(new File(s,MANIFEST_FILE).toPath()),StandardCharsets.UTF_8));
+      if(!id.equals(m.getString("releaseId"))||!verify(m)||!valid(m))return null;
+      JSONArray list=m.getJSONArray("files");
+      for(int i=0;i<list.length();i++){
+        JSONObject f=list.getJSONObject(i);
+        File item=new File(s,f.getString("path"));
+        if(!item.getCanonicalPath().startsWith(s.getCanonicalPath()+File.separator)||!item.isFile()||
+          item.length()!=f.getLong("sizeBytes")||!sha256(Files.readAllBytes(item.toPath())).equals(f.getString("sha256")))return null;
+      }
+      return s;
+    }catch(Exception invalid){return null;}
+  }
+  public Boot beginBoot(){synchronized(STATE){
+    String pending=p.getString("provisional",null);
+    if(pending!=null){
+      File slot=verifiedSlot(pending);
+      // Never credit the old page or a second boot to a newly staged release.
+      if(slot!=null&&!p.getBoolean("provisionalBooted",false)&&p.edit().putBoolean("provisionalBooted",true).commit())
+        return new Boot(pending,slot,true);
+      rollback(pending);
+    }
+    String current=p.getString("current",BuildConfig.BUNDLED_RELEASE_ID);
+    if(BuildConfig.BUNDLED_RELEASE_ID.equals(current))return new Boot(current,null,false);
+    File slot=verifiedSlot(current);
+    if(slot!=null)return new Boot(current,slot,false);
+    // Whole-release fallback only. Never mix a missing slot file with factory files.
+    String previous=p.getString("previous",BuildConfig.BUNDLED_RELEASE_ID);
+    File prior=verifiedSlot(previous);
+    if(prior!=null){p.edit().putString("current",previous).putInt("buildNumber",p.getInt("previousBuild",BuildConfig.BUNDLED_BUILD)).commit();return new Boot(previous,prior,false);}
+    p.edit().putString("current",BuildConfig.BUNDLED_RELEASE_ID).putInt("buildNumber",BuildConfig.BUNDLED_BUILD).remove("etag").commit();
+    return new Boot(BuildConfig.BUNDLED_RELEASE_ID,null,false);
+  }}
   public long healthTimeoutMs(){ return p.getLong("healthTimeoutMs",8000); }
-  public boolean provisional(){ return p.contains("provisional"); }
-  /** Call once per boot. Second provisional boot without health = crash -> rollback. */
-  public void onBoot(){ if(provisional()){ if(p.getBoolean("provisionalBooted",false)) rollback();
-      else p.edit().putBoolean("provisionalBooted",true).apply(); } }
-  public void healthOk(){ if(provisional()) p.edit().putString("current",p.getString("provisional",""))
-      .putInt("buildNumber",p.getInt("pendingBuild",0)).remove("provisional").remove("provisionalBooted").apply(); }
-  public void rollback(){ String bad=p.getString("provisional","");
-    Set<String> q=new HashSet<>(p.getStringSet("quarantine",Collections.emptySet())); if(!bad.isEmpty())q.add(bad);
-    p.edit().putStringSet("quarantine",q).remove("provisional").remove("provisionalBooted").remove("etag").apply(); }
-
-  public void checkAsync(){ new Thread(()->{ try{check();}catch(Exception e){fail();} },"sur").start(); }
+  public boolean healthOk(String bootId){synchronized(STATE){
+    if(!bootId.equals(p.getString("provisional",null))||!p.getBoolean("provisionalBooted",false))return false;
+    return p.edit().putString("previous",p.getString("current",BuildConfig.BUNDLED_RELEASE_ID))
+      .putInt("previousBuild",p.getInt("buildNumber",BuildConfig.BUNDLED_BUILD))
+      .putString("current",bootId).putInt("buildNumber",p.getInt("pendingBuild",0))
+      .remove("provisional").remove("provisionalBooted").remove("pendingBuild").commit();
+  }}
+  public void rollback(String bootId){synchronized(STATE){
+    String bad=p.getString("provisional",null);if(!bootId.equals(bad))return;
+    Set<String> q=new HashSet<>(p.getStringSet("quarantine",Collections.emptySet()));q.add(bad);
+    p.edit().putStringSet("quarantine",q).remove("provisional").remove("provisionalBooted").remove("pendingBuild").remove("etag").commit();
+  }}
+  public void checkAsync(){
+    if(!CHECKING.compareAndSet(false,true))return;
+    new Thread(()->{try{if(!p.contains("provisional"))check();}catch(Exception e){fail();}finally{CHECKING.set(false);}},"sur").start();
+  }
   void fail(){ int n=p.getInt("failures",0)+1;
     p.edit().putInt("failures",n).putLong("backoffUntil",
       System.currentTimeMillis()+Math.min(THROTTLE,60_000L<<(Math.min(n-1,10)))).apply(); }
 
   public String check() throws Exception {
     long now=System.currentTimeMillis();
+    if(p.contains("provisional"))return "pending-boot";
     if(now-p.getLong("lastCheck",0)<THROTTLE) return "throttled";
     if(now<p.getLong("backoffUntil",0)) return "backoff";
     HttpURLConnection c=(HttpURLConnection)new URL(MANIFEST_URL).openConnection();
@@ -66,7 +119,8 @@ public final class SurUpdater {
     if(p.getStringSet("quarantine",Collections.emptySet()).contains(id)) return "quarantined";
     JSONArray files=m.getJSONArray("files"); long delta=0; List<JSONObject> missing=new ArrayList<>();
     for(int i=0;i<files.length();i++){ JSONObject f=files.getJSONObject(i);
-      if(!new File(new File(root,"objects"),f.getString("sha256")).exists()){ missing.add(f); delta+=f.getLong("sizeBytes"); } }
+      File obj=new File(new File(root,"objects"),f.getString("sha256"));
+      if(!obj.isFile()||obj.length()!=f.getLong("sizeBytes")||!sha256(Files.readAllBytes(obj.toPath())).equals(f.getString("sha256"))){ missing.add(f); delta+=f.getLong("sizeBytes"); } }
     if(delta>HARD_MAX) return "too-large";
     ConnectivityManager cm=(ConnectivityManager)ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
     if(cm!=null && cm.isActiveNetworkMetered() && delta>METERED_MAX) return "deferred-metered";
@@ -77,17 +131,31 @@ public final class SurUpdater {
       byte[] d=readAll(b.getInputStream(),(int)HARD_MAX);
       if(d.length!=f.getLong("sizeBytes") || !sha256(d).equals(f.getString("sha256"))){ fail(); return "corrupt"; }
       Files.write(new File(new File(root,"objects"),f.getString("sha256")).toPath(),d); }
-    File slot=new File(new File(root,"slots"),id); slot.mkdirs();
-    for(int i=0;i<files.length();i++){ JSONObject f=files.getJSONObject(i);
-      File dst=new File(slot,f.getString("path"));
-      if(!dst.getCanonicalPath().startsWith(slot.getCanonicalPath()+File.separator)){ fail(); return "escape"; }
-      dst.getParentFile().mkdirs();
-      Files.copy(new File(new File(root,"objects"),f.getString("sha256")).toPath(),dst.toPath(),
-        StandardCopyOption.REPLACE_EXISTING); }
-    Files.write(new File(slot,".complete").toPath(),new byte[0]); // complete LAST
-    p.edit().putString("provisional",id).putInt("pendingBuild",m.getInt("buildNumber"))
-      .putLong("healthTimeoutMs",m.getJSONObject("health").getLong("timeoutMs"))
-      .putString("etag",c.getHeaderField("ETag")).putLong("lastCheck",now).putInt("failures",0).apply();
+    File slots=new File(root,"slots"),slot=new File(slots,id);
+    if(slot.exists()){
+      // A release ID is immutable; never overwrite assets of any loaded WebView.
+      File existing=verifiedSlot(id);
+      if(existing==null||!Arrays.equals(Files.readAllBytes(new File(existing,MANIFEST_FILE).toPath()),raw))return "release-id-collision";
+    }else{
+      File fresh=Files.createTempDirectory(slots.toPath(),".incoming-").toFile();
+      for(int i=0;i<files.length();i++){ JSONObject f=files.getJSONObject(i);
+        File dst=new File(fresh,f.getString("path"));
+        if(!dst.getCanonicalPath().startsWith(fresh.getCanonicalPath()+File.separator)){ fail(); return "escape"; }
+        dst.getParentFile().mkdirs();
+        Files.copy(new File(new File(root,"objects"),f.getString("sha256")).toPath(),dst.toPath(),
+          StandardCopyOption.REPLACE_EXISTING); }
+      Files.write(new File(fresh,MANIFEST_FILE).toPath(),raw);
+      Files.write(new File(fresh,".complete").toPath(),new byte[0]); // complete LAST
+      Files.move(fresh.toPath(),slot.toPath(),StandardCopyOption.ATOMIC_MOVE);
+    }
+    if(verifiedSlot(id)==null){fail();return "stage-invalid";}
+    synchronized(STATE){
+      // Another Activity must never have a boot selection replaced behind its back.
+      if(p.contains("provisional")||id.equals(p.getString("current","")))return "pending-boot";
+      if(!p.edit().putString("provisional",id).putInt("pendingBuild",m.getInt("buildNumber"))
+        .remove("provisionalBooted").putLong("healthTimeoutMs",m.getJSONObject("health").getLong("timeoutMs"))
+        .putString("etag",c.getHeaderField("ETag")).putLong("lastCheck",now).putInt("failures",0).commit())return "stage-state-error";
+    }
     return "staged"; }
   void store(HttpURLConnection c,long now){ p.edit().putString("etag",c.getHeaderField("ETag"))
       .putLong("lastCheck",now).putInt("failures",0).apply(); }
@@ -109,16 +177,19 @@ public final class SurUpdater {
   static boolean valid(JSONObject m){
     try{ for(Iterator<String> i=m.keys();i.hasNext();) if(!TOP.contains(i.next())) return false;
       if(m.getInt("schemaVersion")!=2||!"metabolic".equals(m.getString("appId"))) return false;
+      String release=m.getString("releaseId");
+      if(!release.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,127}")||release.contains(".."))return false;
       if(!m.getString("blobBaseUrl").startsWith("https://")||!m.getString("blobBaseUrl").endsWith("/")) return false;
       JSONArray f=m.getJSONArray("files"); if(f.length()<1||f.length()>4096) return false;
       Set<String> seen=new HashSet<>(); long total=0; boolean entry=false;
       for(int i=0;i<f.length();i++){ JSONObject x=f.getJSONObject(i); String path=x.getString("path");
-        if(path.startsWith("/")||path.contains("\\")||path.contains("//")) return false;
+        if(path.startsWith("/")||path.contains("\\")||path.contains("//")||path.equals(".complete")||path.equals(MANIFEST_FILE)) return false;
         for(String s:path.split("/")) if(s.isEmpty()||s.equals(".")||s.equals("..")) return false;
         if(!seen.add(path.toLowerCase())) return false;
         if(!x.getString("sha256").matches("[0-9a-f]{64}")) return false;
-        total+=x.getLong("sizeBytes"); if(path.equals(m.getString("entrypoint"))) entry=true; }
-      return entry && total==m.getLong("totalSizeBytes");
+        long len=x.getLong("sizeBytes");if(len<0||len>HARD_MAX||total>128L*1024*1024-len)return false;
+        total+=len; if(path.equals(m.getString("entrypoint"))) entry=true; }
+      return entry && "index.html".equals(m.getString("entrypoint")) && total==m.getLong("totalSizeBytes");
     }catch(Exception e){ return false; } }
   String gates(JSONObject m,long now) throws Exception {
     if(!"stable".equals(m.getString("channel"))) return "channel";
