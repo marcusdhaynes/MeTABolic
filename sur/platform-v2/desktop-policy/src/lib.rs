@@ -101,7 +101,7 @@ impl LaunchPolicy{
   if self.journal.last_attempt_ms.map(|last|now.checked_sub(last).map(|d|d<THROTTLE_MS).unwrap_or(true)).unwrap_or(false){return Err("throttled")}
   let next=AttemptJournal{last_attempt_ms:Some(now)};if !persist(&next){return Err("state write")};self.journal=next;
   if matches!(network,Network::Offline|Network::Unknown){return Err("network unavailable")}
-  let t=Ticket(self.epoch);self.in_flight=Some(t);Ok(t)
+  self.epoch=self.epoch.wrapping_add(1);let t=Ticket(self.epoch);self.in_flight=Some(t);Ok(t)
  }
  pub fn transfer(&self,t:Ticket,delta:u64,network:Network,power:Power)->Result<(),&'static str>{
   if !self.foreground||self.in_flight!=Some(t)||t.0!=self.epoch{return Err("background cancelled")}
@@ -141,7 +141,9 @@ impl BootJournal{
   assert!(p.transfer(t,METERED_MAX,Network::Metered,Power::Unknown).is_ok());assert_eq!(p.transfer(t,METERED_MAX+1,Network::Metered,Power::Charging),Err("metered defer"));
   assert_eq!(p.transfer(t,LARGE+1,Network::Unmetered,Power::Unknown),Err("charging defer"));assert_eq!(p.transfer(t,LARGE+1,Network::Unmetered,Power::Discharging),Err("charging defer"));
   assert!(p.transfer(t,LARGE+1,Network::Unmetered,Power::Charging).is_ok());assert_eq!(p.transfer(t,TOTAL_MAX+1,Network::Unmetered,Power::Charging),Err("too large"));
-  assert_eq!(p.transfer(t,1,Network::Unknown,Power::Charging),Err("network unavailable"));p.foreground(false);p.foreground(true);assert_eq!(p.transfer(t,1,Network::Unmetered,Power::Charging),Err("background cancelled"));
+  assert_eq!(p.transfer(t,1,Network::Unknown,Power::Charging),Err("network unavailable"));
+  p.finish(t);let next=p.begin(THROTTLE_MS*2+1,Network::Unmetered,false,|_|true).unwrap();assert_ne!(next,t);assert_eq!(p.transfer(t,1,Network::Unmetered,Power::Charging),Err("background cancelled"));
+  p.foreground(false);p.foreground(true);assert_eq!(p.transfer(next,1,Network::Unmetered,Power::Charging),Err("background cancelled"));
  }
  #[test]fn boot_bound_health_and_rollback(){
   let mut j=BootJournal::default();let old=j.choose(|_|true);j.stage("metabolic-1",true).unwrap();

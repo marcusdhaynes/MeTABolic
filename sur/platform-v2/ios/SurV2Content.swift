@@ -96,7 +96,7 @@ struct V2LaunchPolicy {
   if let prev=journal.lastAttempt,now<prev || now-prev<Self.throttle{return nil}
   let next=V2AttemptJournal(lastAttempt:now);guard persist(next) else{return nil};journal=next
   guard network != .offline,network != .unknown else{return nil}
-  let t=V2Ticket(epoch:epoch);inFlight=t;return t
+  epoch &+= 1;let t=V2Ticket(epoch:epoch);inFlight=t;return t
  }
  func transfer(_ t:V2Ticket,delta:UInt64,network:V2Network,power:V2Power)->Bool{
   guard foreground,t==inFlight,t.epoch==epoch,delta<=128*1024*1024,network != .offline,network != .unknown else{return false}

@@ -17,5 +17,6 @@ let t=p.begin(now:V2LaunchPolicy.throttle+1,network:.unmetered,pending:false,per
 require(!p.transfer(t,delta:2*1024*1024+1,network:.metered,power:.charging),"metered large")
 require(!p.transfer(t,delta:25*1024*1024+1,network:.unmetered,power:.unknown),"unknown power")
 require(p.transfer(t,delta:25*1024*1024+1,network:.unmetered,power:.charging),"charging unmetered")
-p.setForeground(false);p.setForeground(true);require(!p.transfer(t,delta:1,network:.unmetered,power:.charging),"background ticket survived")
+p.finish(t);let next=p.begin(now:V2LaunchPolicy.throttle*2+1,network:.unmetered,pending:false,persist:{_ in true})!;require(next != t,"attempt ticket reused");require(!p.transfer(t,delta:1,network:.unmetered,power:.charging),"stale attempt ticket survived")
+p.setForeground(false);p.setForeground(true);require(!p.transfer(next,delta:1,network:.unmetered,power:.charging),"background ticket survived")
 print("PASS iOS inert content-only signature/path/key rejection, persisted throttle, metered/charging and foreground cancellation; no downloaded code or actual activation")
