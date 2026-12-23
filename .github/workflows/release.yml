@@ -168,6 +168,35 @@ jobs:
               out.write('engine_sha256=' + digest + '\n')
               out.write('shell_version=' + version + '\n')
           PY
+      # Preserve the exact qualified normal web bytes. The content job must
+      # download this same-run artifact, never rebuild from another ref.
+      - name: Archive exact normal web output
+        if: vars.SUR_CONTENT_ENABLED == 'true' && vars.SUR_SIGNER_ORIGIN != ''
+        run: tar -C public -cf "$RUNNER_TEMP/metabolic-web.tar" .
+      - uses: actions/upload-artifact@v4
+        if: vars.SUR_CONTENT_ENABLED == 'true' && vars.SUR_SIGNER_ORIGIN != ''
+        with:
+          name: metabolic-qualified-web
+          path: ${{ runner.temp }}/metabolic-web.tar
+          compression-level: 0
+          retention-days: 30
+      - name: Carry the previous signed SUR feed unchanged
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/metabolic-feed-history"
+          git ls-remote --heads "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/sur-content-history > "$RUNNER_TEMP/history-ref.txt"
+          if [ ! -s "$RUNNER_TEMP/history-ref.txt" ]; then
+            # A live feed without its durable history is never erased by an
+            # ordinary deployment, even when content publication is disabled.
+            node sur/tools/verify-content-live.mjs history-only - "$root/feed"
+            exit 0
+          fi
+          git clone --depth 1 --branch sur-content-history --single-branch "https://github.com/$GITHUB_REPOSITORY.git" "$root"
+          test ! -e "$root/pending.json" || { echo "Unresolved feed publication; stop before replacing Pages"; exit 1; }
+          node sur/tools/verify-content-live.mjs history-only - "$root/feed"
+          node sur/tools/content-feed.mjs overlay public "$root/feed" "$RUNNER_TEMP/normal-with-feed"
+          mv public "$RUNNER_TEMP/original-packaged-web"
+          mv "$RUNNER_TEMP/normal-with-feed" public
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
@@ -309,3 +338,117 @@ jobs:
             curl "$family" --silent --show-error --head --location --max-redirs 5 --proto '=https' --proto-redir '=https' --connect-timeout 8 --max-time 15 --write-out '\nHTTP %{http_code} final %{url_effective}\n' "$PUBLIC_ENTRY_URL" || true
           done
           echo "::error::Public delivery failed for $host. Pages publication is separate; retry this failed job after the route is restored."
+
+  # Only after the normal public deployment and both public entry checks
+  # succeed. Uses the same workflow's concurrency lock; never builds an APK.
+  sur-content:
+    name: Publish qualified MeTABolic container content
+    needs: [package, deploy, public-entry]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.SUR_CONTENT_ENABLED == 'true' && vars.SUR_SIGNER_ORIGIN != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: metabolic-qualified-web
+          path: qualified-artifact
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: sur-content-history
+          path: sur-history
+          fetch-depth: 1
+          persist-credentials: true
+      - name: Check exact successful normal web release and existing history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test ! -e sur-history/pending.json
+          mkdir qualified-web
+          tar -xf qualified-artifact/metabolic-web.tar -C qualified-web
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          node sur/tools/verify-content-live.mjs before qualified-web sur-history/feed
+      - name: Stage signed content from exact successful web bytes
+        id: candidate
+        env:
+          SUR_SIGNER_ORIGIN: ${{ vars.SUR_SIGNER_ORIGIN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -n "$SUR_SIGNER_ORIGIN" || { echo "Protected original-content signer is not provisioned"; exit 1; }
+          export SOURCE_SHA="$GITHUB_SHA"
+          export HEAD_SHA="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          export LIVE_SHA="$GITHUB_SHA" CONTENT_BUILD=$((1000000 + GITHUB_RUN_NUMBER))
+          export CREATED_AT="$(date -u +%FT%TZ)"
+          # Signer independently fetches this immutable same-run artifact and
+          # verifies protected OIDC + successful normal deployment + main.
+          artifacts="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '[.artifacts[] | select(.name=="metabolic-qualified-web" and .expired==false)]')"
+          test "$(jq length <<<"$artifacts")" = 1
+          export QUALIFIED_ARTIFACT_ID="$(jq -r '.[0].id' <<<"$artifacts")"
+          export QUALIFIED_ARTIFACT_DIGEST="$(jq -r '.[0].digest' <<<"$artifacts")"
+          node sur/tools/content-feed.mjs prepare qualified-web sur-history/feed sur-qualified-pages
+      - name: Persist immutable objects and pending journal before Pages deployment
+        if: steps.candidate.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          node sur/tools/content-feed.mjs verify qualified-web sur-qualified-pages
+          test ! -e sur-history/pending.json
+          mkdir -p sur-history/feed/{objects,releases}
+          cp -a sur-qualified-pages/sur/objects/. sur-history/feed/objects/
+          cp -a sur-qualified-pages/sur/releases/. sur-history/feed/releases/
+          node -e 'const fs=require("fs"),crypto=require("crypto");const b=fs.readFileSync("sur-qualified-pages/sur/stable.json");fs.writeFileSync("sur-history/pending.json",JSON.stringify({source:process.env.GITHUB_SHA,run:process.env.GITHUB_RUN_ID,manifestSha256:crypto.createHash("sha256").update(b).digest("hex")}))'
+          git -C sur-history config user.name "MeTABolic SUR content CI"
+          git -C sur-history config user.email "github-actions[bot]@users.noreply.github.com"
+          git -C sur-history add feed pending.json
+          git -C sur-history commit -m "Stage immutable SUR content for $GITHUB_SHA"
+          git -C sur-history push origin HEAD:refs/heads/sur-content-history
+      - uses: actions/configure-pages@v5
+        if: steps.candidate.outputs.changed == 'true'
+      - uses: actions/upload-pages-artifact@v4
+        if: steps.candidate.outputs.changed == 'true'
+        with:
+          name: metabolic-sur-qualified-pages
+          path: sur-qualified-pages
+      - name: Recheck current main and exact live normal bytes before atomic overlay
+        if: steps.candidate.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          node sur/tools/verify-content-live.mjs before qualified-web sur-history/feed
+      - uses: actions/deploy-pages@v4
+        if: steps.candidate.outputs.changed == 'true'
+        with:
+          artifact_name: metabolic-sur-qualified-pages
+      - name: Verify exact published feed, referenced objects, and unchanged normal web
+        if: steps.candidate.outputs.changed == 'true'
+        run: node sur/tools/verify-content-live.mjs after qualified-web sur-qualified-pages/sur
+      - name: Commit the verified stable pointer; clear pending journal
+        if: steps.candidate.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          # The pending journal blocks later normal deployments if any step
+          # after history staging failed. Only successful live verification clears it.
+          cp sur-qualified-pages/sur/stable.json sur-history/feed/stable.json
+          rm sur-history/pending.json
+          git -C sur-history add feed/stable.json pending.json
+          git -C sur-history commit -m "Commit live-verified SUR stable pointer for $GITHUB_SHA"
+          git -C sur-history push origin HEAD:refs/heads/sur-content-history
