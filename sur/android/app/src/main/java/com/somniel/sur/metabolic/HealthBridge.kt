@@ -9,6 +9,7 @@ package com.somniel.sur.metabolic
 // results, never a crash and never fabricated data.
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.health.connect.client.HealthConnectClient
@@ -68,7 +69,15 @@ class HealthBridge(private val activity: Activity, private val web: WebView) {
         if (error != null) payload.put("error", error)
         val js = "window.__surHealthResolve(" + JSONObject.quote(id) + "," +
             JSONObject.quote(payload.toString()) + ")"
-        activity.runOnUiThread { web.evaluateJavascript(js, null) }
+        activity.runOnUiThread {
+            // A page may navigate while Health Connect is processing a request.
+            // Never deliver personal measurements to another origin.
+            val url = web.url?.let(Uri::parse)
+            if (url != null && url.scheme == "https" && url.host == "localhost" &&
+                url.userInfo == null && (url.port == -1 || url.port == 443)) {
+                web.evaluateJavascript(js, null)
+            }
+        }
     }
 
     @JavascriptInterface
