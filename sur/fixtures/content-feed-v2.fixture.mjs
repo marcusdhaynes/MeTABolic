@@ -1,5 +1,5 @@
 import {test} from 'node:test';import {spawnSync} from 'node:child_process';import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import os from 'node:os';import crypto from 'node:crypto';import http from 'node:http';
-import {makeCandidate,planCandidate,materializeCandidate,overlay,checkHistory,verifyWebBytes,verifyLivePointer,requestCentralSignature} from '../tools/content-feed-v2.mjs';
+import {makeCandidate,planCandidate,materializeCandidate,overlay,checkHistory,verifyWebBytes,verifyLivePointer,createSigningRequest,awaitCentralSignature,resultPath} from '../tools/content-feed-v2.mjs';
 import {makeCandidate as makeLegacy} from '../tools/content-feed.mjs';
 import {SurEngine} from './reference-engine.mjs';import {sha256,PINNED_B64,sign,payload} from '../shared/sur.mjs';
 test('exact qualified web → original feed staging → signed delta, 304, rollback (disposable key only)',async()=>{
@@ -53,8 +53,11 @@ test('exact qualified web → original feed staging → signed delta, 304, rollb
   served=root;const liveArgs={history:missing,trust,base,allowLoopback:true,fetchPointer:()=>fetch(manifestUrl)};
   assert.equal(await verifyLivePointer(liveArgs),null);
   const disabled=path.join(root,'ordinary-disabled');assert.equal(overlay({web:v1,history:missing,out:disabled,trust,base,allowLoopback:true}),null);assert.equal(verifyWebBytes(v1,disabled),4);assert.equal(fs.existsSync(path.join(disabled,'sur')),false);
-  let request;const transport={dispatch:async input=>{request=input;assert.equal(input.descriptor_sha256,sha256(payload(planned.manifest)));assert.equal(input.app_id,'metabolic');assert.match(input.request_id,/^[a-f0-9-]{36}$/)},result:async id=>{assert.equal(id,request.request_id);return sign(planned.manifest,pair.privateKey,keyId)}};
-  const result=await requestCentralSignature(planned.manifest,transport,{repository:'marcusdhaynes/MeTABolic',sourceSha:a,runId:'1',runAttempt:'1',artifactId:'2',artifactDigest:'sha256:'+'a'.repeat(64)});
+  const request=createSigningRequest(planned.manifest,{repository:'marcusdhaynes/MeTABolic',sourceSha:a,runId:'1',runAttempt:'1',artifactId:'2',artifactDigest:'sha256:'+'a'.repeat(64)});
+  assert.equal(request.descriptor_sha256,sha256(payload(planned.manifest)));assert.equal(request.app_id,'metabolic');assert.match(request.request_id,/^[a-f0-9-]{36}$/);
+  assert.equal(resultPath(request),'https://raw.githubusercontent.com/marcusdhaynes/Somniel-SUR-Signer/sur-signer-state/results/metabolic/'+a+'-1-1-'+request.descriptor_sha256+'.json');
+  await assert.rejects(awaitCentralSignature(planned.manifest,{...request,descriptor_sha256:'f'.repeat(64)},async()=>{throw Error('must not poll')}),/request\/descriptor mismatch/);
+  const result=await awaitCentralSignature(planned.manifest,request,async(url,req)=>{assert.equal(url,resultPath(request));assert.deepEqual(req,request);return sign(planned.manifest,pair.privateKey,keyId)});
   const one=materializeCandidate(planned,result,out1);
   assert.ok(fs.readFileSync(path.join(out1,'sur','stable.json')).equals(legacyRaw));assert.equal(one.changed,true);assert.equal(one.manifest.files.length,3);
   const hist1=path.join(out1,'sur-v2'),oldRaw=fs.readFileSync(path.join(hist1,'stable.json'));assert.equal(verifyWebBytes(v1,out1),4);
@@ -80,7 +83,7 @@ test('exact qualified web → original feed staging → signed delta, 304, rollb
   const corrupt=path.join(root,'corrupt');fs.cpSync(hist2,corrupt,{recursive:true});fs.writeFileSync(path.join(corrupt,'objects',one.manifest.files[0].sha256),'tampered');assert.throws(()=>checkHistory(corrupt,{trust,base,allowLoopback:true}),/object/);
   const wrong=path.join(root,'wrong');fs.cpSync(hist2,wrong,{recursive:true});const raw=JSON.parse(fs.readFileSync(path.join(wrong,'stable.json')));raw.buildNumber++;fs.writeFileSync(path.join(wrong,'stable.json'),JSON.stringify(raw));assert.throws(()=>checkHistory(wrong,{trust,base,allowLoopback:true}),/signature/);
   assert.ok(fs.readFileSync(path.join(out3,'sur','stable.json')).equals(legacyRaw));
-  console.log('PASS app-scoped v2 with independent legacy feed byte identity and central dispatch/result fixture');
+  console.log('PASS app-scoped v2 with independent legacy feed byte identity and central pull request/result fixture');
   console.log('PASS main marker + stale/wrong key refusal; immutable previous feed; actual HTTP 304; 2-object delta; client boot rollback; monotonic revert; exact non-SUR web bytes');
  }finally{srv.close();srv.closeAllConnections?.();fs.rmSync(root,{recursive:true,force:true})}
 });

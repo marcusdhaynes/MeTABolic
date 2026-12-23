@@ -1,5 +1,5 @@
 // Staged, MeTABolic-only publisher. Pure staging/verification; does not deploy or call GitHub.
-import fs from 'node:fs';import path from 'node:path';import crypto from 'node:crypto';import os from 'node:os';import {execFileSync} from 'node:child_process';
+import fs from 'node:fs';import path from 'node:path';import crypto from 'node:crypto';
 import {checkHistory as checkLegacyHistory} from './content-feed.mjs';
 import {buildManifest,verify,validate,sha256,sign,payload,PINNED_B64} from '../shared/sur.mjs';
 const APP='metabolic', BASE='https://marcusdhaynes.github.io/MeTABolic/sur-v2/objects/',KEY_ID='metabolic-sur-2026-1';
@@ -146,57 +146,55 @@ export function makeCandidate(options){
  const plan=planCandidate(options);
  return plan.changed?materializeCandidate(plan,sign(plan.manifest,key,keyId),out):plan;
 }
-// Transport is independent of signature verification. Protected signer
-// workflow independently reconstructs descriptor and maintains durable floor.
-// No content private key in caller repo, workflow, artifact, or process.
-export async function requestCentralSignature(manifest,transport,provenance){
- const request_id=crypto.randomUUID();
- const input={request_id,repository:provenance.repository,app_id:APP,source_sha:provenance.sourceSha,run_id:provenance.runId,run_attempt:provenance.runAttempt,artifact_id:provenance.artifactId,artifact_digest:provenance.artifactDigest,created_at:manifest.createdAt,descriptor_sha256:sha256(payload(manifest))};
- insist(input.repository==='marcusdhaynes/MeTABolic'&&SHA.test(input.source_sha)&&/^\d+$/.test(input.run_id)&&/^\d+$/.test(input.run_attempt)&&/^\d+$/.test(input.artifact_id)&&/^sha256:[a-f0-9]{64}$/.test(input.artifact_digest),'qualified artifact provenance invalid');
- await transport.dispatch(input);
- // Transport adapter locates exact request; returned signed descriptor is
- // still untrusted until materializeCandidate checks byte exactness + pin.
- return await transport.result(request_id);
+// Pull-authority transport: this repo emits a public, immutable request
+// descriptor only after actual normal release gates. Central signer uses its
+// own protected authority, independently qualifies and writes signed result.
+// No cross-repo write/dispatch token, content key or bearer credential here.
+export function createSigningRequest(manifest,provenance){
+ const input={request_id:crypto.randomUUID(),repository:provenance.repository,app_id:APP,source_sha:provenance.sourceSha,run_id:provenance.runId,run_attempt:provenance.runAttempt,artifact_id:provenance.artifactId,artifact_digest:provenance.artifactDigest,created_at:manifest.createdAt,descriptor_sha256:sha256(payload(manifest))};
+ validateRequest(input);return input;
 }
-function githubTransport(){
- const repo='marcusdhaynes/Somniel-SUR-Signer',workflow='sur-sign.yml';
- const token=process.env.SUR_SIGNER_DISPATCH_TOKEN;
- insist(token&&process.env.SUR_SIGNER_REPOSITORY===repo,'protected central signer dispatch not provisioned');
- const env={...process.env,GH_TOKEN:token};
- const gh=(args,input)=>execFileSync('gh',args,{encoding:'utf8',env,input,stdio:['pipe','pipe','pipe'],timeout:60000,maxBuffer:2*1024*1024});
- return {
-  async dispatch(input){gh(['workflow','run',workflow,'--repo',repo,'--ref','main','--json'],JSON.stringify(input))},
-  async result(id){
-   const deadline=Date.now()+12*60*1000;
-   while(Date.now()<deadline){
-    const page=JSON.parse(gh(['api','repos/'+repo+'/actions/workflows/'+workflow+'/runs?event=workflow_dispatch&branch=main&per_page=100']));
-    const runs=page.workflow_runs.filter(r=>r.display_title==='SUR sign '+id&&r.head_branch==='main'&&r.event==='workflow_dispatch');
-    insist(runs.length<=1,'ambiguous central signing request run');
-    if(runs.length===1&&runs[0].status==='completed'){
-     insist(runs[0].conclusion==='success','central signing run refused/failed');
-     const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'sur-signed-'));
-     try{
-      gh(['run','download',String(runs[0].id),'--repo',repo,'--name','sur-signed-'+id,'--dir',tmp]);
-      insist(JSON.stringify(walk(tmp))===JSON.stringify(['signed-manifest.json']),'unexpected signer artifact paths');
-      const f=path.join(tmp,'signed-manifest.json');insist(fs.statSync(f).size<=256*1024,'signer artifact too large');
-      return load(f);
-     }finally{fs.rmSync(tmp,{recursive:true,force:true})}
-    }
-    await new Promise(r=>setTimeout(r,5000));
-   }throw Error('central signer request timed out');
-  }
- };
+function validateRequest(input){
+ insist(input.repository==='marcusdhaynes/MeTABolic'&&input.app_id===APP&&SHA.test(input.source_sha)&&/^\d+$/.test(input.run_id)&&/^\d+$/.test(input.run_attempt)&&/^\d+$/.test(input.artifact_id)&&/^sha256:[a-f0-9]{64}$/.test(input.artifact_digest)&&HEX.test(input.descriptor_sha256)&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(input.request_id)&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(input.created_at),'qualified request provenance invalid');
+}
+export function resultPath(request){
+ validateRequest(request);
+ return 'https://raw.githubusercontent.com/marcusdhaynes/Somniel-SUR-Signer/sur-signer-state/results/metabolic/'+request.source_sha+'-'+request.run_id+'-'+request.run_attempt+'-'+request.descriptor_sha256+'.json';
+}
+export async function awaitCentralSignature(manifest,request,reader){
+ validateRequest(request);insist(request.created_at===manifest.createdAt&&request.descriptor_sha256===sha256(payload(manifest)),'request/descriptor mismatch');
+ return await reader(resultPath(request),request);
+}
+async function pollResult(url,request){
+ insist(process.env.SUR_SIGNER_REPOSITORY==='marcusdhaynes/Somniel-SUR-Signer','central pull signer not provisioned');
+ const deadline=Date.now()+12*60*1000;let i=0;
+ while(Date.now()<deadline){
+  const target=new URL(url);target.searchParams.set('verify',request.request_id+'-'+i++);
+  const response=await fetch(target,{redirect:'error',cache:'no-store',headers:{'Cache-Control':'no-cache'},signal:AbortSignal.timeout(30000)});
+  if(response.status===200){const raw=Buffer.from(await response.arrayBuffer());insist(raw.length<=256*1024,'signed central result exceeds manifest cap');return JSON.parse(raw)}
+  insist(response.status===404||response.status===503||response.status===502,'central signed result read refused: '+response.status);
+  await new Promise(r=>setTimeout(r,5000));
+ }throw Error('central pull signer result timed out; prior feed remains untouched');
 }
 if(import.meta.url===new URL(process.argv[1],'file:').href){
- const [mode,web,history,out,legacyHistory]=process.argv.slice(2);
- insist(['overlay','prepare','verify'].includes(mode),'mode overlay|prepare|verify');
+ const [mode,web,history,out,legacyHistory,requestDir]=process.argv.slice(2);
+ insist(['overlay','request','prepare','verify'].includes(mode),'mode overlay|request|prepare|verify');
  const pub=configuredPin(),trust=pub?{[KEY_ID]:validateAppPin(pub)}:{};
  if(mode==='overlay'){overlay({web,history,out,trust,legacyHistory});console.log('previous legacy and v2 signed feeds carried unchanged');}
  else if(mode==='verify'){verifyWebBytes(web,out);const m=checkHistory(path.join(out,NAMESPACE),{trust});insist(m,'candidate v2 feed missing');verifyLegacyCopy(legacyHistory,out);console.log('verified exact web bytes and app-scoped manifest '+m.releaseId)}
  else{
-  const plan=planCandidate({web,history,out,legacyHistory,sourceSha:process.env.SOURCE_SHA,headSha:process.env.HEAD_SHA,liveSha:process.env.LIVE_SHA,buildNumber:Number(process.env.CONTENT_BUILD),createdAt:process.env.CREATED_AT,pub});
-  const provenance={repository:process.env.GITHUB_REPOSITORY,sourceSha:process.env.SOURCE_SHA,runId:process.env.GITHUB_RUN_ID,runAttempt:process.env.GITHUB_RUN_ATTEMPT,artifactId:process.env.QUALIFIED_ARTIFACT_ID,artifactDigest:process.env.QUALIFIED_ARTIFACT_DIGEST};
-  const result=plan.changed?materializeCandidate(plan,await requestCentralSignature(plan.manifest,githubTransport(),provenance),out):plan;
+  const req=mode==='prepare'?load(path.join(requestDir,'request.json')):null;
+  if(req){validateRequest(req);insist(req.repository===process.env.GITHUB_REPOSITORY&&req.source_sha===process.env.SOURCE_SHA&&req.run_id===process.env.GITHUB_RUN_ID&&req.run_attempt===process.env.GITHUB_RUN_ATTEMPT,'request not from exact current approved workflow attempt')}
+  const plan=planCandidate({web,history,out,legacyHistory,sourceSha:process.env.SOURCE_SHA,headSha:process.env.HEAD_SHA,liveSha:process.env.LIVE_SHA,buildNumber:Number(process.env.CONTENT_BUILD),createdAt:req?req.created_at:process.env.CREATED_AT,pub});
+  let result=plan;
+  if(mode==='request'&&plan.changed){
+   const provenance={repository:process.env.GITHUB_REPOSITORY,sourceSha:process.env.SOURCE_SHA,runId:process.env.GITHUB_RUN_ID,runAttempt:process.env.GITHUB_RUN_ATTEMPT,artifactId:process.env.QUALIFIED_ARTIFACT_ID,artifactDigest:process.env.QUALIFIED_ARTIFACT_DIGEST};
+   const request=createSigningRequest(plan.manifest,provenance);
+   ensureEmpty(out);fs.writeFileSync(path.join(out,'request.json'),JSON.stringify(request),{flag:'wx'});
+  }else if(mode==='prepare'){
+   insist(plan.changed,'unexpected unchanged descriptor after signing request');
+   result=materializeCandidate(plan,await awaitCentralSignature(plan.manifest,req,pollResult),out);
+  }
   console.log((result.changed?'changed':'unchanged')+' '+result.manifest.releaseId);
   if(process.env.GITHUB_OUTPUT)fs.appendFileSync(process.env.GITHUB_OUTPUT,'changed='+String(result.changed)+'\nrelease_id='+result.manifest.releaseId+'\n');
  }

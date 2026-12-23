@@ -39,6 +39,8 @@ jobs:
           assert 'sur-content-history-v2' in carry and 'verify-content-live.mjs history-only' in carry and 'verify-content-v2-live.mjs history-only' in carry
           candidate['jobs']['package']['steps']=[s for s in steps if s not in extra]
           assert candidate==before
-          assert 'SUR_CONTENT_PRIVATE_KEY' not in open('.github/workflows/release.yml').read()
+          release=open('.github/workflows/release.yml').read()
+          assert 'SUR_CONTENT_PRIVATE_KEY' not in release and 'SUR_SIGNER_DISPATCH_TOKEN' not in release
+          assert 'sur-sign-request-${{ github.run_attempt }}' in release and 'Publish immutable SUR signing request' in release
           print('PASS unchanged original normal workflow, dual legacy/v2 fail-closed pointer guard, disabled app-scoped publisher')
           PY
