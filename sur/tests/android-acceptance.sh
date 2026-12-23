@@ -62,6 +62,14 @@ public final class Acceptance extends Instrumentation {
    }
    throw new AssertionError(msg);
  }
+ private void diaryVisible(WebView web,String mode)throws Exception{
+   // The app intentionally nests the diary entry under the TDEE breakdown on
+   // the dashboard. Do not invent a selector for a nonexistent home button.
+   checkJS(web,"(()=>{let b=document.querySelector('[data-meal-diary]');if(b&&b.getClientRects().length)return true;let t=document.querySelector('[data-tdee-open]');if(!t||!t.getClientRects().length)return false;t.click();return true;})()",mode+" open TDEE breakdown");
+   waitJS(web,"(()=>{let b=document.querySelector('[data-meal-diary]');return !!(b&&b.getClientRects().length);})()",mode+" visible Open food diary");
+   checkJS(web,"(()=>{document.querySelector('[data-meal-diary]').click();return true;})()",mode+" click diary");
+   waitJS(web,"(()=>{let d=document.querySelector('.meal-diary-dialog[open]'),e=d?.querySelector('[data-edit-food=sur-ci-diary]'),row=e?.closest('.food-result');return !!(row&&row.getClientRects().length&&row.innerText.toLowerCase().includes('sur acceptance apple'));})()",mode+" actual retained diary row not visible");
+ }
  private void progress(String phase){Bundle b=new Bundle();b.putString("stream","\nSUR TEST "+phase+"\n");sendStatus(1,b);}
  @Override public void onStart(){Bundle result=new Bundle();Activity a=null;try{
   String mode=args.getString("mode",""); Context c=getTargetContext();
@@ -98,7 +106,11 @@ public final class Acceptance extends Instrumentation {
     // application's real origin, so a broad clear would fail the upgrade test.
     runJS(web,"window.__surSeed=null;(async()=>{let c=await caches.open('sur-acceptance-retained');await c.put(location.origin+'/__sur-fixture-data__',new Response('keep-cache'));await new Promise((ok,bad)=>{let r=indexedDB.open('sur-acceptance-db',1);r.onupgradeneeded=()=>r.result.createObjectStore('proof');r.onerror=()=>bad(r.error);r.onsuccess=()=>{let db=r.result;let tx=db.transaction('proof','readwrite');tx.objectStore('proof').put('keep-idb','marker');tx.oncomplete=()=>{db.close();ok()};tx.onerror=()=>bad(tx.error)}});window.__surSeed=true})().catch(()=>window.__surSeed=false);true");
     waitJS(web,"window.__surSeed===true","legacy cache and database seed");
-    Thread.sleep(3000);
+    Thread.sleep(1000);
+    runOnMainSync(()->web.reload());
+    waitJS(web,"window.__surSeed===undefined&&document.documentElement.dataset.appReady==='true'","legacy re-open after seed");
+    diaryVisible(web,mode);
+    Thread.sleep(1000);
   }else{
     progress(mode+" checking health bridge");
     checkJS(web,"location.pathname.startsWith('/__somniel_sur_native__/')&&Boolean(document.documentElement.dataset.surReleaseId)","native release path and marker missing");
@@ -137,7 +149,7 @@ public final class Acceptance extends Instrumentation {
       checkJS(web,"(()=>{let d=JSON.parse(localStorage.getItem('metabolic-v1'));return d.foods.some(x=>x.id==='sur-ci-diary'&&x.name==='SUR Acceptance Apple'&&x.nutrients.kcal===52);})()","legacy diary lost");
       runJS(web,"window.__surRetained=null;(async()=>{let c=await caches.open('sur-acceptance-retained'),r=await c.match(location.origin+'/__sur-fixture-data__');let cacheOK=!!r&&await r.text()==='keep-cache';let idbOK=await new Promise((ok,bad)=>{let q=indexedDB.open('sur-acceptance-db',1);q.onupgradeneeded=()=>{q.transaction.abort();bad(Error('database recreated'))};q.onerror=()=>bad(q.error);q.onsuccess=()=>{let db=q.result;let get=db.transaction('proof','readonly').objectStore('proof').get('marker');get.onsuccess=()=>{db.close();ok(get.result==='keep-idb')};get.onerror=()=>bad(get.error)}});window.__surRetained=cacheOK&&idbOK})().catch(()=>window.__surRetained=false);true");
       waitJS(web,"window.__surRetained===true","legacy cache or IndexedDB record lost");
-      checkJS(web,"(()=>{let b=document.querySelector('[data-meal-diary]');if(!b)return false;b.click();return !!document.querySelector('.meal-diary-content')?.innerText.includes('SUR Acceptance Apple');})()","legacy diary not visible");
+      diaryVisible(web,mode);
     }
     progress(mode+" testing untrusted origin");
     // Synthetic external origin: no remote request, no access to the native object.
