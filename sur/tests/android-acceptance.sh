@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # Isolated emulator only. Never run against a customer device.
 set -euo pipefail
-test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 || { echo "Refusing non-emulator"; exit 1; }
-test "$#" = 2
-candidate=$(realpath "$1"); old=$(realpath "$2")
+test "$#" = 4
+mode="$1"; shift
+case "$mode" in prepare|run) ;; *) exit 1;; esac
+if [ "$mode" = run ]; then
+  test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 || { echo "Refusing non-emulator"; exit 1; }
+fi
+candidate=$(realpath "$1"); old=$(realpath "$2"); signed_fixture=$(realpath -m "$3")
 test -s "$candidate"; test -s "$old"
 expected=324a91539cc282d682124b59cdb78e2a58e0be1552946a8d5ec2c073772db28e
 echo "3c25d340d8ada9ce219ffbb1cc24b7c3728eec48719fed5a909a6babaa659d9f  $old" | sha256sum -c -
@@ -23,6 +27,7 @@ new_code=$("$tools/aapt" dump badging "$candidate" | sed -n "1s/.*versionCode='\
 test "$new_code" -gt "$old_code"
 
 fixture=$(mktemp -d); trap 'rm -rf "$fixture"' EXIT
+if [ "$mode" = prepare ]; then
 mkdir -p "$fixture/classes" "$fixture/dex"
 cat > "$fixture/AndroidManifest.xml" <<'XML'
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.somniel.metabolic.suracceptance">
@@ -87,6 +92,11 @@ export SUR_KEY_PASSWORD="${SUR_KEY_PASSWORD:-$SUR_STORE_PASSWORD}"
 # Same permanent certificate permits instrumentation of the release package; fixture never leaves CI.
 "$tools/apksigner" sign --ks "$SUR_KEYSTORE" --ks-key-alias "$SUR_KEY_ALIAS" --ks-pass env:SUR_STORE_PASSWORD --key-pass "env:SUR_KEY_PASSWORD" --v2-signing-enabled true --v3-signing-enabled true --out "$fixture/signed.apk" "$fixture/aligned.apk"
 "$tools/apksigner" verify --print-certs "$fixture/signed.apk" | grep -qi "$expected"
+cp "$fixture/signed.apk" "$signed_fixture"
+exit 0
+fi
+test -s "$signed_fixture"
+"$tools/apksigner" verify --print-certs "$signed_fixture" | grep -qi "$expected"
 pkg=com.somniel.metabolic
 runner=com.somniel.metabolic.suracceptance/.Acceptance
 probe(){
@@ -100,7 +110,7 @@ adb shell svc data disable
 adb uninstall com.somniel.metabolic.suracceptance >/dev/null 2>&1 || true
 adb uninstall "$pkg" >/dev/null 2>&1 || true
 adb install "$candidate"
-adb install "$fixture/signed.apk"
+adb install "$signed_fixture"
 probe fresh
 adb uninstall "$pkg"
 adb install "$old"
