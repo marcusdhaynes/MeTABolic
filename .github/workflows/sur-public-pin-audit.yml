@@ -1,0 +1,47 @@
+name: Read-only public MeTABolic Android pin audit
+on:
+  push:
+    branches: [verify/sur-content-pin-audit]
+    paths: ['.github/workflows/sur-public-pin-audit.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Download exact public APKs (no installation)
+        run: |
+          set -euo pipefail
+          curl -fLsS --proto '=https' --proto-redir '=https' https://github.com/marcusdhaynes/MeTABolic/releases/download/v0.1.360/MeTABolic-Android.apk -o official.apk
+          curl -fLsS --proto '=https' --proto-redir '=https' https://github.com/marcusdhaynes/MeTABolic/releases/download/sur-v0.1.0/MeTABolic-sur-v0.1.0-android-unsigned.apk -o old-sur.apk
+          echo '3c25d340d8ada9ce219ffbb1cc24b7c3728eec48719fed5a909a6babaa659d9f  official.apk' | sha256sum -c -
+          echo '0550d772ba28d449d3d2c75a5d3c90c96b295fc9d3753aa58c28eed657477c80  old-sur.apk' | sha256sum -c -
+      - name: Verify exact public APK signatures and identity
+        run: |
+          set -euo pipefail
+          sdk="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          "$sdk/apksigner" verify --verbose --print-certs official.apk | tee /tmp/public-signer.txt
+          grep -qi 'certificate SHA-256 digest: 324a91539cc282d682124b59cdb78e2a58e0be1552946a8d5ec2c073772db28e' /tmp/public-signer.txt
+          "$sdk/aapt" dump badging official.apk | grep -E "^package:|^sdkVersion:|^targetSdkVersion:"
+          if "$sdk/apksigner" verify --verbose --print-certs old-sur.apk; then echo 'Unexpected: old SUR APK is signed'; exit 1; else echo 'Old public SUR APK fails Android signature verification'; fi
+          "$sdk/aapt" dump badging old-sur.apk | grep -E "^package:|^sdkVersion:|^targetSdkVersion:"
+      - name: Inspect exact DEX/content marker bytes, no executable run
+        run: |
+          python3 - <<'PY'
+          import zipfile,base64
+          pin=b'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEA0fCB3qZud+CflzAu+VH17+TOp1UrrFOyNGmkoZ/ItM9VtG+VlQ0r2mcIgtsjUJslwfSAM+UXjkCVZmDCjR/wA=='
+          markers={'old pin b64':pin,'old pin DER':base64.b64decode(pin),'legacy content key id':b'somniel-sur-2026-1','legacy content feed':b'/MeTABolic/sur/stable.json','native APK updater':b'MetabolicUpdater','APK manifest':b'metabolic-update.json'}
+          results={}
+          for apk in ('official.apk','old-sur.apk'):
+            with zipfile.ZipFile(apk) as z:
+              files=[z.read(n) for n in z.namelist() if n.endswith(('.dex','.js','.mjs','.json','.html'))]
+              hit={k:any(v in f for f in files) for k,v in markers.items()}
+              results[apk]=hit
+              print(apk,hit)
+          a,b=results['official.apk'],results['old-sur.apk']
+          assert not a['old pin b64'] and not a['old pin DER'] and not a['legacy content key id'] and not a['legacy content feed']
+          assert a['native APK updater'] and a['APK manifest']
+          assert b['old pin b64'] and b['legacy content key id'] and b['legacy content feed']
+          print('PASS exact official APK uses native APK update path; public unsigned SUR APK contains legacy content pin/feed')
+          PY
