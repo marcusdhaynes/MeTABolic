@@ -91,11 +91,17 @@ public final class Acceptance extends Instrumentation {
   progress(mode+" waiting for app-ready");
   waitJS(web,"location.origin==='https://localhost'&&document.documentElement.dataset.appReady==='true'","trusted bundled app did not become ready");
   progress(mode+" app-ready");
+  progress(mode+" bridge diagnostic "+runJS(web,"JSON.stringify({origin:location.origin,path:location.pathname,marker:document.documentElement.dataset.surReleaseId||null,native:window.Capacitor?.isNativePlatform?.()===true,health:!!window.Capacitor?.Plugins?.Health,transport:!!window.SurHealthMessage,controller:navigator.serviceWorker?.controller?.scriptURL||null})"));
   if(mode.equals("seed")){
     checkJS(web,"(()=>{let d=JSON.parse(localStorage.getItem('metabolic-v1')||'{}');let x=new Date();let day=x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');d.foods=[{id:'sur-ci-diary',date:day,name:'SUR Acceptance Apple',source:'CI fixture',grams:100,basisUnit:'g',serving:{label:'Custom Portion',amount:100,unit:'g',kind:'reference'},servings:1,meal:'Breakfast',nutrients:{kcal:52,protein:0.3,carbs:14,fat:0.2,fiber:2.4}}];localStorage.setItem('metabolic-v1',JSON.stringify(d));return JSON.parse(localStorage.getItem('metabolic-v1')).foods[0].id==='sur-ci-diary';})()","legacy seed");
+    // Seed independent synthetic cache and database records in the exact old
+    // application's real origin, so a broad clear would fail the upgrade test.
+    runJS(web,"window.__surSeed=null;(async()=>{let c=await caches.open('sur-acceptance-retained');await c.put(location.origin+'/__sur-fixture-data__',new Response('keep-cache'));await new Promise((ok,bad)=>{let r=indexedDB.open('sur-acceptance-db',1);r.onupgradeneeded=()=>r.result.createObjectStore('proof');r.onerror=()=>bad(r.error);r.onsuccess=()=>{let db=r.result;let tx=db.transaction('proof','readwrite');tx.objectStore('proof').put('keep-idb','marker');tx.oncomplete=()=>{db.close();ok()};tx.onerror=()=>bad(tx.error)}});window.__surSeed=true})().catch(()=>window.__surSeed=false);true");
+    waitJS(web,"window.__surSeed===true","legacy cache and database seed");
     Thread.sleep(3000);
   }else{
     progress(mode+" checking health bridge");
+    checkJS(web,"location.pathname.startsWith('/__somniel_sur_native__/')&&Boolean(document.documentElement.dataset.surReleaseId)","native release path and marker missing");
     checkJS(web,"!!(window.Capacitor&&window.Capacitor.isNativePlatform()&&window.Capacitor.Plugins.Health&&window.SurHealthMessage)","health bridge unavailable or not scoped");
     // Native WebView navigator.onLine does not necessarily reflect routing.
     // Prove no external connectivity from the app process itself.
@@ -129,6 +135,8 @@ public final class Acceptance extends Instrumentation {
     }
     if(mode.equals("upgrade")){
       checkJS(web,"(()=>{let d=JSON.parse(localStorage.getItem('metabolic-v1'));return d.foods.some(x=>x.id==='sur-ci-diary'&&x.name==='SUR Acceptance Apple'&&x.nutrients.kcal===52);})()","legacy diary lost");
+      runJS(web,"window.__surRetained=null;(async()=>{let c=await caches.open('sur-acceptance-retained'),r=await c.match(location.origin+'/__sur-fixture-data__');let cacheOK=!!r&&await r.text()==='keep-cache';let idbOK=await new Promise((ok,bad)=>{let q=indexedDB.open('sur-acceptance-db',1);q.onupgradeneeded=()=>{q.transaction.abort();bad(Error('database recreated'))};q.onerror=()=>bad(q.error);q.onsuccess=()=>{let db=q.result;let get=db.transaction('proof','readonly').objectStore('proof').get('marker');get.onsuccess=()=>{db.close();ok(get.result==='keep-idb')};get.onerror=()=>bad(get.error)}});window.__surRetained=cacheOK&&idbOK})().catch(()=>window.__surRetained=false);true");
+      waitJS(web,"window.__surRetained===true","legacy cache or IndexedDB record lost");
       checkJS(web,"(()=>{let b=document.querySelector('[data-meal-diary]');if(!b)return false;b.click();return !!document.querySelector('.meal-diary-content')?.innerText.includes('SUR Acceptance Apple');})()","legacy diary not visible");
     }
     progress(mode+" testing untrusted origin");

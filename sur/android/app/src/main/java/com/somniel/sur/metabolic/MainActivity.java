@@ -12,7 +12,10 @@ public class MainActivity extends Activity {
   // Capacitor's previous default web origin was https://localhost. Keep that origin
   // and WebView profile to preserve existing diary data and offline preferences.
   private static final String ORIGIN="https://localhost";
-  private SurUpdater.Boot boot; private boolean bootingProvisional,healthScheduled;
+  private SurUpdater.Boot boot; private String routePrefix; private boolean bootingProvisional,healthScheduled;
+  private static final String ROUTE_ROOT="/__somniel_sur_native__/";
+  private static final String MIGRATION="__native_migration__.html";
+  private boolean appEntry(Uri uri){return trusted(uri)&&(routePrefix+"index.html").equals(uri.getPath());}
   private PermissionRequest cameraRequest;
   private static boolean trusted(Uri uri){
     return uri!=null&&"https".equals(uri.getScheme())&&"localhost".equals(uri.getHost())&&
@@ -20,6 +23,10 @@ public class MainActivity extends Activity {
   }
   @Override protected void onCreate(Bundle b){ super.onCreate(b);
     sur=new SurUpdater(this); boot=sur.beginBoot(); bootingProvisional=boot.provisional;
+    // Same HTTPS origin preserves LocalStorage/IndexedDB and native profile.
+    // A never-before-used path namespace isolates the native bundle from legacy
+    // HTTP caches and the former root-scoped web worker's root assets.
+    routePrefix=ROUTE_ROOT+boot.id+"/";
     // Ask for camera only on a trusted web view request, not at every launch.
     web=new WebView(this); setContentView(web);
     health=new HealthBridge(this,web);
@@ -28,7 +35,7 @@ public class MainActivity extends Activity {
     if(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)){
       WebViewCompat.addWebMessageListener(web,"SurHealthMessage",Collections.singleton(ORIGIN),
         (view,message,sourceOrigin,isMainFrame,replyProxy)->{
-          if(!isMainFrame||!trusted(sourceOrigin)||view.getUrl()==null||!trusted(Uri.parse(view.getUrl())))return;
+          if(!isMainFrame||!trusted(sourceOrigin)||view.getUrl()==null||!appEntry(Uri.parse(view.getUrl())))return;
           try{
             String raw=message.getData();
             if(raw==null||raw.length()>65536)return;
@@ -42,6 +49,9 @@ public class MainActivity extends Activity {
     shim="if(window.SurHealthMessage&&window.top===window.self){window.SurHealthNative={call:function(id,method,args){window.SurHealthMessage.postMessage(JSON.stringify({id:id,method:method,args:args}));}};}\n"+shim;
     WebSettings s=web.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true);
     s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setMediaPlaybackRequiresUserGesture(false);
+    // Bundle and verified slots are served locally; bypass HTTP cache without
+    // clearing it, which also leaves every user data store intact.
+    s.setCacheMode(WebSettings.LOAD_NO_CACHE);
     web.setWebChromeClient(new WebChromeClient(){
       @Override public boolean onShowFileChooser(WebView v,ValueCallback<Uri[]> cb,FileChooserParams p){
         if(v.getUrl()==null||!trusted(Uri.parse(v.getUrl())))return false;
@@ -63,7 +73,16 @@ public class MainActivity extends Activity {
     web.setWebViewClient(new WebViewClient(){
       @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest request){
         Uri uri=request.getUrl();
-        if(trusted(uri))return false;
+        if(trusted(uri)){
+          String path=uri.getPath();
+          if(path!=null&&path.startsWith(routePrefix))return false;
+          if(request.isForMainFrame()&&("/".equals(path)||"/index.html".equals(path))){
+            Uri redirected=Uri.parse(ORIGIN+routePrefix+"index.html").buildUpon()
+              .encodedQuery(uri.getEncodedQuery()).encodedFragment(uri.getEncodedFragment()).build();
+            v.loadUrl(redirected.toString());
+          }
+          return true;
+        }
         // Keep the native bridge out of untrusted pages; user-requested web
         // links open outside the app, never inside its privileged WebView.
         if(request.isForMainFrame()&&request.hasGesture()&&"https".equals(uri.getScheme())){
@@ -73,7 +92,12 @@ public class MainActivity extends Activity {
       }
       @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
         if(!trusted(r.getUrl())) return null; // APIs = real network
-        String path=r.getUrl().getPath(); if(path==null||path.equals("/")) path="/index.html";
+        String route=r.getUrl().getPath();
+        if("/sw.js".equals(route))return resp("text/javascript",new ByteArrayInputStream(new byte[0]));
+        if(route==null||!route.startsWith(routePrefix))return missing();
+        String path="/"+route.substring(routePrefix.length());if(path.equals("/"))path="/index.html";
+        if(path.contains("\\")||Arrays.asList(path.split("/")).contains("..")||Arrays.asList(path.split("/")).contains("."))return missing();
+        if(path.equals("/"+MIGRATION))return migrationPage(r.getUrl());
         if(path.endsWith("/sw.js")) return resp("text/javascript",new ByteArrayInputStream(new byte[0]));
         File slot=boot.slot; // One immutable source for the entire WebView lifetime.
         try{ InputStream in=null;
@@ -90,11 +114,18 @@ public class MainActivity extends Activity {
             html=(i>=0)?html.substring(0,i)+tag+html.substring(i):tag+html;
             return resp("text/html",new ByteArrayInputStream(html.getBytes(java.nio.charset.StandardCharsets.UTF_8))); }
           return resp(mime(path),in);
-        }catch(Exception e){ return new WebResourceResponse("text/plain",null,404,"Not Found",Collections.emptyMap(),new ByteArrayInputStream(new byte[0])); } }
+        }catch(Exception e){ return missing(); } }
+      @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap icon){
+        if(bootingProvisional&&appEntry(Uri.parse(url)))scheduleHealth();
+      }
      });
     boolean tv=(getResources().getConfiguration().uiMode&Configuration.UI_MODE_TYPE_MASK)==Configuration.UI_MODE_TYPE_TELEVISION;
-    web.loadUrl(ORIGIN+"/index.html"+(tv?"?sur-tv=1":""));
-    if(bootingProvisional)scheduleHealth();
+    web.loadUrl(ORIGIN+routePrefix+MIGRATION+(tv?"?sur-tv=1":""));
+    // A migration that cannot reach the selected page must never mark an old
+    // page healthy; rollback if the local entry was not even started.
+    if(bootingProvisional)h.postDelayed(()->{
+      if(bootingProvisional&&!healthScheduled){bootingProvisional=false;sur.rollback(boot.id);recreate();}
+    },12000);
     sur.checkAsync(); }
   @Override protected void onActivityResult(int q,int c,Intent d){ super.onActivityResult(q,c,d);
     if(q==42&&picker!=null){ picker.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(c,d)); picker=null; }
@@ -123,10 +154,25 @@ public class MainActivity extends Activity {
   }
   @Override protected void onResume(){ super.onResume(); if(sur!=null) sur.checkAsync(); }
   @Override protected void onDestroy(){ h.removeCallbacksAndMessages(null); super.onDestroy(); }
+  private WebResourceResponse migrationPage(Uri source){
+    String target=ORIGIN+routePrefix+"index.html"+("1".equals(source.getQueryParameter("sur-tv"))?"?sur-tv=1":"");
+    // Retire only this app's old root SW if its worker script is /sw.js.
+    // No WebStorage, CacheStorage, cookies, IndexedDB, or app data is erased.
+    // The release-specific path remains safe even if unregister is unavailable.
+    String body="<!doctype html><html><head><title>MeTABolic</title></head><body><p>Opening MeTABolic…</p><script>"+
+      "(async()=>{const target="+JSONObject.quote(target)+";try{if(navigator.serviceWorker){await Promise.race([(async()=>{"+
+      "for(const r of await navigator.serviceWorker.getRegistrations()){if(r.scope!==location.origin+'/')continue;"+
+      "const workers=[r.active,r.waiting,r.installing].filter(Boolean);if(workers.some(w=>{const u=new URL(w.scriptURL);return u.origin===location.origin&&u.pathname==='/sw.js';}))await r.unregister();}"+
+      "})(),new Promise(resolve=>setTimeout(resolve,2000))]);}}catch(e){}finally{location.replace(target);}})();"+
+      "</script></body></html>";
+    return resp("text/html",new ByteArrayInputStream(body.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+  }
+  static WebResourceResponse missing(){return new WebResourceResponse("text/plain",null,404,"Not Found",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));}
   static WebResourceResponse resp(String m,InputStream in){
     // Disallow
     // embedded frames and active objects on the trusted app origin.
     Map<String,String> headers=new HashMap<>();
+    headers.put("Cache-Control","no-store");
     if("text/html".equals(m))headers.put("Content-Security-Policy","frame-src 'none'; object-src 'none'; frame-ancestors 'none'");
     return new WebResourceResponse(m,"utf-8",200,"OK",headers,in);
   }
