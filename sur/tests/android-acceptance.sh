@@ -93,7 +93,7 @@ public final class Acceptance extends Instrumentation {
      // Persist the actual legacy shell's index digest, durable after an old
      // process restart, and only require the synthetic entry if it survived.
      checkJS(web,"!!window.__surRetained.shellName&&/^[a-f0-9]{64}$/.test(window.__surRetained.shellDigest)","original installed shell cache baseline missing");
-     String sha=readJS(web,"window.__surRetained.shellDigest",mode+" shell digest").replace("\\\"","");
+     String sha=new org.json.JSONArray("["+readJS(web,"window.__surRetained.shellDigest",mode+" shell digest")+"]").getString(0);
      require(sha.matches("[a-f0-9]{64}"),"invalid shell digest");
      String cached=readJS(web,"window.__surRetained.cache",mode+" synthetic cache flag");
      require("true".equals(cached)||"false".equals(cached),"invalid synthetic flag");
