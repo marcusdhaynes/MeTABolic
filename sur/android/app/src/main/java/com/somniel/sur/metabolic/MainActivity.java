@@ -4,6 +4,8 @@ package com.somniel.sur.metabolic;
 import android.app.Activity; import android.content.Intent; import android.content.res.Configuration;
 import android.net.Uri; import android.os.*; import android.webkit.*;
 import java.io.*; import java.util.*;
+import androidx.webkit.WebViewCompat; import androidx.webkit.WebViewFeature;
+import org.json.JSONObject;
 public class MainActivity extends Activity {
   private WebView web; private SurUpdater sur; private final Handler h=new Handler(Looper.getMainLooper());
   private ValueCallback<Uri[]> picker; private HealthBridge health; private String shim;
@@ -22,9 +24,23 @@ public class MainActivity extends Activity {
     // Ask for camera only on a trusted web view request, not at every launch.
     web=new WebView(this); setContentView(web);
     health=new HealthBridge(this,web);
-    web.addJavascriptInterface(health,"SurHealthNative");
+    // A global addJavascriptInterface can be called by untrusted frames.
+    // AndroidX enforces the source origin; also reject subframe messages.
+    if(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)){
+      WebViewCompat.addWebMessageListener(web,"SurHealthMessage",Collections.singleton(ORIGIN),
+        (view,message,sourceOrigin,isMainFrame,replyProxy)->{
+          if(!isMainFrame||!trusted(sourceOrigin)||view.getUrl()==null||!trusted(Uri.parse(view.getUrl())))return;
+          try{
+            String raw=message.getData();
+            if(raw==null||raw.length()>65536)return;
+            JSONObject request=new JSONObject(raw);
+            health.call(request.getString("id"),request.getString("method"),request.getString("args"));
+          }catch(Exception ignored){}
+        });
+    }
     try{ shim=new String(getAssets().open("sur-health-shim.js").readAllBytes(),java.nio.charset.StandardCharsets.UTF_8); }
     catch(Exception e){ shim=""; }
+    shim="if(window.SurHealthMessage&&window.top===window.self){window.SurHealthNative={call:function(id,method,args){window.SurHealthMessage.postMessage(JSON.stringify({id:id,method:method,args:args}));}};}\n"+shim;
     WebSettings s=web.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true);
     s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setMediaPlaybackRequiresUserGesture(false);
     web.setWebChromeClient(new WebChromeClient(){
@@ -98,7 +114,7 @@ public class MainActivity extends Activity {
         else { sur.rollback(); loadedSlot=sur.activeSlot(); web.reload(); } }),Math.min(sur.healthTimeoutMs(),8000)); }
   @Override protected void onResume(){ super.onResume(); if(sur!=null) sur.checkAsync(); }
   static WebResourceResponse resp(String m,InputStream in){
-    // addJavascriptInterface is otherwise visible in every frame. Disallow
+    // Disallow
     // embedded frames and active objects on the trusted app origin.
     Map<String,String> headers=new HashMap<>();
     if("text/html".equals(m))headers.put("Content-Security-Policy","frame-src 'none'; object-src 'none'; frame-ancestors 'none'");
