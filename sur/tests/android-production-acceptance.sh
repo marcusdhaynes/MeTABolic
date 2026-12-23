@@ -177,6 +177,8 @@ public final class Acceptance extends Instrumentation {
     android.content.SharedPreferences p=c.getSharedPreferences("sur-v2",0);
     if(mode.equals("production-stage")){
       require(!p.contains("provisional"),"unexpected pending release");
+      String previous=args.getString("previousProductionReleaseId","");
+      if(!previous.isEmpty())require(previous.equals(p.getString("current","")),"first genuine signed release not retained before second update");
       require(p.edit().remove("lastCheck").remove("backoffUntil").remove("etag").commit(),"disposable emulator throttle setup");
     }
     Intent i=c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());require(i!=null,"no launch activity");i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -324,7 +326,7 @@ probe(){
   elif [ "$1" = policy-offline ]; then
     adb shell am instrument -w -e mode "$1" "$runner" | tee "$fixture/$1.log"
   elif [[ "$1" == production-* ]]; then
-    adb shell am instrument -w -e mode "$1" -e productionReleaseId "$PRODUCTION_RELEASE_ID" -e productionManifestHash "$PRODUCTION_MANIFEST_SHA256" -e legacyDigest "$legacy_digest" -e legacyMarker "$legacy_marker" "$runner" | tee "$fixture/$1.log"
+    adb shell am instrument -w -e mode "$1" -e productionReleaseId "$PRODUCTION_RELEASE_ID" -e productionManifestHash "$PRODUCTION_MANIFEST_SHA256" -e previousProductionReleaseId "${PREVIOUS_PRODUCTION_RELEASE_ID:-}" -e legacyDigest "$legacy_digest" -e legacyMarker "$legacy_marker" "$runner" | tee "$fixture/$1.log"
   else
     adb shell am instrument -w -e mode "$1" "$runner" | tee "$fixture/$1.log"
   fi
@@ -426,6 +428,50 @@ adb shell svc wifi disable
 adb shell svc data disable
 assert_offline
 probe production-offline
+# Keep this same real signed APK install and synthetic original user data.
+# Wait for a genuine different production release from a normal source merge.
+export PREVIOUS_PRODUCTION_RELEASE_ID="$PRODUCTION_RELEASE_ID"
+first_manifest_hash="$PRODUCTION_MANIFEST_SHA256"
+echo "FIRST_LIVE_RELEASE_RETAINED=$PREVIOUS_PRODUCTION_RELEASE_ID"
+url=https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.json
+next_manifest="$fixture/successor.json"
+for n in $(seq 1 144); do
+  if curl --fail --silent --show-error --max-time 15 -H 'Cache-Control: no-cache' "$url" -o "$next_manifest"; then
+    next_id=$(jq -er '.releaseId' "$next_manifest")
+    next_hash=$(sha256sum "$next_manifest" | cut -d' ' -f1)
+    if [[ "$next_id" != "$PREVIOUS_PRODUCTION_RELEASE_ID" && "$next_hash" != "$first_manifest_hash" ]]; then
+      jq -e '.appId=="metabolic" and .channel=="stable" and .signature.keyId=="metabolic-sur-2026-1" and (.releaseId|test("^[A-Za-z0-9._-]+$"))' "$next_manifest"
+      export PRODUCTION_RELEASE_ID="$next_id" PRODUCTION_MANIFEST_SHA256="$next_hash"
+      break
+    fi
+  fi
+  sleep 10
+done
+test "$PRODUCTION_RELEASE_ID" != "$PREVIOUS_PRODUCTION_RELEASE_ID"
+test "$PRODUCTION_MANIFEST_SHA256" != "$first_manifest_hash"
+printf 'SECOND_PUBLIC_RELEASE=%s\n' "$PRODUCTION_RELEASE_ID"
+adb shell am force-stop "$pkg"
+adb shell cmd connectivity airplane-mode disable
+adb shell svc wifi enable
+adb shell svc data disable
+set_metered false false
+for i in $(seq 1 30); do
+  if adb shell dumpsys connectivity | tr -d '\r' | grep -m1 'Active default network:' | grep -Eq 'Active default network: *[0-9]+'; then break; fi
+  sleep 2
+done
+# Reopened real app on its own foreground trigger. Expiry of six-hour check
+# interval is represented by resetting only the attempt timestamp in the isolated
+# test profile; the signed update itself uses actual network and production path.
+probe production-stage
+adb shell am force-stop "$pkg"
+probe production-boot
+adb shell am force-stop "$pkg"
+adb shell cmd connectivity airplane-mode enable
+adb shell svc wifi disable
+adb shell svc data disable
+probe production-offline
+test "$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p'|head -1|tr -d '\r')" = "$before"
+echo "PASS SAME APK TWO REAL PUBLIC RELEASES, ORIGINAL INSTALL AND DATA RETAINED"
 adb shell dumpsys battery reset
 set_metered undefined none
 if [ "${SUR_POLICY_ONLY:-0}" = 1 ]; then echo "PASS exact signed APK policy-only qualification; migration covered separately"; else echo "PASS exact signed fresh install and conventional same-signer retained-data upgrade; real OS metered classification, actual public HTTPS content staged, committed, reopened offline, retained diary. No physical wearable samples."; fi
