@@ -25,11 +25,12 @@ ls "$ANDROID_HOME/platforms" || true
 printf "sdk.dir=%s\n" "$ANDROID_HOME" > sur/android/local.properties
 RID=$(python3 -c "import json;print(json.load(open('sur/dist/bundle/bundled-release.json'))['releaseId'])")
 BLD=$(python3 -c "import json;print(json.load(open('sur/dist/bundle/bundled-release.json'))['buildNumber'])")
+: "${SUR_CONTENT_PUBLIC_KEY_B64:?MeTABolic v2 app-specific content public pin required (not an APK key)}"
 # The ordinary native build already uses this vetted CI-only routing hook.
 # Retry only the public dependency mirror rate-limit failure, not compiler errors.
 # The dependencies, plugin versions, checksums and app sources remain unchanged.
 build_gradle() {
-  METABOLIC_MAVEN_CENTRAL="$1" gradle --init-script "$PWD/native/mobile/maven-central.init.gradle" -p sur/android assembleRelease --no-daemon -PsurVersionCode="$((200000 + $(git rev-list --count HEAD)))" -PbundledReleaseId="$RID" -PbundledBuild="$BLD" > /tmp/gradle.log 2>&1
+  METABOLIC_MAVEN_CENTRAL="$1" gradle --init-script "$PWD/native/mobile/maven-central.init.gradle" -p sur/android assembleRelease --no-daemon -PsurVersionCode="$((200000 + $(git rev-list --count HEAD)))" -PbundledReleaseId="$RID" -PbundledBuild="$BLD" -PsurContentPublicKey="$SUR_CONTENT_PUBLIC_KEY_B64" > /tmp/gradle.log 2>&1
 }
 build_gradle https://maven-central.storage-download.googleapis.com/maven2/ || {
   if grep -Eq '429|503|Read timed out|Connection timed out|Could not GET|Could not HEAD' /tmp/gradle.log; then

@@ -81,13 +81,37 @@ public final class Acceptance extends Instrumentation {
    checkJS(web,"(()=>{document.querySelector('[data-meal-diary]').click();return true;})()",mode+" click diary");
    waitJS(web,"(()=>{let d=document.querySelector('.meal-diary-dialog[open]'),e=d?.querySelector('[data-edit-food=sur-ci-diary]'),row=e?.closest('.food-result');return !!(row&&row.getClientRects().length&&row.innerText.toLowerCase().includes('sur acceptance apple'));})()",mode+" actual retained diary row not visible");
  }
+ private void retained(WebView web,String mode)throws Exception{
+   startJS(web,"window.__surRetained=null;(async()=>{let result={controller:navigator.serviceWorker?.controller?.scriptURL||null,cache:false,cacheKeys:[],cacheBody:null,idb:false,cacheNames:[],shellName:null,shellDigest:null,errors:[]};try{result.cacheNames=await caches.keys();if(result.cacheNames.includes('sur-acceptance-retained')){let c=await caches.open('sur-acceptance-retained');result.cacheKeys=(await c.keys()).map(k=>k.url);let r=await c.match(location.origin+'/__sur-fixture-data__');result.cacheBody=r?await r.text():null;result.cache=result.cacheBody==='keep-cache'}let shell=result.cacheNames.find(n=>n.startsWith('metabolic-aurora-shell-v10:'));if(shell&&result.cacheNames.includes(shell)){let c=await caches.open(shell),r=await c.match(location.origin+'/index.html');if(r){let bytes=await r.arrayBuffer();result.shellName=shell;result.shellDigest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('')}}}catch(e){result.errors.push('cache:'+String(e))}try{result.idb=await new Promise((ok,bad)=>{let q=indexedDB.open('sur-acceptance-db',1);q.onupgradeneeded=()=>{q.transaction.abort();bad(Error('database recreated'))};q.onerror=()=>bad(q.error);q.onsuccess=()=>{let db=q.result;let get=db.transaction('proof','readonly').objectStore('proof').get('marker');get.onsuccess=()=>{db.close();ok(get.result==='keep-idb')};get.onerror=()=>bad(get.error)}})}catch(e){result.errors.push('idb:'+String(e))}window.__surRetained=result})().catch(e=>window.__surRetained={errors:[String(e)]});true",mode+" retained cache/database");
+   waitJS(web,"window.__surRetained!==null",mode+" retained marker readback timed out");
+   progress(mode+" retained diagnostic "+readJS(web,"JSON.stringify(window.__surRetained)",mode+" marker diagnostic"));
+   checkJS(web,"window.__surRetained.idb===true",mode+" synthetic IndexedDB marker lost");
+   if(mode.equals("seed")){
+     checkJS(web,"window.__surRetained.cache===true",mode+" initial synthetic CacheStorage marker missing");
+   }else if(mode.equals("old-reopened")){
+     // Old .360 has been shown to lose its synthetic response before migration.
+     // Persist the actual legacy shell's index digest, durable after an old
+     // process restart, and only require the synthetic entry if it survived.
+     checkJS(web,"!!window.__surRetained.shellName&&/^[a-f0-9]{64}$/.test(window.__surRetained.shellDigest)","original installed shell cache baseline missing");
+     String sha=new org.json.JSONArray("["+readJS(web,"window.__surRetained.shellDigest",mode+" shell digest")+"]").getString(0);
+     require(sha.matches("[a-f0-9]{64}"),"invalid shell digest");
+     String cached=readJS(web,"window.__surRetained.cache",mode+" synthetic cache flag");
+     require("true".equals(cached)||"false".equals(cached),"invalid synthetic flag");
+     progress("LEGACY_CACHE_DIGEST="+sha+" LEGACY_CACHE_MARKER="+cached);
+   }else{
+     String expectedDigest=args.getString("legacyDigest","");String expectedMarker=args.getString("legacyMarker","");
+     require(expectedDigest.matches("[a-f0-9]{64}")&&("true".equals(expectedMarker)||"false".equals(expectedMarker)),"missing verified old cache baseline");
+     checkJS(web,"window.__surRetained.shellDigest==="+org.json.JSONObject.quote(expectedDigest),"durable original cached shell digest changed during upgrade");
+     if("true".equals(expectedMarker))checkJS(web,"window.__surRetained.cache===true","durable synthetic cache marker lost during upgrade");
+   }
+ }
  private void progress(String phase){Bundle b=new Bundle();b.putString("stream","\nSUR TEST "+phase+"\n");sendStatus(1,b);}
  @Override public void onStart(){Bundle result=new Bundle();Activity a=null;try{
   String mode=args.getString("mode",""); Context c=getTargetContext();
   if(mode.equals("policy-offline")){
     Class<?> u=Class.forName("com.somniel.sur.metabolic.SurUpdater");
     Object o=u.getConstructor(Context.class).newInstance(c);
-    android.content.SharedPreferences p=c.getSharedPreferences("sur",0);
+    android.content.SharedPreferences p=c.getSharedPreferences("sur-v2",0);
     p.edit().remove("lastCheck").remove("backoffUntil").commit();
     java.lang.reflect.Method fg=u.getDeclaredMethod("foreground",boolean.class),check=u.getDeclaredMethod("check",long.class);
     java.lang.reflect.Field epoch=u.getDeclaredField("generation");epoch.setAccessible(true);
@@ -101,6 +125,16 @@ public final class Acceptance extends Instrumentation {
     java.lang.reflect.Method transfer=u.getDeclaredMethod("readTransfer",java.io.InputStream.class,int.class,long.class,long.class);transfer.setAccessible(true);
     java.io.InputStream cancelled=new java.io.InputStream(){public int read(){return -1;}public int read(byte[] b){try{fg.invoke(o,false);}catch(Exception e){throw new RuntimeException(e);}b[0]=1;return 1;}};
     try{transfer.invoke(o,cancelled,1024,transferEpoch,0L);throw new AssertionError("background transfer completed");}catch(java.lang.reflect.InvocationTargetException expected){require(expected.getCause() instanceof java.io.IOException,"unexpected transfer cancellation exception");}
+    // Actual production verifier is pinned to the disposable public key compiled
+    // into this held test APK; no test-only bypass or real content private key.
+    java.lang.reflect.Method pinned=u.getDeclaredMethod("verify",org.json.JSONObject.class),valid=u.getDeclaredMethod("valid",org.json.JSONObject.class);pinned.setAccessible(true);valid.setAccessible(true);
+    java.lang.reflect.Field feed=u.getDeclaredField("MANIFEST_URL"),kid=u.getDeclaredField("KEY_ID");feed.setAccessible(true);kid.setAccessible(true);
+    require("https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.json".equals(feed.get(null))&&"metabolic-sur-2026-1".equals(kid.get(null)),"wrong v2 feed/key identity");
+    org.json.JSONObject vectors=new org.json.JSONObject(new String(android.util.Base64.decode(args.getString("v2FixtureB64",""),android.util.Base64.DEFAULT),java.nio.charset.StandardCharsets.UTF_8));
+    require(Boolean.TRUE.equals(pinned.invoke(null,vectors.getJSONObject("good")))&&Boolean.TRUE.equals(valid.invoke(null,vectors.getJSONObject("good"))),"actual v2 pinned signed manifest rejected");
+    for(String bad:new String[]{"tamper","wrongKey","legacyKeyId"})require(Boolean.FALSE.equals(pinned.invoke(null,vectors.getJSONObject(bad))),"actual v2 verifier accepted "+bad);
+    for(String bad:new String[]{"wrongPath","wrongApp"})require(Boolean.TRUE.equals(pinned.invoke(null,vectors.getJSONObject(bad)))&&Boolean.FALSE.equals(valid.invoke(null,vectors.getJSONObject(bad))),"signed wrong namespace/app accepted: "+bad);
+    progress("actual compiled v2 pin positive and wrong-key/legacy/tamper/wrong-app/feed negatives passed");
     java.lang.reflect.Method canon=u.getDeclaredMethod("canonical",Object.class),verify=u.getDeclaredMethod("verifyWithKey",org.json.JSONObject.class,String.class,String.class);canon.setAccessible(true);verify.setAccessible(true);
     java.security.KeyPairGenerator gen=java.security.KeyPairGenerator.getInstance("EC");gen.initialize(new java.security.spec.ECGenParameterSpec("secp256r1"));java.security.KeyPair kp=gen.generateKeyPair();
     org.json.JSONObject m=new org.json.JSONObject();m.put("appId","metabolic");m.put("buildNumber",1);
@@ -128,13 +162,20 @@ public final class Acceptance extends Instrumentation {
       Thread.sleep(1000);
     }
     require(matched,"OS metered classifier or actual transfer gate mismatch: "+mode);
+    if(mode.equals("unmetered-unplugged")||mode.equals("unmetered-charging")){
+      android.os.BatteryManager battery=(android.os.BatteryManager)c.getSystemService(Context.BATTERY_SERVICE);
+      boolean want=mode.equals("unmetered-charging"),actual=false;boolean settled=false;
+      for(int n=0;n<20;n++){actual=battery!=null&&battery.isCharging();if(actual==want){settled=true;break;}Thread.sleep(1000);}
+      progress("battery OS isCharging="+actual+" expected="+want);
+      require(settled,"actual OS battery charging fixture not established");
+    }
     Object large=gate.invoke(updater,25L*1024*1024+1);
     if(metered)require("deferred-metered".equals(large),"large metered allowed");
     if(mode.equals("unmetered-unplugged"))require("deferred-charging".equals(large),"large unplugged allowed: "+large);
     if(mode.equals("unmetered-charging"))require(large==null,"charging unmetered large refused: "+large);
     result.putString("stream","\nPASS SUR ACCEPTANCE "+mode+"\n");finish(Activity.RESULT_OK,result);return;
   }
-  require(mode.equals("fresh")||mode.equals("seed")||mode.equals("upgrade"),"mode");
+  require(mode.equals("fresh")||mode.equals("seed")||mode.equals("old-reopened")||mode.equals("upgrade"),"mode");
   progress(mode+" launching target");Intent i=c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());require(i!=null,"no launch activity");i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);a=startActivitySync(i);final Activity activity=a;waitForIdleSync();
   WebView[] holder={null};for(int n=0;n<30&&holder[0]==null;n++){runOnMainSync(()->holder[0]=find(activity.getWindow().getDecorView()));Thread.sleep(500);}
   WebView web=holder[0];require(web!=null,"no WebView");
@@ -143,6 +184,8 @@ public final class Acceptance extends Instrumentation {
   progress(mode+" app-ready");
   progress(mode+" bridge diagnostic "+readJS(web,"JSON.stringify({origin:location.origin,path:location.pathname,marker:document.documentElement.dataset.surReleaseId||null,native:window.Capacitor?.isNativePlatform?.()===true,health:!!window.Capacitor?.Plugins?.Health,transport:!!window.SurHealthMessage,controller:navigator.serviceWorker?.controller?.scriptURL||null})",mode+" bridge diagnostic"));
   if(mode.equals("seed")){
+    require(c.getSharedPreferences("sur",0).edit().putString("legacy-fixture","keep-legacy-pref").commit(),"legacy synthetic pref seed failed");
+    java.io.File legacyRoot=new java.io.File(c.getFilesDir(),"sur");legacyRoot.mkdirs();java.nio.file.Files.write(new java.io.File(legacyRoot,"legacy-fixture.txt").toPath(),"keep-legacy-file".getBytes(java.nio.charset.StandardCharsets.UTF_8));
     checkJS(web,"(()=>{let d=JSON.parse(localStorage.getItem('metabolic-v1')||'{}');let x=new Date();let day=x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');d.showTdeeBubble=true;d.measurementSystem='imperial';d.theme='forest';d.foods=[{id:'sur-ci-diary',date:day,name:'SUR Acceptance Apple',source:'CI fixture',grams:100,basisUnit:'g',serving:{label:'Custom Portion',amount:100,unit:'g',kind:'reference'},servings:1,meal:'Breakfast',nutrients:{kcal:52,protein:0.3,carbs:14,fat:0.2,fiber:2.4}}];localStorage.setItem('metabolic-v1',JSON.stringify(d));return JSON.parse(localStorage.getItem('metabolic-v1')).foods[0].id==='sur-ci-diary'&&JSON.parse(localStorage.getItem('metabolic-v1')).showTdeeBubble===true;})()","legacy seed");
     // Seed independent synthetic cache and database records in the exact old
     // application's real origin, so a broad clear would fail the upgrade test.
@@ -152,7 +195,11 @@ public final class Acceptance extends Instrumentation {
     runOnMainSync(()->web.reload());
     waitJS(web,"window.__surSeed===undefined&&document.documentElement.dataset.appReady==='true'","legacy re-open after seed");
     diaryVisible(web,mode);
-    Thread.sleep(1000);
+    retained(web,mode);
+    Thread.sleep(2000);
+  }else if(mode.equals("old-reopened")){
+    waitJS(web,"navigator.serviceWorker?.controller?.scriptURL===location.origin+'/sw.js'","original root worker not yet controlling old baseline");
+    retained(web,mode);diaryVisible(web,mode);
   }else{
     progress(mode+" checking health bridge");
     checkJS(web,"location.pathname.startsWith('/__somniel_sur_native__/')&&Boolean(document.documentElement.dataset.surReleaseId)","native release path and marker missing");
@@ -170,7 +217,7 @@ public final class Acceptance extends Instrumentation {
     if(mode.equals("fresh")){
       // Synthetic invalid staged slot: must fall back as an entire release,
       // not infer success from the old already-ready page. No signed slot is fabricated.
-      android.content.SharedPreferences prefs=c.getSharedPreferences("sur",0);
+      android.content.SharedPreferences prefs=c.getSharedPreferences("sur-v2",0);
       String legacy=prefs.getString("current",null);
       require(legacy!=null,"missing factory identity");
       String broken="sur-acceptance-missing-slot";
@@ -188,10 +235,12 @@ public final class Acceptance extends Instrumentation {
       require(!prefs.contains("provisional")&&prefs.getStringSet("quarantine",java.util.Collections.emptySet()).contains(broken),"broken staged release not quarantined");
     }
     if(mode.equals("upgrade")){
+      require("keep-legacy-pref".equals(c.getSharedPreferences("sur",0).getString("legacy-fixture","")),"legacy SUR preferences modified");
+      require("keep-legacy-file".equals(new String(java.nio.file.Files.readAllBytes(new java.io.File(c.getFilesDir(),"sur/legacy-fixture.txt").toPath()),java.nio.charset.StandardCharsets.UTF_8)),"legacy SUR files modified");
+      require(new java.io.File(c.getFilesDir(),"sur-v2").isDirectory(),"v2 separate private channel missing");
       checkJS(web,"(()=>{let d=JSON.parse(localStorage.getItem('metabolic-v1'));return d.foods.some(x=>x.id==='sur-ci-diary'&&x.name==='SUR Acceptance Apple'&&x.nutrients.kcal===52);})()","legacy diary lost");
       checkJS(web,"(()=>{let d=JSON.parse(localStorage.getItem('metabolic-v1'));return d.showTdeeBubble===true&&d.measurementSystem==='imperial'&&d.theme==='forest';})()","legacy user display preferences lost");
-      startJS(web,"window.__surRetained=null;(async()=>{let c=await caches.open('sur-acceptance-retained'),r=await c.match(location.origin+'/__sur-fixture-data__');let cacheOK=!!r&&await r.text()==='keep-cache';let idbOK=await new Promise((ok,bad)=>{let q=indexedDB.open('sur-acceptance-db',1);q.onupgradeneeded=()=>{q.transaction.abort();bad(Error('database recreated'))};q.onerror=()=>bad(q.error);q.onsuccess=()=>{let db=q.result;let get=db.transaction('proof','readonly').objectStore('proof').get('marker');get.onsuccess=()=>{db.close();ok(get.result==='keep-idb')};get.onerror=()=>bad(get.error)}});window.__surRetained=cacheOK&&idbOK})().catch(()=>window.__surRetained=false);true","retained cache/database");
-      waitJS(web,"window.__surRetained===true","legacy cache or IndexedDB record lost");
+      retained(web,mode);
       diaryVisible(web,mode);
     }
     progress(mode+" testing untrusted origin");
@@ -236,7 +285,14 @@ assert_offline(){
 }
 probe(){
   case "$1" in metered|unmetered|unmetered-unplugged|unmetered-charging) ;; *) assert_offline;; esac
-  adb shell am instrument -w -e mode "$1" "$runner" | tee "$fixture/$1.log"
+  if [ "$1" = upgrade ]; then
+    adb shell am instrument -w -e mode "$1" -e legacyDigest "$legacy_digest" -e legacyMarker "$legacy_marker" "$runner" | tee "$fixture/$1.log"
+  elif [ "$1" = policy-offline ]; then
+    : "${SUR_CONTENT_FIXTURE_JSON_B64:?disposable signed vectors required}"
+    adb shell am instrument -w -e mode "$1" -e v2FixtureB64 "$SUR_CONTENT_FIXTURE_JSON_B64" "$runner" | tee "$fixture/$1.log"
+  else
+    adb shell am instrument -w -e mode "$1" "$runner" | tee "$fixture/$1.log"
+  fi
   if ! grep -Fq "PASS SUR ACCEPTANCE $1" "$fixture/$1.log" || grep -Fq "FAIL SUR ACCEPTANCE" "$fixture/$1.log"; then
     adb logcat -d -t 400 | grep -E 'AndroidRuntime|chromium|WebView|SUR ACCEPTANCE|Metabolic|FATAL EXCEPTION' | tail -100 || true
     return 1
@@ -255,10 +311,16 @@ adb uninstall com.somniel.metabolic.suracceptance >/dev/null 2>&1 || true
 adb uninstall "$pkg" >/dev/null 2>&1 || true
 adb install "$candidate"
 adb install "$signed_fixture"
+if [ "${SUR_POLICY_ONLY:-0}" != 1 ]; then
 probe fresh
 adb uninstall "$pkg"
 adb install "$old"
 probe seed
+adb shell am force-stop "$pkg"
+probe old-reopened
+legacy_digest=$(sed -nE 's/.*LEGACY_CACHE_DIGEST=([a-f0-9]{64}) LEGACY_CACHE_MARKER=(true|false).*/\1/p' "$fixture/old-reopened.log" | tr -d '\r' | sort -u)
+legacy_marker=$(sed -nE 's/.*LEGACY_CACHE_DIGEST=([a-f0-9]{64}) LEGACY_CACHE_MARKER=(true|false).*/\2/p' "$fixture/old-reopened.log" | tr -d '\r' | sort -u)
+[[ "$legacy_digest" =~ ^[a-f0-9]{64}$ ]] && [[ "$legacy_marker" =~ ^(true|false)$ ]]
 before=$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p'|head -1|tr -d '\r')
 test -n "$before"
 adb shell am force-stop "$pkg"
@@ -268,6 +330,9 @@ test "$before" = "$after"
 probe upgrade
 probe policy-offline
 adb shell dumpsys package "$pkg" | grep -F "versionCode=$new_code"
+else
+probe policy-offline
+fi
 # Metered and unmetered policy on disposable emulator Wi-Fi only; no app UI
 # launch or network request during these checks, no account/personal data.
 adb shell am force-stop "$pkg"
@@ -307,9 +372,13 @@ probe metered
 set_metered false false
 probe unmetered
 adb shell dumpsys battery unplug
+adb shell dumpsys battery set status 3
+adb shell dumpsys battery | grep -E "AC powered|USB powered|status:"
 probe unmetered-unplugged
 adb shell dumpsys battery set ac 1
+adb shell dumpsys battery set status 2
+adb shell dumpsys battery | grep -E "AC powered|USB powered|status:"
 probe unmetered-charging
 adb shell dumpsys battery reset
 set_metered undefined none
-echo "PASS exact signed fresh install and conventional same-signer retained-data upgrade; real OS metered classification/transfer gate (not silent updater proof; no real wearable samples)."
+if [ "${SUR_POLICY_ONLY:-0}" = 1 ]; then echo "PASS exact signed APK policy-only qualification; migration covered separately"; else echo "PASS exact signed fresh install and conventional same-signer retained-data upgrade; real OS metered classification/transfer gate (not silent updater proof; no real wearable samples)."; fi

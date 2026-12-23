@@ -1,0 +1,72 @@
+name: MeTABolic app-scoped v2 disposable Android fixture
+on:
+  push:
+    branches: [verify/metabolic-content-v2]
+    paths: ['sur/**', '.github/workflows/sur-content-v2-fixture.yml']
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - run: bash sur/build-bundle.sh
+      - name: Generate ephemeral content-only fixture key and signed vectors
+        run: node sur/tests/content-v2-vectors.mjs
+      - name: Decode permanent Android keystore (required - unsigned APKs do not install)
+        env:
+          SUR_STORE_PASSWORD: ${{ secrets.METABOLIC_ANDROID_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$SUR_STORE_PASSWORD" || { echo "::error::secret METABOLIC_ANDROID_STORE_PASSWORD missing"; exit 1; }
+          test -f .github/signing/metabolic-release.p12.enc.b64 || { echo "::error::encrypted keystore .github/signing/metabolic-release.p12.enc.b64 not on this branch"; exit 1; }
+          base64 --decode .github/signing/metabolic-release.p12.enc.b64 | openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:SUR_STORE_PASSWORD > "$RUNNER_TEMP/sur-release.p12"
+          test -s "$RUNNER_TEMP/sur-release.p12"
+          echo "SUR_KEYSTORE=$RUNNER_TEMP/sur-release.p12" >> "$GITHUB_ENV"
+      - run: bash sur/android/build-apk.sh
+        env:
+          SUR_STORE_PASSWORD: ${{ secrets.METABOLIC_ANDROID_STORE_PASSWORD }}
+          SUR_KEY_PASSWORD: ${{ secrets.METABOLIC_ANDROID_KEY_PASSWORD }}
+          SUR_KEY_ALIAS: ${{ secrets.METABOLIC_ANDROID_KEY_ALIAS }}
+          SUR_CERT_SHA256: ${{ vars.METABOLIC_ANDROID_CERT_SHA256 }}
+      - name: Record fixture-only signed APK digest (never upload)
+        run: sha256sum sur/android/app/build/outputs/apk/release/app-release.apk
+      - name: Download exact legacy official APK
+        run: |
+          curl --fail --location --retry 3 --silent --show-error \
+            https://github.com/marcusdhaynes/MeTABolic/releases/download/v0.1.360/MeTABolic-Android.apk \
+            -o "$RUNNER_TEMP/metabolic-v360.apk"
+          echo "3c25d340d8ada9ce219ffbb1cc24b7c3728eec48719fed5a909a6babaa659d9f  $RUNNER_TEMP/metabolic-v360.apk" | sha256sum -c -
+      - name: Prepare same-signer instrumentation fixture and discard decrypted key
+        env:
+          SUR_STORE_PASSWORD: ${{ secrets.METABOLIC_ANDROID_STORE_PASSWORD }}
+          SUR_KEY_PASSWORD: ${{ secrets.METABOLIC_ANDROID_KEY_PASSWORD }}
+          SUR_KEY_ALIAS: ${{ secrets.METABOLIC_ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          trap 'rm -f "$SUR_KEYSTORE"' EXIT
+          bash sur/tests/android-acceptance.sh prepare sur/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/metabolic-v360.apk" "$RUNNER_TEMP/acceptance-fixture.apk"
+      - name: Set KVM permissions
+        run: |
+          test ! -e "$SUR_KEYSTORE"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Exact signed Android acceptance (isolated emulator, no credentials)
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          emulator-boot-timeout: 600
+          script: bash sur/tests/android-acceptance.sh run sur/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/metabolic-v360.apk" "$RUNNER_TEMP/acceptance-fixture.apk"
+      - name: Cleanup ephemeral fixture
+        if: always()
+        run: rm -f "$RUNNER_TEMP/acceptance-fixture.apk" "$RUNNER_TEMP/sur-release.p12" sur/android/app/build/outputs/apk/release/app-release.apk

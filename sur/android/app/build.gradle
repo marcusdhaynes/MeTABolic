@@ -3,6 +3,17 @@ plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
 def surVersionCode = (project.findProperty('surVersionCode') ?: '1').toString().toInteger()
 def bundledReleaseId = (project.findProperty('bundledReleaseId') ?: '').toString()
 def bundledBuild = (project.findProperty('bundledBuild') ?: '0').toString()
+// This branch has no production fallback content pin. Owner-provisioned public
+// key is required; legacy shared root and disposable test key are never defaults.
+def surContentPublicKey = (project.findProperty('surContentPublicKey') ?: '').toString()
+if (!surContentPublicKey.matches('[A-Za-z0-9+/=]{124}')) throw new GradleException('MeTABolic v2 content public key is required')
+if (surContentPublicKey == 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEA0fCB3qZud+CflzAu+VH17+TOp1UrrFOyNGmkoZ/ItM9VtG+VlQ0r2mcIgtsjUJslwfSAM+UXjkCVZmDCjR/wA==') throw new GradleException('Legacy shared content key must not be used for v2')
+def keyBytes=java.util.Base64.decoder.decode(surContentPublicKey)
+def ecKey=java.security.KeyFactory.getInstance('EC').generatePublic(new java.security.spec.X509EncodedKeySpec(keyBytes))
+def named=java.security.AlgorithmParameters.getInstance('EC')
+named.init(new java.security.spec.ECGenParameterSpec('secp256r1'))
+def p256=named.getParameterSpec(java.security.spec.ECParameterSpec.class)
+if (!(ecKey instanceof java.security.interfaces.ECPublicKey) || keyBytes.length != 91 || ecKey.params.curve != p256.curve || ecKey.params.generator != p256.generator || ecKey.params.order != p256.order || ecKey.params.cofactor != p256.cofactor) throw new GradleException('Expected P-256 SPKI content public key')
 
 android {
     namespace 'com.somniel.sur.metabolic'
@@ -15,6 +26,7 @@ android {
         versionName (project.findProperty('surVersionName') ?: 'sur-v0.1.0').toString()
         buildConfigField 'String', 'BUNDLED_RELEASE_ID', '"' + bundledReleaseId + '"'
         buildConfigField 'int', 'BUNDLED_BUILD', bundledBuild
+        buildConfigField 'String', 'SUR_CONTENT_PUBLIC_KEY_B64', '"' + surContentPublicKey + '"'
     }
     buildTypes { release { minifyEnabled false } }
     buildFeatures { buildConfig true }

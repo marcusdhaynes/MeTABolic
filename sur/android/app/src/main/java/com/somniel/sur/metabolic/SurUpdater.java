@@ -21,9 +21,9 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class SurUpdater {
-  static final String MANIFEST_URL = "https://marcusdhaynes.github.io/MeTABolic/sur/stable.json"; // parent: live-confirm
-  static final String KEY_ID = "somniel-sur-2026-1";
-  static final String PUBLIC_KEY_B64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEA0fCB3qZud+CflzAu+VH17+TOp1UrrFOyNGmkoZ/ItM9VtG+VlQ0r2mcIgtsjUJslwfSAM+UXjkCVZmDCjR/wA==";
+  static final String MANIFEST_URL = "https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.json"; // parent: live-confirm
+  static final String KEY_ID = "metabolic-sur-2026-1";
+  static final String PUBLIC_KEY_B64 = BuildConfig.SUR_CONTENT_PUBLIC_KEY_B64;
   static final long THROTTLE = 6L*3600_000, METERED_MAX = 2L<<20, LARGE = 25L<<20, HARD_MAX = 128L<<20;
   static final long OBJECT_MAX = 25L<<20;
   private final Context ctx; private final SharedPreferences p; private final File root;
@@ -40,8 +40,8 @@ public final class SurUpdater {
     synchronized(networkLock){requireForeground(ticket);closeConnection();HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();activeConnection=c;return c;}
   }
   private static final String MANIFEST_FILE=".sur-manifest.json";
-  public SurUpdater(Context c){ ctx=c; p=c.getSharedPreferences("sur",0);
-    root=new File(c.getFilesDir(),"sur"); new File(root,"objects").mkdirs(); new File(root,"slots").mkdirs();
+  public SurUpdater(Context c){ ctx=c; p=c.getSharedPreferences("sur-v2",0);
+    root=new File(c.getFilesDir(),"sur-v2"); new File(root,"objects").mkdirs(); new File(root,"slots").mkdirs();
     if(!p.contains("installId")) p.edit().putString("installId",UUID.randomUUID().toString())
       .putString("current",BuildConfig.BUNDLED_RELEASE_ID).putInt("buildNumber",BuildConfig.BUNDLED_BUILD).apply(); }
 
@@ -213,7 +213,7 @@ public final class SurUpdater {
       if(m.getInt("schemaVersion")!=2||!"metabolic".equals(m.getString("appId"))) return false;
       String release=m.getString("releaseId");
       if(!release.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,127}")||release.contains(".."))return false;
-      if(!m.getString("blobBaseUrl").startsWith("https://")||!m.getString("blobBaseUrl").endsWith("/")) return false;
+      if(!"https://marcusdhaynes.github.io/MeTABolic/sur-v2/objects/".equals(m.getString("blobBaseUrl"))) return false;
       JSONArray f=m.getJSONArray("files"); if(f.length()<1||f.length()>4096) return false;
       Set<String> seen=new HashSet<>(); long total=0; boolean entry=false;
       for(int i=0;i<f.length();i++){ JSONObject x=f.getJSONObject(i); String path=x.getString("path");
