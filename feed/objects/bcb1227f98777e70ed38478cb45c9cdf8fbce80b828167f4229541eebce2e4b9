@@ -1,0 +1,86 @@
+/* Unified metabolic score: central bubble + Energy/Recovery/Nourishment triangle */
+.mfi-panel-big{padding:18px}
+/* width:100% is load-bearing: the dashboard panel is display:grid, so this
+   box as a grid item with auto side margins shrink-wraps to its content.
+   Every child is absolutely positioned, so without an explicit width the
+   box collapsed to 0 wide and left:6px / right:6px both anchored to the
+   same centre point — the bottom-left and bottom-right bubbles crossed
+   over and rendered swapped, crushed onto the centre bubble. Height 230px
+   (was 200px) keeps the top bubble's caption clear of the centre bubble. */
+.mfi-bubbles{position:relative;width:100%;height:230px;max-width:340px;margin:6px auto}
+.mfi-links{position:absolute;inset:0;width:100%;height:100%}
+.mfi-links line{stroke:#c9d5ff88;stroke-width:2}
+.mfi-bubble{position:absolute;display:grid;justify-items:center;align-content:center;gap:1px;border-radius:50%;border:1px solid #c7ddff88;background:radial-gradient(circle at 35% 30%,#b7c3ff55,#496eaa99);box-shadow:inset 0 -6px 16px #b6a4ff33;text-align:center;padding:6px}
+.mfi-bubble small{font-size:9px;line-height:1.1}
+.mfi-bubble b{font-size:19px;color:#d4f4ff}
+.mfi-center{width:104px;height:104px;left:50%;top:50%;transform:translate(-50%,-50%);z-index:1}
+.mfi-center b{font-size:32px}
+.mfi-top{width:76px;height:76px;left:50%;top:0;transform:translateX(-50%)}
+.mfi-bl{width:76px;height:76px;left:6px;bottom:0}
+.mfi-br{width:76px;height:76px;right:6px;bottom:0}
+.fvi-dashboard{margin-top:12px;border-top:1px solid #c7ddff44;padding-top:10px}
+.fvi-dash-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.fvi-dash-head h3{margin:0;font-size:13px}
+.fvi-aspects{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-top:8px}
+.fvi-aspect{display:grid;gap:3px;padding:8px;border:1px solid #c7ddff55;border-radius:12px}
+.fvi-aspect small{font-size:10px}
+.fvi-bar{display:block;height:6px;border-radius:3px;background:#ffffff22;overflow:hidden}
+.fvi-bar i{display:block;height:100%;background:linear-gradient(90deg,#86cfa6,#62eedb)}
+.food-fvi-badge{color:#aafceb;font-weight:600}
+.fvi-empty{opacity:.75}
+/* Metabolic Score panel layout fix: the shared .equation grid in style.css
+   is built for the TDEE panel's 5 cells plus 10px operator columns. This
+   panel has only 3 factor cells, so the middle cell landed in a 10px
+   operator track and was clipped behind its neighbours. Give the panel its
+   own equal 3-column grid (ID selector outranks the .aurora-home rules). */
+#mfi-panel .equation{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:stretch;margin-top:10px}
+#mfi-panel .equation-cell{min-width:0;height:auto;min-height:57px;padding:9px 4px;gap:4px;align-content:center;justify-items:center}
+#mfi-panel .equation-cell small{white-space:normal;text-align:center;line-height:1.2}
+#mfi-panel .equation-cell b{font-size:clamp(14px,4vw,20px);line-height:1.05}
+
+/* TABs ring food-quality lights: an overlay in the hero's own 240x240
+   coordinate space (same as the shape SVG), so light positions computed
+   by foodLights() land exactly on the ring's interior. */
+.hero-lights{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+/* Metabolic Score window (opened from the tracker-area Metabolic bubble):
+   the full panel lives here now, not inline on Home. */
+dialog.mfi-window{width:min(94vw,480px)}
+dialog.mfi-window .mfi-panel-big{margin-top:10px}
+/* The TDEE window hosts the breakdown panel outside .aurora-home, where
+   the panel's compact equation layout is normally scoped. Mirror that
+   layout here so the window shows the panel exactly as it was on Home:
+   four equal cells on the first row, the TDEE total spanning the second. */
+.tdee-window .compact-tdee .equation{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:3px;margin:0;padding:0}
+.tdee-window .compact-tdee .equation-cell{grid-column:span 2;display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;align-content:center;align-items:center;justify-items:center;min-height:0;min-width:0;aspect-ratio:auto;padding:1px 2px;gap:0 2px}
+.tdee-window .compact-tdee .equation-cell .glyph{width:14px;height:14px;grid-row:span 2}
+.tdee-window .compact-tdee .equation-cell small{font-size:10px;line-height:1}
+.tdee-window .compact-tdee .equation-cell b{font-size:13px;line-height:1.15}
+.tdee-window .compact-tdee .equation-total{grid-column:1/-1;grid-row:2;grid-template-columns:auto auto auto;grid-template-rows:1fr;justify-content:center;gap:5px}
+.tdee-window .compact-tdee .equation-total .glyph{grid-row:1}
+
+/* Match the dashboard's glass surfaces, with a non-overlapping score constellation. */
+dialog.mfi-window{width:min(94vw,480px);padding:16px;max-height:92dvh;overflow:auto}
+dialog.mfi-window .mfi-panel-big{padding:14px;margin-top:8px;border-radius:20px;background:linear-gradient(155deg,#a6d6ff12,#14365325);box-shadow:inset 0 1px 0 #c7e7ff35}
+#mfi-panel .glass-heading h2{font-size:17px;letter-spacing:-.025em}
+#mfi-panel .glass-heading small{font-size:11px;letter-spacing:.01em}
+#mfi-panel .mfi-bubbles{height:260px;max-width:340px;margin:12px auto 4px}
+#mfi-panel .mfi-bubble{box-sizing:border-box;background:radial-gradient(circle at 32% 22%,#bcecff38,#3874a650 65%,#143b6355);border:1px solid #b8e5ff80;box-shadow:inset 0 1px 10px #d1f1ff25,0 5px 14px #0a254b25}
+#mfi-panel .mfi-bubble small{font-size:11px;color:var(--text);line-height:1.2}
+#mfi-panel .mfi-bubble b{font-size:23px;color:var(--text);font-variant-numeric:tabular-nums}
+#mfi-panel .mfi-center{width:96px;height:96px;top:51%;border:2px solid #a1e8ff;box-shadow:0 0 22px #68d9f044,inset 0 0 20px #b1eaff25}
+#mfi-panel .mfi-center b{font-size:36px}
+#mfi-panel :is(.mfi-top,.mfi-bl,.mfi-br){width:78px;height:78px}
+#mfi-panel .mfi-bl{left:3%}
+#mfi-panel .mfi-br{right:3%}
+#mfi-panel .mfi-links line{stroke:#a4d9f980;stroke-width:1.5}
+#mfi-panel .equation-cell{background:linear-gradient(145deg,#a6d6ff18,#214c7833);border:1px solid #b5d9ff55;border-radius:12px}
+#mfi-panel .equation-cell small{font-size:11px}
+#mfi-panel .fvi-dash-head h3{font-size:15px;font-weight:700}
+#mfi-panel .fvi-aspects{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+#mfi-panel .fvi-aspect{min-width:0;padding:9px 7px;background:#a8d4ff0c;border-radius:12px;gap:6px}
+#mfi-panel .fvi-aspect small{font-size:11px;line-height:1.2;overflow-wrap:anywhere}
+#mfi-panel .fvi-aspect b{font-size:14px;font-variant-numeric:tabular-nums}
+#mfi-panel .fvi-bar{height:5px}
+#mfi-panel details{margin-top:12px;font-size:12px}
+#mfi-panel [data-mfi-open]{width:100%;margin-top:10px;min-height:40px;border-radius:12px}
+@media(max-width:340px){#mfi-panel .fvi-aspects{grid-template-columns:repeat(2,minmax(0,1fr))}}
