@@ -1,0 +1,98 @@
+name: MeTABolic production-pinned Android isolated acceptance
+on:
+  push:
+    branches: [verify/metabolic-live-v2-android]
+    paths: ['sur/**', '.github/workflows/sur-content-v2-production-acceptance.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - run: bash sur/build-bundle.sh
+      - name: Require exact approved public production content key, no content private key
+        env:
+          SUR_CONTENT_PUBLIC_KEY_B64: ${{ vars.METABOLIC_SUR_V2_PUBLIC_KEY_B64 }}
+        run: |
+          set -euo pipefail
+          printf %s "$SUR_CONTENT_PUBLIC_KEY_B64" | base64 -d > "$RUNNER_TEMP/metabolic-sur-public.der"
+          echo "c89c840d0abe2292058531e725476758aae704fef5d182365213091e362483aa  $RUNNER_TEMP/metabolic-sur-public.der" | sha256sum -c -
+          echo "SUR_CONTENT_PUBLIC_KEY_B64=$SUR_CONTENT_PUBLIC_KEY_B64" >> "$GITHUB_ENV"
+      - name: Decode permanent Android keystore (required - unsigned APKs do not install)
+        env:
+          SUR_STORE_PASSWORD: ${{ secrets.METABOLIC_ANDROID_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$SUR_STORE_PASSWORD" || { echo "::error::secret METABOLIC_ANDROID_STORE_PASSWORD missing"; exit 1; }
+          test -f .github/signing/metabolic-release.p12.enc.b64 || { echo "::error::encrypted keystore .github/signing/metabolic-release.p12.enc.b64 not on this branch"; exit 1; }
+          base64 --decode .github/signing/metabolic-release.p12.enc.b64 | openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:SUR_STORE_PASSWORD > "$RUNNER_TEMP/sur-release.p12"
+          test -s "$RUNNER_TEMP/sur-release.p12"
+          echo "SUR_KEYSTORE=$RUNNER_TEMP/sur-release.p12" >> "$GITHUB_ENV"
+      - run: bash sur/android/build-apk.sh
+        env:
+          SUR_STORE_PASSWORD: ${{ secrets.METABOLIC_ANDROID_STORE_PASSWORD }}
+          SUR_KEY_PASSWORD: ${{ secrets.METABOLIC_ANDROID_KEY_PASSWORD }}
+          SUR_KEY_ALIAS: ${{ secrets.METABOLIC_ANDROID_KEY_ALIAS }}
+          SUR_CERT_SHA256: ${{ vars.METABOLIC_ANDROID_CERT_SHA256 }}
+      - name: Record exact held production-pinned APK digest
+        run: sha256sum sur/android/app/build/outputs/apk/release/app-release.apk
+      - name: Download exact legacy official APK
+        run: |
+          curl --fail --location --retry 3 --silent --show-error \
+            https://github.com/marcusdhaynes/MeTABolic/releases/download/v0.1.360/MeTABolic-Android.apk \
+            -o "$RUNNER_TEMP/metabolic-v360.apk"
+          echo "3c25d340d8ada9ce219ffbb1cc24b7c3728eec48719fed5a909a6babaa659d9f  $RUNNER_TEMP/metabolic-v360.apk" | sha256sum -c -
+      - name: Prepare same-signer instrumentation fixture and discard decrypted key
+        env:
+          SUR_STORE_PASSWORD: ${{ secrets.METABOLIC_ANDROID_STORE_PASSWORD }}
+          SUR_KEY_PASSWORD: ${{ secrets.METABOLIC_ANDROID_KEY_PASSWORD }}
+          SUR_KEY_ALIAS: ${{ secrets.METABOLIC_ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          trap 'rm -f "$SUR_KEYSTORE"' EXIT
+          bash sur/tests/android-production-acceptance.sh prepare sur/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/metabolic-v360.apk" "$RUNNER_TEMP/acceptance-fixture.apk"
+      - name: Obtain real public signed release before emulator test
+        run: |
+          set -euo pipefail
+          url=https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.json
+          for n in $(seq 1 60); do
+            if curl --fail --silent --show-error --max-time 15 "$url" -o "$RUNNER_TEMP/live-metabolic-sur.json"; then break; fi
+            sleep 10
+          done
+          test -s "$RUNNER_TEMP/live-metabolic-sur.json"
+          jq -e '.appId=="metabolic" and .channel=="stable" and .signature.keyId=="metabolic-sur-2026-1" and (.releaseId|test("^[A-Za-z0-9._-]+$"))' "$RUNNER_TEMP/live-metabolic-sur.json"
+          echo "PRODUCTION_RELEASE_ID=$(jq -r .releaseId "$RUNNER_TEMP/live-metabolic-sur.json")" >> "$GITHUB_ENV"
+          echo "PRODUCTION_MANIFEST_SHA256=$(sha256sum "$RUNNER_TEMP/live-metabolic-sur.json" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+      - name: Set KVM permissions
+        run: |
+          test ! -e "$SUR_KEYSTORE"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Exact signed Android acceptance (isolated emulator, no credentials)
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          emulator-boot-timeout: 600
+          script: bash sur/tests/android-production-acceptance.sh run sur/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/metabolic-v360.apk" "$RUNNER_TEMP/acceptance-fixture.apk"
+      - name: Preserve only tested installable APK for review, not public release
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: MeTABolic-production-v2-qualified-held
+          path: sur/android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 1
+          if-no-files-found: error
+      - name: Cleanup ephemeral fixture
+        if: always()
+        run: rm -f "$RUNNER_TEMP/acceptance-fixture.apk" "$RUNNER_TEMP/sur-release.p12" sur/android/app/build/outputs/apk/release/app-release.apk
