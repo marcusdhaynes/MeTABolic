@@ -1,0 +1,45 @@
+# Dedicated test of the held signed artifact; no APK compilation or publication.
+name: SUR held APK release evidence
+on:
+  push:
+    branches: [verify/sur-android-exact-acceptance]
+    paths: ['.github/workflows/sur-held-apk-evidence.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  acceptance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Confirm held artifact identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=${GITHUB_REPOSITORY}
+          test "$(gh api "repos/$repo/actions/runs/51327022875" --jq '.head_sha')" = "f08011c7df5a40271adb110f703190cff3e82a72"
+          gh api "repos/$repo/actions/artifacts/17661020063" --jq '.digest' | grep -Fx 'sha256:1d486f5e8c71377ea11d198d72885b1bfb4540ca0cdfdb744bfe96c76c76e049'
+      - uses: actions/download-artifact@v4
+        with:
+          name: sur-android-apk
+          run-id: 51327022875
+          github-token: ${{ github.token }}
+          path: held-apk
+      - name: Confirm exact accepted release bytes and publisher identity
+        run: |
+          set -euo pipefail
+          apk=held-apk/app-release.apk
+          sha256sum "$apk"
+          stat -c 'sizeBytes=%s' "$apk"
+          test "$(stat -c %s "$apk")" = 5544619
+          sdk="$ANDROID_HOME/build-tools/35.0.0"
+          if [ ! -x "$sdk/apksigner" ]; then sdk="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"; fi
+          "$sdk/zipalign" -c -p 4 "$apk"
+          "$sdk/apksigner" verify --verbose --print-certs "$apk" | tee /tmp/signer.txt
+          grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true' /tmp/signer.txt
+          grep -q 'Verified using v3 scheme (APK Signature Scheme v3): true' /tmp/signer.txt
+          grep -qi 'certificate SHA-256 digest: 324a91539cc282d682124b59cdb78e2a58e0be1552946a8d5ec2c073772db28e' /tmp/signer.txt
+          "$sdk/aapt" dump badging "$apk" | grep -E "^package:|^sdkVersion:|^targetSdkVersion:"
