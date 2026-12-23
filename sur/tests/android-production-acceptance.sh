@@ -177,8 +177,8 @@ public final class Acceptance extends Instrumentation {
     android.content.SharedPreferences p=c.getSharedPreferences("sur-v2",0);
     if(mode.equals("production-stage")){
       require(!p.contains("provisional"),"unexpected pending release");
-      String previous=args.getString("previousProductionReleaseId","");
-      if(!previous.isEmpty())require(previous.equals(p.getString("current","")),"first genuine signed release not retained before second update");
+      String previous=args.getString("previousProductionReleaseId","none");
+      if(!previous.equals("none"))require(previous.equals(p.getString("current","")),"first genuine signed release not retained before second update");
       require(p.edit().remove("lastCheck").remove("backoffUntil").remove("etag").commit(),"disposable emulator throttle setup");
     }
     Intent i=c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());require(i!=null,"no launch activity");i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -326,7 +326,7 @@ probe(){
   elif [ "$1" = policy-offline ]; then
     adb shell am instrument -w -e mode "$1" "$runner" | tee "$fixture/$1.log"
   elif [[ "$1" == production-* ]]; then
-    adb shell am instrument -w -e mode "$1" -e productionReleaseId "$PRODUCTION_RELEASE_ID" -e productionManifestHash "$PRODUCTION_MANIFEST_SHA256" -e previousProductionReleaseId "${PREVIOUS_PRODUCTION_RELEASE_ID:-}" -e legacyDigest "$legacy_digest" -e legacyMarker "$legacy_marker" "$runner" | tee "$fixture/$1.log"
+    adb shell am instrument -w -e mode "$1" -e productionReleaseId "$PRODUCTION_RELEASE_ID" -e productionManifestHash "$PRODUCTION_MANIFEST_SHA256" -e previousProductionReleaseId "${PREVIOUS_PRODUCTION_RELEASE_ID:-none}" -e legacyDigest "$legacy_digest" -e legacyMarker "$legacy_marker" "$runner" | tee "$fixture/$1.log"
   else
     adb shell am instrument -w -e mode "$1" "$runner" | tee "$fixture/$1.log"
   fi
