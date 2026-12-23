@@ -244,13 +244,23 @@ adb shell svc data disable
 adb shell svc wifi enable
 wifi_id=""
 for i in $(seq 1 30); do
-  saved=$(adb shell cmd netpolicy list wifi-networks | tr -d '\r')
-  wifi_id=$(awk -F ';' '$2=="none"||$2=="true"||$2=="false"{print $1}' <<<"$saved")
-  [[ "$wifi_id" != *$'\n'* ]] || { echo "Ambiguous emulator Wi-Fi configuration"; exit 1; }
-  [ -n "$wifi_id" ] && break
+  status=$(adb shell cmd wifi status | tr -d '\r')
+  # Pick the connected SSID from the active Wi-Fi status, not a guessed saved
+  # network. The emulator may have multiple remembered profiles.
+  ssid=$(sed -nE 's/.*Wifi is connected to "?([^",]+)"?.*/\1/p; s/.*SSID: "?([^",]+)"?, BSSID:.*/\1/p' <<<"$status" | sed -E 's/^[[:space:]]+|[[:space:]]+$//g' | sort -u)
+  if [ -n "$ssid" ] && [[ "$ssid" != *$'\n'* ]]; then
+    saved=$(adb shell cmd netpolicy list wifi-networks | tr -d '\r')
+    wifi_id=$(awk -F ';' -v ssid="$ssid" '$1==ssid&&($2=="none"||$2=="true"||$2=="false"){print $1}' <<<"$saved" | sort -u)
+    if [ -n "$wifi_id" ]; then
+      echo "Connected emulator Wi-Fi profile: $wifi_id"
+      break
+    fi
+  fi
   sleep 2
 done
-test -n "$wifi_id"
+if [ -z "$wifi_id" ]; then
+  echo "No unique connected Wi-Fi profile found"; printf '%s\n%s\n' "$status" "$saved"; exit 1
+fi
 # Do not interpolate arbitrary shell characters, even from an emulator profile.
 [[ "$wifi_id" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "Unexpected emulator network identifier"; exit 1; }
 set_metered(){
