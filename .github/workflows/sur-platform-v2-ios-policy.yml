@@ -1,0 +1,22 @@
+name: MeTABolic held iOS inert content policy Swift compile
+on:
+  push:
+    branches: [verify/metabolic-platform-v2-policy]
+    paths: ['sur/platform-v2/ios/**','.github/workflows/sur-platform-v2-ios-policy.yml']
+permissions:
+  contents: read
+jobs:
+  swift:
+    runs-on: macos-15-intel
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24'
+      - run: |
+          node sur/platform-v2/vectors.mjs "$RUNNER_TEMP/sur-v2-vectors.json"
+          swiftc sur/platform-v2/ios/SurV2Content.swift sur/platform-v2/ios/main.swift -o "$RUNNER_TEMP/ios-content-fixture"
+          "$RUNNER_TEMP/ios-content-fixture" "$RUNNER_TEMP/sur-v2-vectors.json"
