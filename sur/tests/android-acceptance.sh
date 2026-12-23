@@ -82,7 +82,7 @@ public final class Acceptance extends Instrumentation {
    waitJS(web,"(()=>{let d=document.querySelector('.meal-diary-dialog[open]'),e=d?.querySelector('[data-edit-food=sur-ci-diary]'),row=e?.closest('.food-result');return !!(row&&row.getClientRects().length&&row.innerText.toLowerCase().includes('sur acceptance apple'));})()",mode+" actual retained diary row not visible");
  }
  private void retained(WebView web,String mode)throws Exception{
-   startJS(web,"window.__surRetained=null;(async()=>{let result={controller:navigator.serviceWorker?.controller?.scriptURL||null,cache:false,cacheKeys:[],cacheBody:null,idb:false,cacheNames:[],shellName:null,shellDigest:null,errors:[]};try{result.cacheNames=await caches.keys();if(result.cacheNames.includes('sur-acceptance-retained')){let c=await caches.open('sur-acceptance-retained');result.cacheKeys=(await c.keys()).map(k=>k.url);let r=await c.match(location.origin+'/__sur-fixture-data__');result.cacheBody=r?await r.text():null;result.cache=result.cacheBody==='keep-cache'}let shell=result.cacheNames.find(n=>n.startsWith('metabolic-aurora-shell-v10:'));let baseline=JSON.parse(localStorage.getItem('sur-acceptance-shell-baseline')||'null');if(baseline)shell=baseline.name;if(shell&&result.cacheNames.includes(shell)){let c=await caches.open(shell),r=await c.match(location.origin+'/index.html');if(r){let bytes=await r.arrayBuffer();result.shellName=shell;result.shellDigest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('')}}}catch(e){result.errors.push('cache:'+String(e))}try{result.idb=await new Promise((ok,bad)=>{let q=indexedDB.open('sur-acceptance-db',1);q.onupgradeneeded=()=>{q.transaction.abort();bad(Error('database recreated'))};q.onerror=()=>bad(q.error);q.onsuccess=()=>{let db=q.result;let get=db.transaction('proof','readonly').objectStore('proof').get('marker');get.onsuccess=()=>{db.close();ok(get.result==='keep-idb')};get.onerror=()=>bad(get.error)}})}catch(e){result.errors.push('idb:'+String(e))}window.__surRetained=result})().catch(e=>window.__surRetained={errors:[String(e)]});true",mode+" retained cache/database");
+   startJS(web,"window.__surRetained=null;(async()=>{let result={controller:navigator.serviceWorker?.controller?.scriptURL||null,cache:false,cacheKeys:[],cacheBody:null,idb:false,cacheNames:[],shellName:null,shellDigest:null,errors:[]};try{result.cacheNames=await caches.keys();if(result.cacheNames.includes('sur-acceptance-retained')){let c=await caches.open('sur-acceptance-retained');result.cacheKeys=(await c.keys()).map(k=>k.url);let r=await c.match(location.origin+'/__sur-fixture-data__');result.cacheBody=r?await r.text():null;result.cache=result.cacheBody==='keep-cache'}let shell=result.cacheNames.find(n=>n.startsWith('metabolic-aurora-shell-v10:'));if(shell&&result.cacheNames.includes(shell)){let c=await caches.open(shell),r=await c.match(location.origin+'/index.html');if(r){let bytes=await r.arrayBuffer();result.shellName=shell;result.shellDigest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('')}}}catch(e){result.errors.push('cache:'+String(e))}try{result.idb=await new Promise((ok,bad)=>{let q=indexedDB.open('sur-acceptance-db',1);q.onupgradeneeded=()=>{q.transaction.abort();bad(Error('database recreated'))};q.onerror=()=>bad(q.error);q.onsuccess=()=>{let db=q.result;let get=db.transaction('proof','readonly').objectStore('proof').get('marker');get.onsuccess=()=>{db.close();ok(get.result==='keep-idb')};get.onerror=()=>bad(get.error)}})}catch(e){result.errors.push('idb:'+String(e))}window.__surRetained=result})().catch(e=>window.__surRetained={errors:[String(e)]});true",mode+" retained cache/database");
    waitJS(web,"window.__surRetained!==null",mode+" retained marker readback timed out");
    progress(mode+" retained diagnostic "+readJS(web,"JSON.stringify(window.__surRetained)",mode+" marker diagnostic"));
    checkJS(web,"window.__surRetained.idb===true",mode+" synthetic IndexedDB marker lost");
@@ -92,9 +92,17 @@ public final class Acceptance extends Instrumentation {
      // Old .360 has been shown to lose its synthetic response before migration.
      // Persist the actual legacy shell's index digest, durable after an old
      // process restart, and only require the synthetic entry if it survived.
-     checkJS(web,"(()=>{let r=window.__surRetained;if(!r.shellName||!r.shellDigest)return false;localStorage.setItem('sur-acceptance-shell-baseline',JSON.stringify({name:r.shellName,sha:r.shellDigest,synthetic:r.cache}));return true;})()","original installed shell cache baseline missing");
+     checkJS(web,"!!window.__surRetained.shellName&&/^[a-f0-9]{64}$/.test(window.__surRetained.shellDigest)","original installed shell cache baseline missing");
+     String sha=readJS(web,"window.__surRetained.shellDigest",mode+" shell digest").replace("\\\"","");
+     require(sha.matches("[a-f0-9]{64}"),"invalid shell digest");
+     String cached=readJS(web,"window.__surRetained.cache",mode+" synthetic cache flag");
+     require("true".equals(cached)||"false".equals(cached),"invalid synthetic flag");
+     progress("LEGACY_CACHE_DIGEST="+sha+" LEGACY_CACHE_MARKER="+cached);
    }else{
-     checkJS(web,"(()=>{let b=JSON.parse(localStorage.getItem('sur-acceptance-shell-baseline')||'null'),r=window.__surRetained;return !!b&&b.name===r.shellName&&b.sha===r.shellDigest&&(!b.synthetic||r.cache===true)})()","durable original cache semantics changed during upgrade");
+     String expectedDigest=args.getString("legacyDigest","");String expectedMarker=args.getString("legacyMarker","");
+     require(expectedDigest.matches("[a-f0-9]{64}")&&("true".equals(expectedMarker)||"false".equals(expectedMarker)),"missing verified old cache baseline");
+     checkJS(web,"window.__surRetained.shellDigest==="+org.json.JSONObject.quote(expectedDigest),"durable original cached shell digest changed during upgrade");
+     if("true".equals(expectedMarker))checkJS(web,"window.__surRetained.cache===true","durable synthetic cache marker lost during upgrade");
    }
  }
  private void progress(String phase){Bundle b=new Bundle();b.putString("stream","\nSUR TEST "+phase+"\n");sendStatus(1,b);}
@@ -255,7 +263,11 @@ assert_offline(){
 }
 probe(){
   case "$1" in metered|unmetered|unmetered-unplugged|unmetered-charging) ;; *) assert_offline;; esac
-  adb shell am instrument -w -e mode "$1" "$runner" | tee "$fixture/$1.log"
+  if [ "$1" = upgrade ]; then
+    adb shell am instrument -w -e mode "$1" -e legacyDigest "$legacy_digest" -e legacyMarker "$legacy_marker" "$runner" | tee "$fixture/$1.log"
+  else
+    adb shell am instrument -w -e mode "$1" "$runner" | tee "$fixture/$1.log"
+  fi
   if ! grep -Fq "PASS SUR ACCEPTANCE $1" "$fixture/$1.log" || grep -Fq "FAIL SUR ACCEPTANCE" "$fixture/$1.log"; then
     adb logcat -d -t 400 | grep -E 'AndroidRuntime|chromium|WebView|SUR ACCEPTANCE|Metabolic|FATAL EXCEPTION' | tail -100 || true
     return 1
@@ -280,6 +292,9 @@ adb install "$old"
 probe seed
 adb shell am force-stop "$pkg"
 probe old-reopened
+legacy_digest=$(sed -nE 's/.*LEGACY_CACHE_DIGEST=([a-f0-9]{64}) LEGACY_CACHE_MARKER=(true|false).*/\1/p' "$fixture/old-reopened.log" | tr -d '\r' | sort -u)
+legacy_marker=$(sed -nE 's/.*LEGACY_CACHE_DIGEST=([a-f0-9]{64}) LEGACY_CACHE_MARKER=(true|false).*/\2/p' "$fixture/old-reopened.log" | tr -d '\r' | sort -u)
+[[ "$legacy_digest" =~ ^[a-f0-9]{64}$ ]] && [[ "$legacy_marker" =~ ^(true|false)$ ]]
 before=$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p'|head -1|tr -d '\r')
 test -n "$before"
 adb shell am force-stop "$pkg"
