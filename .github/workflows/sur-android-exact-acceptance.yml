@@ -1,0 +1,73 @@
+# Dedicated test of the held signed artifact; no APK compilation or publication.
+name: SUR exact Android artifact acceptance
+on:
+  push:
+    branches: [verify/sur-android-exact-acceptance]
+    paths: ['.github/workflows/sur-android-exact-acceptance.yml', 'sur/tests/android-acceptance.sh']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  acceptance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Confirm held artifact identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=${GITHUB_REPOSITORY}
+          test "$(gh api "repos/$repo/actions/runs/51315515694" --jq '.head_sha')" = "166fbacb05ef034ca0e749dc931e1c68ba953b86"
+          gh api "repos/$repo/actions/artifacts/17656265251" --jq '.digest' | grep -Fx 'sha256:aa9e66c3c7cb6d62eac6addd31a899a5f6e56d6b952ce8ce7051cb43efed027b'
+      - uses: actions/download-artifact@v4
+        with:
+          name: sur-android-apk
+          run-id: 51315515694
+          github-token: ${{ github.token }}
+          path: held-apk
+      - name: Set up native test SDK
+        run: |
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$sdk/sdkmanager" --licenses >/dev/null || true
+          "$sdk/sdkmanager" "platform-tools" "platforms;android-36" "build-tools;35.0.0"
+      - name: Download exact legacy official APK
+        run: |
+          curl --fail --location --retry 3 --silent --show-error \
+            https://github.com/marcusdhaynes/MeTABolic/releases/download/v0.1.360/MeTABolic-Android.apk \
+            -o "$RUNNER_TEMP/metabolic-v360.apk"
+          echo "3c25d340d8ada9ce219ffbb1cc24b7c3728eec48719fed5a909a6babaa659d9f  $RUNNER_TEMP/metabolic-v360.apk" | sha256sum -c -
+      - name: Create ephemeral same-signer instrumentation fixture
+        env:
+          SUR_STORE_PASSWORD: ${{ secrets.METABOLIC_ANDROID_STORE_PASSWORD }}
+          SUR_KEY_PASSWORD: ${{ secrets.METABOLIC_ANDROID_KEY_PASSWORD }}
+          SUR_KEY_ALIAS: ${{ secrets.METABOLIC_ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export SUR_KEYSTORE="$RUNNER_TEMP/sur-fixture-key.p12"
+          trap 'rm -f "$SUR_KEYSTORE"' EXIT
+          base64 --decode .github/signing/metabolic-release.p12.enc.b64 | openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:SUR_STORE_PASSWORD > "$SUR_KEYSTORE"
+          bash sur/tests/android-acceptance.sh prepare held-apk/app-release.apk "$RUNNER_TEMP/metabolic-v360.apk" "$RUNNER_TEMP/acceptance-fixture.apk"
+      - name: Set KVM permissions
+        run: |
+          test ! -e "$RUNNER_TEMP/sur-fixture-key.p12"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Exact signed release acceptance (isolated emulator, no credentials)
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          emulator-boot-timeout: 600
+          script: bash sur/tests/android-acceptance.sh run held-apk/app-release.apk "$RUNNER_TEMP/metabolic-v360.apk" "$RUNNER_TEMP/acceptance-fixture.apk"
+      - name: Cleanup ephemeral fixture
+        if: always()
+        run: rm -f "$RUNNER_TEMP/acceptance-fixture.apk" "$RUNNER_TEMP/sur-fixture-key.p12"
