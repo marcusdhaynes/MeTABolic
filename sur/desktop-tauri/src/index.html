@@ -1,1 +1,17 @@
-<!doctype html><meta charset=utf-8><title>MeTABolic</title><script>location.replace("sur://localhost/index.html")</script>
+<!doctype html>
+<meta charset="utf-8">
+<title>MeTABolic</title>
+<body><p id="startup-message" role="status">Opening the local MeTABolic workspace…</p>
+<script>
+  // WebView2 registers Tauri custom schemes under http(s)://<scheme>.localhost.
+  // WKWebView/WebKit use the actual custom scheme. Never navigate an
+  // unrecognized bootstrap origin to an external or user-controlled URL.
+  const bootstrap=window.location;
+  if ((bootstrap.protocol==="http:"||bootstrap.protocol==="https:")&&bootstrap.hostname==="tauri.localhost"&&!bootstrap.port&&!bootstrap.username&&!bootstrap.password) {
+    window.location.replace(bootstrap.protocol+"//sur.localhost/index.html");
+  } else if (bootstrap.protocol==="tauri:"&&bootstrap.hostname==="localhost"&&!bootstrap.port&&!bootstrap.username&&!bootstrap.password) {
+    window.location.replace("sur://localhost/index.html");
+  } else {
+    document.getElementById("startup-message").textContent="Unable to open the local workspace: unsupported native origin.";
+  }
+</script></body>
