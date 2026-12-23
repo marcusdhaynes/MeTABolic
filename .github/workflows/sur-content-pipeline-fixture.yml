@@ -1,0 +1,32 @@
+name: SUR content pipeline disposable fixture
+on:
+  push:
+    branches: [verify/sur-content-pipeline]
+    paths: ['sur/tools/content-feed.mjs', 'sur/tools/verify-content-live.mjs', 'sur/tests/content-feed.test.mjs', 'sur/ci/release-with-content.yml', '.github/workflows/sur-content-pipeline-fixture.yml']
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24'
+      - run: node --check sur/tools/content-feed.mjs && node --check sur/tools/verify-content-live.mjs
+      - run: node --test sur/tests/content-feed.test.mjs
+      - name: Validate staged workflow syntax and isolation
+        run: |
+          python3 - <<'PY'
+          import yaml
+          w=yaml.safe_load(open('sur/ci/release-with-content.yml'))
+          assert w['jobs']['sur-content']['needs']==['package','deploy','public-entry']
+          assert w['jobs']['sur-content']['permissions']['id-token']=='write'
+          assert "vars.SUR_CONTENT_ENABLED == 'true'" in w['jobs']['sur-content']['if']
+          assert 'SUR_CONTENT_PRIVATE_KEY' not in open('sur/ci/release-with-content.yml').read()
+          assert 'SUR_SIGNER_ORIGIN' in open('sur/ci/release-with-content.yml').read()
+          print('Staged workflow dependency, explicit enable gate and central signer boundary verified')
+          PY

@@ -1,0 +1,451 @@
+name: Release qualification and Pages
+on:
+  push:
+    branches: [main, 'fix/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: metabolic-pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24'
+      - run: npm run check
+      - run: npm test
+      - name: Restore pinned browser binaries and npm downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.npm
+          key: metabolic-browser-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-playwright-1.56.1
+      - run: npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1 three@0.180.0 esbuild@0.25.10
+      - name: Install browser system dependencies without competing package managers
+        run: |
+          # Disable the optional Microsoft feed only on this disposable runner.
+          # Browser libraries come from signed Ubuntu archives.
+          sudo python3 - <<'PY'
+          from pathlib import Path
+          import re
+          root = Path('/etc/apt')
+          sources = [root / 'sources.list', *sorted((root / 'sources.list.d').glob('*.list')), *sorted((root / 'sources.list.d').glob('*.sources'))]
+          for source in sources:
+              if not source.is_file():
+                  continue
+              old = source.read_text()
+              if 'packages.microsoft.com' not in old:
+                  continue
+              if source.suffix == '.sources':
+                  stanzas = re.split(r'\n\s*\n', old.strip())
+                  for i, stanza in enumerate(stanzas):
+                      if re.search(r'^URIs:.*packages\.microsoft\.com', stanza, re.M):
+                          stanza = re.sub(r'^Enabled:.*$', '', stanza, flags=re.M).strip()
+                          stanzas[i] = stanza + '\nEnabled: no'
+                  new = '\n\n'.join(stanzas) + '\n'
+              else:
+                  new = ''.join('# disabled for browser CI: ' + line if 'packages.microsoft.com' in line and not line.lstrip().startswith('#') else line for line in old.splitlines(keepends=True))
+              if new != old:
+                  source.write_text(new)
+                  print('Disabled optional Microsoft feed in', source)
+          PY
+          # Use signed Ubuntu archives and let apt acquire its lock normally.
+          # Never kill apt mid-install: a timed-out sudo child can retain dpkg's lock.
+          for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+            if [ -f "$source" ]; then
+              sudo sed -i -E 's@https?://[a-z0-9.-]+\.ec2\.archive\.ubuntu\.com/ubuntu@https://archive.ubuntu.com/ubuntu@g' "$source"
+            fi
+          done
+          printf 'Acquire::Retries "4";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\nDPkg::Lock::Timeout "300";\n' | sudo tee /etc/apt/apt.conf.d/99-metabolic-ci-retries
+          for attempt in 1 2 3; do
+            if npx playwright install-deps chromium firefox webkit; then exit 0; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep $((attempt * 15))
+          done
+      - name: Install all three Playwright browser engines
+        id: engines
+        run: |
+          for attempt in 1 2 3; do
+            if npx playwright install chromium firefox webkit; then exit 0; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep $((attempt * 5))
+          done
+      # Each suite must pass. Run independent suites even after another
+      # suite fails so one CI run reports all reproducible defects.
+      # Surface the fast offline-upgrade gate before expensive UI checks.
+      - run: node scripts/shell-upgrade-qualification.mjs
+      - run: node scripts/browser.mjs
+        if: ${{ !cancelled() && steps.engines.outcome == 'success' }}
+      - run: node scripts/aurora-qualification.mjs
+        if: ${{ !cancelled() && steps.engines.outcome == 'success' }}
+      - run: node scripts/planner-qualification.mjs
+        if: ${{ !cancelled() && steps.engines.outcome == 'success' }}
+      - run: node scripts/fitness-qualification.mjs
+        if: ${{ !cancelled() && steps.engines.outcome == 'success' }}
+      - name: Build and verify anatomical assets
+        id: anatomy
+        if: ${{ !cancelled() && steps.engines.outcome == 'success' }}
+        run: node scripts/build-anatomy.mjs
+      - run: node scripts/anatomy-qualification.mjs
+        if: ${{ !cancelled() && steps.anatomy.outcome == 'success' }}
+      - name: Verify installed original 3D model on versioned release and offline upgrade
+        if: ${{ !cancelled() && steps.anatomy.outcome == 'success' }}
+        run: node scripts/shell-upgrade-qualification.mjs --with-anatomy
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aurora-design-screenshots
+          path: artifacts/aurora
+  # Independent external provider and packaging work can run in parallel
+  # with qualification. Deployment still requires all three jobs to pass.
+  live-catalog:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24'
+      - name: Verify live catalog providers
+        run: node scripts/live.mjs
+  package:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      engine_sha256: ${{ steps.integrity.outputs.engine_sha256 }}
+      shell_version: ${{ steps.integrity.outputs.shell_version }}
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24'
+      - name: Verify streaming bulk food index with source fixtures
+        run: |
+          python3 test/bulk-food-index.test.py
+          python3 test/market-products.test.py
+      - name: Ingest official food composition archives
+        run: python3 scripts/catalog.py
+      - name: Install pinned packaging dependencies once
+        run: npm install --no-save --package-lock=false --no-audit --no-fund @zxing/browser@0.1.5 three@0.180.0 esbuild@0.25.10
+      - name: Bundle camera and image barcode decoder
+        run: node scripts/vendor.mjs
+      - name: Bundle detailed anatomical meshes
+        run: node scripts/build-anatomy.mjs
+      - name: Verify bundled food and exercise catalogs
+        run: node scripts/check-data.mjs
+      - name: Version the complete Aurora application shell
+        run: node scripts/version-shell.mjs public && node --check public/sw.js
+      - name: Record integrity of the qualified packaged renderer
+        id: integrity
+        run: |
+          python3 - <<'PY'
+          import glob, hashlib, os, re
+          paths = glob.glob('public/anatomy-engine-release-*.mjs')
+          assert len(paths) == 1, paths
+          version = re.search(r'-release-([a-f0-9]{16})\.mjs$', paths[0]).group(1)
+          with open(paths[0], 'rb') as f:
+              digest = hashlib.sha256(f.read()).hexdigest()
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              out.write('engine_sha256=' + digest + '\n')
+              out.write('shell_version=' + version + '\n')
+          PY
+      # Preserve the exact qualified normal web bytes. The content job must
+      # download this same-run artifact, never rebuild from another ref.
+      - name: Archive exact normal web output
+        run: tar -C public -cf "$RUNNER_TEMP/metabolic-web.tar" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: metabolic-qualified-web
+          path: ${{ runner.temp }}/metabolic-web.tar
+          compression-level: 0
+          retention-days: 30
+      - name: Carry the previous signed SUR feed unchanged
+        env:
+          SUR_CONTENT_ENABLED: ${{ vars.SUR_CONTENT_ENABLED }}
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/metabolic-feed-history"
+          git ls-remote --heads "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/sur-content-history > "$RUNNER_TEMP/history-ref.txt"
+          if [ ! -s "$RUNNER_TEMP/history-ref.txt" ]; then
+            [ "$SUR_CONTENT_ENABLED" != true ] || { echo "Original feed-history branch not provisioned"; exit 1; }
+            exit 0
+          fi
+          git clone --depth 1 --branch sur-content-history --single-branch "https://github.com/$GITHUB_REPOSITORY.git" "$root"
+          test ! -e "$root/pending.json" || { echo "Unresolved feed publication; stop before replacing Pages"; exit 1; }
+          node sur/tools/content-feed.mjs overlay public "$root/feed" "$RUNNER_TEMP/normal-with-feed"
+          mv public "$RUNNER_TEMP/original-packaged-web"
+          mv "$RUNNER_TEMP/normal-with-feed" public
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: public
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [browser, package, live-catalog]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24'
+      - name: Publish
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: Verify published redesign and commit
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+          EXPECTED_ENGINE_SHA: ${{ needs.package.outputs.engine_sha256 }}
+          EXPECTED_SHELL_VERSION: ${{ needs.package.outputs.shell_version }}
+        run: |
+          python3 - <<'PY'
+          import os, time, urllib.request
+          base = os.environ['PAGE_URL'].rstrip('/') + '/'
+          sha = os.environ['GITHUB_SHA']
+          for attempt in range(24):
+              try:
+                  def get(path):
+                      req = urllib.request.Request(base + path + '?verify=' + sha + '-' + str(attempt), headers={'Cache-Control':'no-cache'})
+                      with urllib.request.urlopen(req, timeout=15) as response:
+                          return response.read().decode()
+                  html = get('')
+                  import re
+                  version = os.environ['EXPECTED_SHELL_VERSION']
+                  assert re.fullmatch(r'[a-f0-9]{16}', version), version
+                  def module(name):
+                      return get(name + '-release-' + version + '.mjs')
+                  css = get(re.search(r'href="(style-release-[a-f0-9]+\.css)"',html).group(1))
+                  app = get(re.search(r'src="(app-release-[a-f0-9]+\.mjs)"',html).group(1))
+                  assert 'class="brand-light"' not in html
+                  assert 'metabolic-aurora-shell-v10:' in get('sw.js')
+                  assert 'name="metabolic-build" content="' + sha + '"' in html
+                  assert 'name="metabolic-ui" content="aurora-r7"' in html
+                  assert 'data-theme=calm' in css and 'AURORA r7' in css
+                  assert '--dashboard-card-gap:8px' in css and '--dashboard-panel-width:360px' not in css
+                  assert 'scrollbar-width:none !important' in css and '::-webkit-scrollbar' in css
+                  assert 'id="metabolic-scrollbar-policy"' in html
+                  assert 'motionAfter' in module('motion') and 'mobile-preview' in module('dev-preview')
+                  assert 'class="aurora-home"' in app and 'four-dials' in app and 'workoutGallery' in app
+                  fitness = get(re.search(r'fitness-ui-release-[a-f0-9]+\.mjs', app).group(0))
+                  assert 'fit-anatomy-controls' in fitness and 'fit-mode-pill' in fitness and 'fit-target-segment' in fitness
+                  engine_name = re.search(r'anatomy-engine-release-[a-f0-9]+\.mjs', fitness).group(0)
+                  worker = get('sw.js')
+                  assert engine_name in worker and 'PACKAGED_ANATOMY=["./' in worker
+                  assert 'createAnatomyView' in get(engine_name)
+                  import hashlib
+                  expected_engine = os.environ['EXPECTED_ENGINE_SHA']
+                  assert re.fullmatch(r'[a-f0-9]{64}', expected_engine), expected_engine
+                  assert hashlib.sha256(get(engine_name).encode()).hexdigest() == expected_engine
+                  with urllib.request.urlopen(base + 'anatomy-surface.glb?verify=' + sha, timeout=30) as mesh:
+                      assert hashlib.sha256(mesh.read()).hexdigest() == 'ce9859de013c2ee9713dbe3158275208b57be1b4ff31957eca87195b991c0ab1'
+                  with urllib.request.urlopen(base + 'anatomy-vocabulary.json?verify=' + sha, timeout=30) as vocab:
+                      assert hashlib.sha256(vocab.read()).hexdigest() == 'da930e89dd70ac65b2a960df3bf20321898a5171716400a14dc620e6dedc9883'
+                  planner = get(re.search(r'planner-release-[a-f0-9]+\.mjs', app).group(0))
+                  assert 'media/workout-picker-approved-18101459.png' in planner and 'media/workout-picker-approved-18101459.png' in worker
+                  with urllib.request.urlopen(base + 'media/workout-picker-approved-18101459.png?verify=' + sha, timeout=30) as artwork:
+                      assert artwork.headers.get_content_type() == 'image/png'
+                      assert hashlib.sha256(artwork.read()).hexdigest() == '18101459a70f11422db323cd63d8c3bb13ca57e791daa0000fd1cd09933e901b'
+                  assert 'exercise-detail-card' in fitness and 'exercise-tcg' in planner and 'exercisePool' in planner
+                  assert '#ffdf32' in css and 'dialog.exercise-detail-card::backdrop' in css
+                  assert 'data-schedule-design="owner-blueprint-v3"' in planner and 'schedule-calendar-art' in planner and 'Drag &amp; drop planner' in planner
+                  assert 'schedule-return-zone' in planner and 'moveSchedule' in planner and 'schedule-blueprint' in css
+                  assert 'exercise-score-release-' + version + '.mjs' in worker
+                  assert 'Create Workout' not in planner
+                  assert 'aspect-ratio:504/722' in css and 'max-height:none' in css
+                  assert 'FRUITS' in module('metabolism') and 'shapePanel' in module('aurora')
+                  assert 'id="header-quick"' in html and 'horizon-header' in html
+                  for name in ('strength','bodyweight','cardio','lower-body'):
+                      with urllib.request.urlopen(base + 'media/' + name + '.jpg?verify=' + sha, timeout=15) as photo:
+                          assert photo.status == 200 and photo.headers.get_content_type() == 'image/jpeg'
+                          assert photo.read(3) == bytes([255,216,255])
+                  print('Verified live redesign at ' + base + ' (' + sha + ')')
+                  break
+              except Exception as exc:
+                  print('Publication verification:', repr(exc))
+                  if attempt == 23:
+                      raise
+                  time.sleep(5)
+          PY
+
+  public-entry:
+    name: Public delivery / ${{ matrix.host }}
+    needs: [deploy]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - host: apex
+            url: https://somniel.com/metabolic/
+          - host: www
+            url: https://www.somniel.com/metabolic/
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24'
+      - name: Test strict public delivery verifier
+        run: node scripts/verify-public-entry.mjs --self-test
+      - name: Verify actual public entry and published release
+        env:
+          PUBLIC_ENTRY_URL: ${{ matrix.url }}
+        run: node scripts/verify-public-entry.mjs
+      - name: Record network diagnostics on failure
+        if: failure()
+        env:
+          PUBLIC_ENTRY_URL: ${{ matrix.url }}
+        run: |
+          host="$(node -p 'new URL(process.env.PUBLIC_ENTRY_URL).hostname')"
+          getent ahosts "$host" || true
+          for family in -4 -6; do
+            curl "$family" --silent --show-error --head --location --max-redirs 5 --proto '=https' --proto-redir '=https' --connect-timeout 8 --max-time 15 --write-out '\nHTTP %{http_code} final %{url_effective}\n' "$PUBLIC_ENTRY_URL" || true
+          done
+          echo "::error::Public delivery failed for $host. Pages publication is separate; retry this failed job after the route is restored."
+
+  # Only after the normal public deployment and both public entry checks
+  # succeed. Uses the same workflow's concurrency lock; never builds an APK.
+  sur-content:
+    name: Publish qualified MeTABolic container content
+    needs: [package, deploy, public-entry]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.SUR_CONTENT_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: metabolic-qualified-web
+          path: qualified-artifact
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: sur-content-history
+          path: sur-history
+          fetch-depth: 1
+          persist-credentials: true
+      - name: Check exact successful normal web release and existing history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test ! -e sur-history/pending.json
+          mkdir qualified-web
+          tar -xf qualified-artifact/metabolic-web.tar -C qualified-web
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          node sur/tools/verify-content-live.mjs before qualified-web sur-history/feed
+      - name: Stage signed content from exact successful web bytes
+        id: candidate
+        env:
+          SUR_SIGNER_ORIGIN: ${{ vars.SUR_SIGNER_ORIGIN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -n "$SUR_SIGNER_ORIGIN" || { echo "Protected original-content signer is not provisioned"; exit 1; }
+          export SOURCE_SHA="$GITHUB_SHA"
+          export HEAD_SHA="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          export LIVE_SHA="$GITHUB_SHA" CONTENT_BUILD=$((1000000 + GITHUB_RUN_NUMBER))
+          export CREATED_AT="$(date -u +%FT%TZ)"
+          # Signer independently fetches this immutable same-run artifact and
+          # verifies protected OIDC + successful normal deployment + main.
+          artifacts="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '[.artifacts[] | select(.name=="metabolic-qualified-web" and .expired==false)]')"
+          test "$(jq length <<<"$artifacts")" = 1
+          export QUALIFIED_ARTIFACT_ID="$(jq -r '.[0].id' <<<"$artifacts")"
+          export QUALIFIED_ARTIFACT_DIGEST="$(jq -r '.[0].digest' <<<"$artifacts")"
+          node sur/tools/content-feed.mjs prepare qualified-web sur-history/feed sur-qualified-pages
+      - name: Persist immutable objects and pending journal before Pages deployment
+        if: steps.candidate.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          node sur/tools/content-feed.mjs verify qualified-web sur-qualified-pages
+          test ! -e sur-history/pending.json
+          mkdir -p sur-history/feed/{objects,releases}
+          cp -a sur-qualified-pages/sur/objects/. sur-history/feed/objects/
+          cp -a sur-qualified-pages/sur/releases/. sur-history/feed/releases/
+          node -e 'const fs=require("fs"),crypto=require("crypto");const b=fs.readFileSync("sur-qualified-pages/sur/stable.json");fs.writeFileSync("sur-history/pending.json",JSON.stringify({source:process.env.GITHUB_SHA,run:process.env.GITHUB_RUN_ID,manifestSha256:crypto.createHash("sha256").update(b).digest("hex")}))'
+          git -C sur-history config user.name "MeTABolic SUR content CI"
+          git -C sur-history config user.email "github-actions[bot]@users.noreply.github.com"
+          git -C sur-history add feed pending.json
+          git -C sur-history commit -m "Stage immutable SUR content for $GITHUB_SHA"
+          git -C sur-history push origin HEAD:refs/heads/sur-content-history
+      - uses: actions/configure-pages@v5
+        if: steps.candidate.outputs.changed == 'true'
+      - uses: actions/upload-pages-artifact@v4
+        if: steps.candidate.outputs.changed == 'true'
+        with:
+          name: metabolic-sur-qualified-pages
+          path: sur-qualified-pages
+      - name: Recheck current main and exact live normal bytes before atomic overlay
+        if: steps.candidate.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          node sur/tools/verify-content-live.mjs before qualified-web sur-history/feed
+      - uses: actions/deploy-pages@v4
+        if: steps.candidate.outputs.changed == 'true'
+        with:
+          artifact_name: metabolic-sur-qualified-pages
+      - name: Verify exact published feed, referenced objects, and unchanged normal web
+        if: steps.candidate.outputs.changed == 'true'
+        run: node sur/tools/verify-content-live.mjs after qualified-web sur-qualified-pages/sur
+      - name: Commit the verified stable pointer; clear pending journal
+        if: steps.candidate.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          # The pending journal blocks later normal deployments if any step
+          # after history staging failed. Only successful live verification clears it.
+          cp sur-qualified-pages/sur/stable.json sur-history/feed/stable.json
+          rm sur-history/pending.json
+          git -C sur-history add feed/stable.json pending.json
+          git -C sur-history commit -m "Commit live-verified SUR stable pointer for $GITHUB_SHA"
+          git -C sur-history push origin HEAD:refs/heads/sur-content-history
