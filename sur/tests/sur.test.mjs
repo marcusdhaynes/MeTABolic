@@ -13,8 +13,9 @@ function bundle(base,build,app,extra={}){const files=[
  const{manifest,objects}=buildManifest({appId:'metabolic',files,version:'1.0.'+build,buildNumber:build,
   createdAt:'2026-12-21T00:00:00Z',blobBaseUrl:base+'objects/'});
  return{manifest:sign(manifest,privateKey,'throwaway-1'),objects}}
-async function serve(){let cur=null,bytesOut=0,reqs=0;
+async function serve(){let cur=null,bytesOut=0,reqs=0,httpBytes=0;
  const srv=http.createServer((req,res)=>{reqs++;
+  const socket=req.socket;res.on("finish",()=>{httpBytes+=socket.bytesRead+socket.bytesWritten});
   // connection:close + closeAllConnections below: keep-alive sockets from
   // the engine's fetch otherwise keep the test process alive indefinitely
   // on windows-latest (runs 50928362264/50929740513/50931974180 hung in
@@ -28,7 +29,7 @@ async function serve(){let cur=null,bytesOut=0,reqs=0;
   if(!d){res.writeHead(404,{connection:'close'});return res.end()} send(d,'application/octet-stream')});
  await new Promise(r=>srv.listen(0,'127.0.0.1',r));
  const base=`http://127.0.0.1:${srv.address().port}/sur/`;
- return{srv,base,set:c=>cur=c,stats:()=>({bytesOut,reqs}),reset:()=>{bytesOut=0;reqs=0},
+ return{srv,base,set:c=>cur=c,stats:()=>({bytesOut,reqs,httpBytes}),reset:()=>{bytesOut=0;reqs=0;httpBytes=0},
   close:()=>{srv.close();srv.closeAllConnections?.()}}}
 const mk=(base,extra={})=>new SurEngine({root:fs.mkdtempSync(path.join(os.tmpdir(),'sur-')),
  manifestUrl:base+'stable.json',trusted:TRUST,allowLoopback:true,...extra});
@@ -46,7 +47,8 @@ test('full lifecycle: install, 304, delta, tamper, rollback, backoff',async()=>{
  s.reset();assert.equal((await e.check()).status,'throttled');assert.equal(s.stats().reqs,0);
  // 304
  r=await e.check({force:true});assert.equal(r.status,'not-modified');assert.equal(s.stats().bytesOut,0);
- console.log('304 body bytes=0 reqs=',s.stats().reqs);
+ assert.ok(s.stats().httpBytes>0&&s.stats().httpBytes<=1200,`304 HTTP fixture bytes: ${s.stats().httpBytes}`);
+ console.log('304 body bytes=0 reqs=',s.stats().reqs,'actual HTTP request+response bytes including headers=',s.stats().httpBytes,'(no TLS/DNS/IP overhead)');
  // one-file delta
  const v2=bundle(s.base,2,'console.log(2)'.repeat(300));s.set(v2);s.reset();
  r=await e.check({force:true});assert.equal(r.status,'staged');assert.equal(r.filesDownloaded,1);

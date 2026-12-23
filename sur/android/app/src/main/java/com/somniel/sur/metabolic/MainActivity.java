@@ -126,7 +126,8 @@ public class MainActivity extends Activity {
     if(bootingProvisional)h.postDelayed(()->{
       if(bootingProvisional&&!healthScheduled){bootingProvisional=false;sur.rollback(boot.id);recreate();}
     },12000);
-    sur.checkAsync(); }
+    // onResume is the only update trigger; a new Activity never starts a background worker.
+  }
   @Override protected void onActivityResult(int q,int c,Intent d){ super.onActivityResult(q,c,d);
     if(q==42&&picker!=null){ picker.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(c,d)); picker=null; }
     if(q==HealthBridge.REQUEST_CODE&&health!=null) health.onPermissionResult(c,d); }
@@ -152,8 +153,9 @@ public class MainActivity extends Activity {
         recreate();
       }),Math.max(500,Math.min(sur.healthTimeoutMs(),8000)));
   }
-  @Override protected void onResume(){ super.onResume(); if(sur!=null) sur.checkAsync(); }
-  @Override protected void onDestroy(){ h.removeCallbacksAndMessages(null); super.onDestroy(); }
+  @Override protected void onResume(){ super.onResume(); if(sur!=null){sur.foreground(true);sur.checkAsync();} }
+  @Override protected void onPause(){if(sur!=null)sur.foreground(false);super.onPause();}
+  @Override protected void onDestroy(){ if(sur!=null)sur.foreground(false);h.removeCallbacksAndMessages(null); super.onDestroy(); }
   private WebResourceResponse migrationPage(Uri source){
     String target=ORIGIN+routePrefix+"index.html"+("1".equals(source.getQueryParameter("sur-tv"))?"?sur-tv=1":"");
     // Retire only this app's old root SW if its worker script is /sw.js.

@@ -7,6 +7,7 @@ package com.somniel.sur.metabolic;
 // rollback+quarantine. No service/timer/wakelock: launch/resume only. UNCOMPILED here.
 import android.content.*;
 import android.net.*;
+import android.os.BatteryManager;
 import android.util.Base64;
 import org.json.*;
 import java.io.*;
@@ -23,10 +24,21 @@ public final class SurUpdater {
   static final String MANIFEST_URL = "https://marcusdhaynes.github.io/MeTABolic/sur/stable.json"; // parent: live-confirm
   static final String KEY_ID = "somniel-sur-2026-1";
   static final String PUBLIC_KEY_B64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEA0fCB3qZud+CflzAu+VH17+TOp1UrrFOyNGmkoZ/ItM9VtG+VlQ0r2mcIgtsjUJslwfSAM+UXjkCVZmDCjR/wA==";
-  static final long THROTTLE = 6L*3600_000, METERED_MAX = 2L<<20, HARD_MAX = 25L<<20;
+  static final long THROTTLE = 6L*3600_000, METERED_MAX = 2L<<20, LARGE = 25L<<20, HARD_MAX = 128L<<20;
+  static final long OBJECT_MAX = 25L<<20;
   private final Context ctx; private final SharedPreferences p; private final File root;
   private static final AtomicBoolean CHECKING=new AtomicBoolean();
   private static final Object STATE=new Object();
+  private final Object networkLock=new Object();
+  private volatile boolean foreground=false;
+  private volatile long generation=0;
+  private HttpURLConnection activeConnection;
+  private void closeConnection(){synchronized(networkLock){if(activeConnection!=null){activeConnection.disconnect();activeConnection=null;}}}
+  public void foreground(boolean visible){synchronized(networkLock){foreground=visible;generation++;if(!visible)closeConnection();}}
+  private void requireForeground(long ticket) throws IOException {if(!foreground||ticket!=generation)throw new IOException("background-cancelled");}
+  private HttpURLConnection connect(String url,long ticket) throws IOException {
+    synchronized(networkLock){requireForeground(ticket);closeConnection();HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();activeConnection=c;return c;}
+  }
   private static final String MANIFEST_FILE=".sur-manifest.json";
   public SurUpdater(Context c){ ctx=c; p=c.getSharedPreferences("sur",0);
     root=new File(c.getFilesDir(),"sur"); new File(root,"objects").mkdirs(); new File(root,"slots").mkdirs();
@@ -92,8 +104,9 @@ public final class SurUpdater {
     p.edit().putStringSet("quarantine",q).remove("provisional").remove("provisionalBooted").remove("pendingBuild").remove("etag").commit();
   }}
   public void checkAsync(){
-    if(!CHECKING.compareAndSet(false,true))return;
-    new Thread(()->{try{if(!p.contains("provisional"))check();}catch(Exception e){fail();}finally{CHECKING.set(false);}},"sur").start();
+    if(!foreground||!CHECKING.compareAndSet(false,true))return;
+    final long ticket=generation;
+    new Thread(()->{try{if(!p.contains("provisional"))check(ticket);}catch(Exception e){if(foreground&&ticket==generation)fail();}finally{closeConnection();CHECKING.set(false);}},"sur").start();
   }
   void fail(){ int n=p.getInt("failures",0)+1;
     p.edit().putInt("failures",n).putLong("backoffUntil",
@@ -105,27 +118,34 @@ public final class SurUpdater {
       ConnectivityManager cm=(ConnectivityManager)ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
       if(cm==null||cm.getActiveNetwork()==null)return "offline";
       if(cm.isActiveNetworkMetered()&&delta>METERED_MAX)return "deferred-metered";
+      if(delta>LARGE){BatteryManager bm=(BatteryManager)ctx.getSystemService(Context.BATTERY_SERVICE);
+        if(bm==null||!bm.isCharging())return "deferred-charging";}
       return null;
     }catch(SecurityException denied){return "network-state-unavailable";}
   }
-  public String check() throws Exception {
+  public String check(long ticket) throws Exception {
+    requireForeground(ticket);
     long now=System.currentTimeMillis();
     if(p.contains("provisional"))return "pending-boot";
     if(now-p.getLong("lastCheck",0)<THROTTLE) return "throttled";
     if(now<p.getLong("backoffUntil",0)) return "backoff";
+    // Persist BEFORE network or gate outcome. A killed process, bad signature,
+    // response error, quarantine, deferred or cancelled transfer cannot reset the six-hour gate.
+    if(!p.edit().putLong("lastCheck",now).commit())return "state-error";
     String networkGate=dataGate(0); if(networkGate!=null)return networkGate;
-    HttpURLConnection c=(HttpURLConnection)new URL(MANIFEST_URL).openConnection();
+    HttpURLConnection c=connect(MANIFEST_URL,ticket);
     c.setConnectTimeout(10000); c.setReadTimeout(15000);
     String etag=p.getString("etag",null); if(etag!=null) c.setRequestProperty("If-None-Match",etag);
     // deliberately NO Accept-Encoding header
     if(c.getResponseCode()==304){ p.edit().putLong("lastCheck",now).putInt("failures",0).apply(); return "304"; }
     if(c.getResponseCode()!=200){ fail(); return "http"; }
-    byte[] raw=readAll(c.getInputStream(),256*1024);
+    byte[] raw=readTransfer(c.getInputStream(),256*1024,ticket,0);
+    String responseEtag=c.getHeaderField("ETag");closeConnection();
     JSONObject m=new JSONObject(new String(raw,StandardCharsets.UTF_8));
     if(!verify(m) || !valid(m)){ fail(); return "untrusted"; }
     String gate=gates(m,now); if(gate!=null){ p.edit().putLong("lastCheck",now).apply(); return "gated:"+gate; }
     String id=m.getString("releaseId");
-    if(id.equals(p.getString("current",""))){ store(c,now); return "current"; }
+    if(id.equals(p.getString("current",""))){ store(responseEtag,now); return "current"; }
     if(p.getStringSet("quarantine",Collections.emptySet()).contains(id)) return "quarantined";
     JSONArray files=m.getJSONArray("files"); long delta=0; List<JSONObject> missing=new ArrayList<>();
     for(int i=0;i<files.length();i++){ JSONObject f=files.getJSONObject(i);
@@ -133,13 +153,14 @@ public final class SurUpdater {
       if(!obj.isFile()||obj.length()!=f.getLong("sizeBytes")||!sha256(Files.readAllBytes(obj.toPath())).equals(f.getString("sha256"))){ missing.add(f); delta+=f.getLong("sizeBytes"); } }
     if(delta>HARD_MAX) return "too-large";
     String transferGate=dataGate(delta); if(transferGate!=null)return transferGate;
-    for(JSONObject f:missing){ HttpURLConnection b=(HttpURLConnection)
-        new URL(m.getString("blobBaseUrl")+f.getString("sha256")).openConnection();
+    for(JSONObject f:missing){ requireForeground(ticket);String latestGate=dataGate(delta);if(latestGate!=null)return latestGate;
+      HttpURLConnection b=connect(m.getString("blobBaseUrl")+f.getString("sha256"),ticket);
       b.setConnectTimeout(10000); b.setReadTimeout(30000);
       if(b.getResponseCode()!=200){ fail(); return "blob-http"; }
-      byte[] d=readAll(b.getInputStream(),(int)HARD_MAX);
+      byte[] d=readTransfer(b.getInputStream(),(int)OBJECT_MAX,ticket,delta);closeConnection();requireForeground(ticket);
       if(d.length!=f.getLong("sizeBytes") || !sha256(d).equals(f.getString("sha256"))){ fail(); return "corrupt"; }
       Files.write(new File(new File(root,"objects"),f.getString("sha256")).toPath(),d); }
+    requireForeground(ticket);
     File slots=new File(root,"slots"),slot=new File(slots,id);
     if(slot.exists()){
       // A release ID is immutable; never overwrite assets of any loaded WebView.
@@ -147,7 +168,7 @@ public final class SurUpdater {
       if(existing==null||!Arrays.equals(Files.readAllBytes(new File(existing,MANIFEST_FILE).toPath()),raw))return "release-id-collision";
     }else{
       File fresh=Files.createTempDirectory(slots.toPath(),".incoming-").toFile();
-      for(int i=0;i<files.length();i++){ JSONObject f=files.getJSONObject(i);
+      for(int i=0;i<files.length();i++){ requireForeground(ticket);JSONObject f=files.getJSONObject(i);
         File dst=new File(fresh,f.getString("path"));
         if(!dst.getCanonicalPath().startsWith(fresh.getCanonicalPath()+File.separator)){ fail(); return "escape"; }
         dst.getParentFile().mkdirs();
@@ -158,24 +179,28 @@ public final class SurUpdater {
       Files.move(fresh.toPath(),slot.toPath(),StandardCopyOption.ATOMIC_MOVE);
     }
     if(verifiedSlot(id)==null){fail();return "stage-invalid";}
+    synchronized(networkLock){requireForeground(ticket);
     synchronized(STATE){
       // Another Activity must never have a boot selection replaced behind its back.
       if(p.contains("provisional")||id.equals(p.getString("current","")))return "pending-boot";
       if(!p.edit().putString("provisional",id).putInt("pendingBuild",m.getInt("buildNumber"))
         .remove("provisionalBooted").putLong("healthTimeoutMs",m.getJSONObject("health").getLong("timeoutMs"))
-        .putString("etag",c.getHeaderField("ETag")).putLong("lastCheck",now).putInt("failures",0).commit())return "stage-state-error";
-    }
+        .putString("etag",responseEtag).putLong("lastCheck",now).putInt("failures",0).commit())return "stage-state-error";
+    }}
     return "staged"; }
-  void store(HttpURLConnection c,long now){ p.edit().putString("etag",c.getHeaderField("ETag"))
+  void store(String etag,long now){ p.edit().putString("etag",etag)
       .putLong("lastCheck",now).putInt("failures",0).apply(); }
 
-  static boolean verify(JSONObject m){
+  static boolean verify(JSONObject m){return verifyWithKey(m,KEY_ID,PUBLIC_KEY_B64);}
+  // Package-private verifier accepts a public key only for isolated cryptographic
+  // fixtures; the production path above always uses the pinned public key.
+  static boolean verifyWithKey(JSONObject m,String keyId,String publicKeyB64){
     try{ JSONObject s=m.getJSONObject("signature");
-      if(!"ecdsa-p256-sha256".equals(s.getString("algorithm"))||!KEY_ID.equals(s.getString("keyId"))) return false;
+      if(!"ecdsa-p256-sha256".equals(s.getString("algorithm"))||!keyId.equals(s.getString("keyId"))) return false;
       byte[] sig=Base64.decode(s.getString("value"),Base64.DEFAULT); if(!isDer(sig)) return false;
       JSONObject copy=new JSONObject(m.toString()); copy.remove("signature");
       PublicKey k=KeyFactory.getInstance("EC").generatePublic(new X509EncodedKeySpec(
-        Base64.decode(PUBLIC_KEY_B64,Base64.DEFAULT)));
+        Base64.decode(publicKeyB64,Base64.DEFAULT)));
       Signature v=Signature.getInstance("SHA256withECDSA"); v.initVerify(k);
       v.update(canonical(copy).getBytes(StandardCharsets.UTF_8)); return v.verify(sig);
     }catch(Exception e){ return false; } }
@@ -196,7 +221,7 @@ public final class SurUpdater {
         for(String s:path.split("/")) if(s.isEmpty()||s.equals(".")||s.equals("..")) return false;
         if(!seen.add(path.toLowerCase())) return false;
         if(!x.getString("sha256").matches("[0-9a-f]{64}")) return false;
-        long len=x.getLong("sizeBytes");if(len<0||len>HARD_MAX||total>128L*1024*1024-len)return false;
+        long len=x.getLong("sizeBytes");if(len<0||len>OBJECT_MAX||total>128L*1024*1024-len)return false;
         total+=len; if(path.equals(m.getString("entrypoint"))) entry=true; }
       return entry && "index.html".equals(m.getString("entrypoint")) && total==m.getLong("totalSizeBytes");
     }catch(Exception e){ return false; } }
@@ -214,8 +239,10 @@ public final class SurUpdater {
     return null; }
   static String sha256(byte[] d) throws Exception { StringBuilder s=new StringBuilder();
     for(byte b:MessageDigest.getInstance("SHA-256").digest(d)) s.append(String.format("%02x",b)); return s.toString(); }
-  static byte[] readAll(InputStream in,int max) throws Exception { ByteArrayOutputStream o=new ByteArrayOutputStream();
-    byte[] b=new byte[8192]; int n; while((n=in.read(b))>0){ o.write(b,0,n); if(o.size()>max) throw new IOException("too large"); } return o.toByteArray(); }
+  byte[] readTransfer(InputStream in,int max,long ticket,long delta) throws Exception {
+    try(InputStream input=in){ByteArrayOutputStream o=new ByteArrayOutputStream();byte[] b=new byte[8192];int n;
+      int sinceGate=0;while(true){requireForeground(ticket);if(sinceGate>=256*1024){String gate=dataGate(delta);if(gate!=null)throw new IOException(gate);sinceGate=0;}if((n=input.read(b))<0)break;o.write(b,0,n);sinceGate+=n;if(o.size()>max)throw new IOException("too large");}return o.toByteArray();}
+  }
   // Canonical JSON: sorted keys (UTF-16), safe ints only — must match shared/sur.mjs
   static String canonical(Object v) throws Exception {
     if(v==null||v==JSONObject.NULL) return "null";
