@@ -99,11 +99,21 @@ public final class SurUpdater {
     p.edit().putInt("failures",n).putLong("backoffUntil",
       System.currentTimeMillis()+Math.min(THROTTLE,60_000L<<(Math.min(n-1,10)))).apply(); }
 
+  // Shared by the actual update path and isolated Android policy acceptance test.
+  String dataGate(long delta){
+    try{
+      ConnectivityManager cm=(ConnectivityManager)ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+      if(cm==null||cm.getActiveNetwork()==null)return "offline";
+      if(cm.isActiveNetworkMetered()&&delta>METERED_MAX)return "deferred-metered";
+      return null;
+    }catch(SecurityException denied){return "network-state-unavailable";}
+  }
   public String check() throws Exception {
     long now=System.currentTimeMillis();
     if(p.contains("provisional"))return "pending-boot";
     if(now-p.getLong("lastCheck",0)<THROTTLE) return "throttled";
     if(now<p.getLong("backoffUntil",0)) return "backoff";
+    String networkGate=dataGate(0); if(networkGate!=null)return networkGate;
     HttpURLConnection c=(HttpURLConnection)new URL(MANIFEST_URL).openConnection();
     c.setConnectTimeout(10000); c.setReadTimeout(15000);
     String etag=p.getString("etag",null); if(etag!=null) c.setRequestProperty("If-None-Match",etag);
@@ -122,8 +132,7 @@ public final class SurUpdater {
       File obj=new File(new File(root,"objects"),f.getString("sha256"));
       if(!obj.isFile()||obj.length()!=f.getLong("sizeBytes")||!sha256(Files.readAllBytes(obj.toPath())).equals(f.getString("sha256"))){ missing.add(f); delta+=f.getLong("sizeBytes"); } }
     if(delta>HARD_MAX) return "too-large";
-    ConnectivityManager cm=(ConnectivityManager)ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
-    if(cm!=null && cm.isActiveNetworkMetered() && delta>METERED_MAX) return "deferred-metered";
+    String transferGate=dataGate(delta); if(transferGate!=null)return transferGate;
     for(JSONObject f:missing){ HttpURLConnection b=(HttpURLConnection)
         new URL(m.getString("blobBaseUrl")+f.getString("sha256")).openConnection();
       b.setConnectTimeout(10000); b.setReadTimeout(30000);

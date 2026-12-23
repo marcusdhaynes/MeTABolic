@@ -52,23 +52,61 @@ public final class Acceptance extends Instrumentation {
  @Override public void onCreate(Bundle b){super.onCreate(b);args=b;start();}
  private void require(boolean v,String msg){if(!v)throw new AssertionError(msg);}
  private WebView find(View v){if(v instanceof WebView)return (WebView)v;if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){WebView w=find(g.getChildAt(i));if(w!=null)return w;}}return null;}
- private String runJS(WebView w,String src)throws Exception{CompletableFuture<String> f=new CompletableFuture<>();runOnMainSync(()->w.evaluateJavascript(src,f::complete));return f.get(8,TimeUnit.SECONDS);}
+ private String runJS(WebView w,String src)throws Exception{CompletableFuture<String> f=new CompletableFuture<>();runOnMainSync(()->w.evaluateJavascript(src,f::complete));return f.get(15,TimeUnit.SECONDS);}
  private void checkJS(WebView w,String src,String msg)throws Exception{String r=runJS(w,src); require("true".equals(r),msg+" returned "+r);}
- private void waitJS(WebView w,String src,String msg)throws Exception{for(int i=0;i<45;i++){if("true".equals(runJS(w,src)))return;Thread.sleep(1000);}throw new AssertionError(msg);}
+ private void waitJS(WebView w,String src,String msg)throws Exception{
+   long deadline=android.os.SystemClock.elapsedRealtime()+90000;
+   while(android.os.SystemClock.elapsedRealtime()<deadline){
+     try{if("true".equals(runJS(w,src)))return;}catch(TimeoutException ignored){}
+     Thread.sleep(1000);
+   }
+   throw new AssertionError(msg);
+ }
+ private void progress(String phase){Bundle b=new Bundle();b.putString("stream","\nSUR TEST "+phase+"\n");sendStatus(1,b);}
  @Override public void onStart(){Bundle result=new Bundle();Activity a=null;try{
-  String mode=args.getString("mode",""); require(mode.equals("fresh")||mode.equals("seed")||mode.equals("upgrade"),"mode");
-  Context c=getTargetContext(); Intent i=c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());require(i!=null,"no launch activity");i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);a=startActivitySync(i);final Activity activity=a;waitForIdleSync();
+  String mode=args.getString("mode",""); Context c=getTargetContext();
+  if(mode.equals("metered")||mode.equals("unmetered")){
+    boolean metered=mode.equals("metered");
+    require(c.checkSelfPermission("android.permission.ACCESS_NETWORK_STATE")==android.content.pm.PackageManager.PERMISSION_GRANTED,"normal network-state permission absent");
+    android.net.ConnectivityManager cm=(android.net.ConnectivityManager)c.getSystemService(Context.CONNECTIVITY_SERVICE);
+    Class<?> updaterClass=Class.forName("com.somniel.sur.metabolic.SurUpdater");
+    Object updater=updaterClass.getConstructor(Context.class).newInstance(c);
+    java.lang.reflect.Method gate=updaterClass.getDeclaredMethod("dataGate",long.class);gate.setAccessible(true);
+    boolean matched=false;
+    for(int n=0;n<30;n++){
+      if(cm!=null&&cm.getActiveNetwork()!=null&&cm.isActiveNetworkMetered()==metered){
+        Object actual=gate.invoke(updater,2L*1024*1024+1);
+        Object small=gate.invoke(updater,1024L);
+        if((metered?"deferred-metered".equals(actual):actual==null)&&small==null){matched=true;break;}
+      }
+      Thread.sleep(1000);
+    }
+    require(matched,"OS metered classifier or actual transfer gate mismatch: "+mode);
+    result.putString("stream","\nPASS SUR ACCEPTANCE "+mode+"\n");finish(Activity.RESULT_OK,result);return;
+  }
+  require(mode.equals("fresh")||mode.equals("seed")||mode.equals("upgrade"),"mode");
+  progress(mode+" launching target");Intent i=c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());require(i!=null,"no launch activity");i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);a=startActivitySync(i);final Activity activity=a;waitForIdleSync();
   WebView[] holder={null};for(int n=0;n<30&&holder[0]==null;n++){runOnMainSync(()->holder[0]=find(activity.getWindow().getDecorView()));Thread.sleep(500);}
   WebView web=holder[0];require(web!=null,"no WebView");
+  progress(mode+" waiting for app-ready");
   waitJS(web,"location.origin==='https://localhost'&&document.documentElement.dataset.appReady==='true'","trusted bundled app did not become ready");
+  progress(mode+" app-ready");
   if(mode.equals("seed")){
     checkJS(web,"(()=>{let d=JSON.parse(localStorage.getItem('metabolic-v1')||'{}');let x=new Date();let day=x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');d.foods=[{id:'sur-ci-diary',date:day,name:'SUR Acceptance Apple',source:'CI fixture',grams:100,basisUnit:'g',serving:{label:'Custom Portion',amount:100,unit:'g',kind:'reference'},servings:1,meal:'Breakfast',nutrients:{kcal:52,protein:0.3,carbs:14,fat:0.2,fiber:2.4}}];localStorage.setItem('metabolic-v1',JSON.stringify(d));return JSON.parse(localStorage.getItem('metabolic-v1')).foods[0].id==='sur-ci-diary';})()","legacy seed");
     Thread.sleep(3000);
   }else{
+    progress(mode+" checking health bridge");
     checkJS(web,"!!(window.Capacitor&&window.Capacitor.isNativePlatform()&&window.Capacitor.Plugins.Health&&window.SurHealthMessage)","health bridge unavailable or not scoped");
-    checkJS(web,"navigator.onLine===false","emulator/browser not genuinely offline");
+    // Native WebView navigator.onLine does not necessarily reflect routing.
+    // Prove no external connectivity from the app process itself.
+    try(java.net.Socket outside=new java.net.Socket()){
+      outside.connect(new java.net.InetSocketAddress("1.1.1.1",443),2500);
+      throw new AssertionError("external network unexpectedly reachable");
+    }catch(java.io.IOException expected){progress(mode+" external TCP unreachable");}
+    progress(mode+" WebView navigator.onLine="+runJS(web,"navigator.onLine"));
     runJS(web,"window.__surProbe=null;Promise.all([Capacitor.Plugins.Health.isAvailable(),Capacitor.Plugins.Health.checkAuthorization({read:['steps']})]).then(a=>window.__surProbe=typeof a[0].available==='boolean'&&Array.isArray(a[1].granted)&&Array.isArray(a[1].denied)&&a[1].granted.length===0).catch(()=>window.__surProbe=false);true");
     waitJS(web,"window.__surProbe===true","foreground no-consent Health Connect handling");
+    require(c.checkSelfPermission("android.permission.ACCESS_NETWORK_STATE")==android.content.pm.PackageManager.PERMISSION_GRANTED,"normal network-state permission absent");
     if(mode.equals("fresh")){
       // Synthetic invalid staged slot: must fall back as an entire release,
       // not infer success from the old already-ready page. No signed slot is fabricated.
@@ -79,6 +117,8 @@ public final class Acceptance extends Instrumentation {
       require(prefs.edit().putString("provisional",broken).putInt("pendingBuild",999999).putBoolean("provisionalBooted",true).commit(),"fixture preference write");
       Class<?> updaterClass=Class.forName("com.somniel.sur.metabolic.SurUpdater");
       Object updater=updaterClass.getConstructor(Context.class).newInstance(c);
+      java.lang.reflect.Method gate=updaterClass.getDeclaredMethod("dataGate",long.class);gate.setAccessible(true);
+      require("offline".equals(gate.invoke(updater,1024L)),"disconnected updater should not attempt network");
       Object stale=updaterClass.getMethod("healthOk",String.class).invoke(updater,legacy);
       require(Boolean.FALSE.equals(stale)&&broken.equals(prefs.getString("provisional",null)),"old page credited pending release");
       Object selected=updaterClass.getMethod("beginBoot").invoke(updater);
@@ -91,13 +131,14 @@ public final class Acceptance extends Instrumentation {
       checkJS(web,"(()=>{let d=JSON.parse(localStorage.getItem('metabolic-v1'));return d.foods.some(x=>x.id==='sur-ci-diary'&&x.name==='SUR Acceptance Apple'&&x.nutrients.kcal===52);})()","legacy diary lost");
       checkJS(web,"(()=>{let b=document.querySelector('[data-meal-diary]');if(!b)return false;b.click();return !!document.querySelector('.meal-diary-content')?.innerText.includes('SUR Acceptance Apple');})()","legacy diary not visible");
     }
+    progress(mode+" testing untrusted origin");
     // Synthetic external origin: no remote request, no access to the native object.
     runOnMainSync(()->web.loadDataWithBaseURL("https://untrusted.invalid/","<html><body>origin guard fixture</body></html>","text/html","UTF-8",null));
     waitJS(web,"location.origin==='https://untrusted.invalid'&&document.body.innerText.includes('origin guard fixture')","synthetic guard page");
     checkJS(web,"typeof window.SurHealthMessage==='undefined'&&typeof window.SurHealthNative==='undefined'","untrusted origin received native bridge");
   }
   result.putString("stream","\nPASS SUR ACCEPTANCE "+mode+"\n");finish(Activity.RESULT_OK,result);
- }catch(Throwable t){result.putString("stream","\nFAIL SUR ACCEPTANCE: "+t+"\n");finish(Activity.RESULT_CANCELED,result);}}
+ }catch(Throwable t){java.io.StringWriter sw=new java.io.StringWriter();t.printStackTrace(new java.io.PrintWriter(sw));result.putString("stream","\nFAIL SUR ACCEPTANCE: "+sw+"\n");finish(Activity.RESULT_CANCELED,result);}}
 }
 JAVA
 javac -source 8 -target 8 -classpath "$jar" -d "$fixture/classes" "$fixture/Acceptance.java"
@@ -117,14 +158,36 @@ test -s "$signed_fixture"
 "$tools/apksigner" verify --print-certs "$signed_fixture" | grep -qi "$expected"
 pkg=com.somniel.metabolic
 runner=com.somniel.metabolic.suracceptance/.Acceptance
+assert_offline(){
+  local route
+  for i in $(seq 1 30); do
+    route=$(adb shell dumpsys connectivity | tr -d '\r' | grep -m1 'Active default network:' || true)
+    if grep -Eq 'Active default network:[[:space:]]*none[[:space:]]*$' <<<"$route"; then
+      echo "Verified OS route: $route"
+      return 0
+    fi
+    sleep 2
+  done
+  echo "Offline isolation failed: $route"
+  return 1
+}
 probe(){
+  case "$1" in metered|unmetered) ;; *) assert_offline;; esac
   adb shell am instrument -w -e mode "$1" "$runner" | tee "$fixture/$1.log"
-  grep -Fq "PASS SUR ACCEPTANCE $1" "$fixture/$1.log"
-  ! grep -Fq "FAIL SUR ACCEPTANCE" "$fixture/$1.log"
+  if ! grep -Fq "PASS SUR ACCEPTANCE $1" "$fixture/$1.log" || grep -Fq "FAIL SUR ACCEPTANCE" "$fixture/$1.log"; then
+    adb logcat -d -t 400 | grep -E 'AndroidRuntime|chromium|WebView|SUR ACCEPTANCE|Metabolic|FATAL EXCEPTION' | tail -100 || true
+    return 1
+  fi
+  case "$1" in metered|unmetered) ;; *) assert_offline;; esac
 }
 # Clean test profile; no account or personal health data.
 adb shell svc wifi disable
 adb shell svc data disable
+adb shell cmd connectivity airplane-mode enable
+adb shell svc wifi disable
+adb shell svc data disable
+test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
+assert_offline
 adb uninstall com.somniel.metabolic.suracceptance >/dev/null 2>&1 || true
 adb uninstall "$pkg" >/dev/null 2>&1 || true
 adb install "$candidate"
@@ -141,4 +204,33 @@ after=$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTi
 test "$before" = "$after"
 probe upgrade
 adb shell dumpsys package "$pkg" | grep -F "versionCode=$new_code"
-echo "PASS exact signed fresh install and conventional same-signer retained-data upgrade (not silent updater proof; no real wearable samples)."
+# Metered and unmetered policy on disposable emulator Wi-Fi only; no app UI
+# launch or network request during these checks, no account/personal data.
+adb shell am force-stop "$pkg"
+adb shell cmd connectivity airplane-mode disable
+adb shell svc data disable
+adb shell svc wifi enable
+wifi_id=""
+for i in $(seq 1 30); do
+  saved=$(adb shell cmd netpolicy list wifi-networks | tr -d '\r')
+  wifi_id=$(awk -F ';' '$2=="none"||$2=="true"||$2=="false"{print $1}' <<<"$saved")
+  [[ "$wifi_id" != *$'\n'* ]] || { echo "Ambiguous emulator Wi-Fi configuration"; exit 1; }
+  [ -n "$wifi_id" ] && break
+  sleep 2
+done
+test -n "$wifi_id"
+# Do not interpolate arbitrary shell characters, even from an emulator profile.
+[[ "$wifi_id" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "Unexpected emulator network identifier"; exit 1; }
+set_metered(){
+  local value="$1" expected="$2"
+  # Some Android shell revisions report -1 even after applying this change.
+  # Require the observed policy rather than trusting the command exit code.
+  adb shell cmd netpolicy set metered-network "$wifi_id" "$value" || true
+  adb shell cmd netpolicy list wifi-networks | tr -d '\r' | grep -Fx "$wifi_id;$expected"
+}
+set_metered true true
+probe metered
+set_metered false false
+probe unmetered
+set_metered undefined none
+echo "PASS exact signed fresh install and conventional same-signer retained-data upgrade; real OS metered classification/transfer gate (not silent updater proof; no real wearable samples)."

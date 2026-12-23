@@ -106,6 +106,7 @@ APK="$SIGNED_APK"
 BADGING=$("$TOOLS/aapt" dump badging "$APK")
 echo "$BADGING" | sed -n '1,8p'
 grep -q "^package: name='com.somniel.metabolic'" <<<"$BADGING" || { echo "FAIL: wrong package"; exit 1; }
+grep -q "^uses-permission: name='android.permission.ACCESS_NETWORK_STATE'" <<<"$BADGING" || { echo "FAIL: normal network-state permission missing from signed APK"; exit 1; }
 grep -q "^sdkVersion:'26'" <<<"$BADGING" || { echo "FAIL: minSdk is not 26"; exit 1; }
 grep -q "^targetSdkVersion:'35'" <<<"$BADGING" || { echo "FAIL: targetSdk is not 35"; exit 1; }
 # No ABI splits: this APK must be universal. Native libs, if any ever appear,

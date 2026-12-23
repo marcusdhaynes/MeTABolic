@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
  <uses-permission android:name="android.permission.INTERNET"/>
+ <!-- Normal (non-runtime) permission for OS connectivity and metered-data protection. -->
+ <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
  <uses-permission android:name="android.permission.CAMERA"/>
  <!-- Health Connect read-only, exactly the nine scopes the web app requests
       (public/wearables.mjs; same list native/mobile/permissions.py declares
