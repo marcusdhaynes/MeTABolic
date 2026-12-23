@@ -1,5 +1,5 @@
 # Dedicated test of the held signed artifact; no APK compilation or publication.
-name: SUR exact Android artifact acceptance
+name: SUR exact Android artifact battery and policy acceptance
 on:
   push:
     branches: [verify/sur-android-exact-acceptance]
@@ -71,7 +71,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           emulator-boot-timeout: 600
-          script: bash sur/tests/android-acceptance.sh run held-apk/app-release.apk "$RUNNER_TEMP/metabolic-v360.apk" "$RUNNER_TEMP/acceptance-fixture.apk"
+          script: SUR_POLICY_ONLY=1 bash sur/tests/android-acceptance.sh run held-apk/app-release.apk "$RUNNER_TEMP/metabolic-v360.apk" "$RUNNER_TEMP/acceptance-fixture.apk"
       - name: Cleanup ephemeral fixture
         if: always()
         run: rm -f "$RUNNER_TEMP/acceptance-fixture.apk" "$RUNNER_TEMP/sur-fixture-key.p12"

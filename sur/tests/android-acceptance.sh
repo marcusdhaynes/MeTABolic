@@ -152,6 +152,13 @@ public final class Acceptance extends Instrumentation {
       Thread.sleep(1000);
     }
     require(matched,"OS metered classifier or actual transfer gate mismatch: "+mode);
+    if(mode.equals("unmetered-unplugged")||mode.equals("unmetered-charging")){
+      android.os.BatteryManager battery=(android.os.BatteryManager)c.getSystemService(Context.BATTERY_SERVICE);
+      boolean want=mode.equals("unmetered-charging"),actual=false;boolean settled=false;
+      for(int n=0;n<20;n++){actual=battery!=null&&battery.isCharging();if(actual==want){settled=true;break;}Thread.sleep(1000);}
+      progress("battery OS isCharging="+actual+" expected="+want);
+      require(settled,"actual OS battery charging fixture not established");
+    }
     Object large=gate.invoke(updater,25L*1024*1024+1);
     if(metered)require("deferred-metered".equals(large),"large metered allowed");
     if(mode.equals("unmetered-unplugged"))require("deferred-charging".equals(large),"large unplugged allowed: "+large);
@@ -286,6 +293,7 @@ adb uninstall com.somniel.metabolic.suracceptance >/dev/null 2>&1 || true
 adb uninstall "$pkg" >/dev/null 2>&1 || true
 adb install "$candidate"
 adb install "$signed_fixture"
+if [ "${SUR_POLICY_ONLY:-0}" != 1 ]; then
 probe fresh
 adb uninstall "$pkg"
 adb install "$old"
@@ -304,6 +312,9 @@ test "$before" = "$after"
 probe upgrade
 probe policy-offline
 adb shell dumpsys package "$pkg" | grep -F "versionCode=$new_code"
+else
+probe policy-offline
+fi
 # Metered and unmetered policy on disposable emulator Wi-Fi only; no app UI
 # launch or network request during these checks, no account/personal data.
 adb shell am force-stop "$pkg"
@@ -343,9 +354,13 @@ probe metered
 set_metered false false
 probe unmetered
 adb shell dumpsys battery unplug
+adb shell dumpsys battery set status 3
+adb shell dumpsys battery | grep -E "AC powered|USB powered|status:"
 probe unmetered-unplugged
 adb shell dumpsys battery set ac 1
+adb shell dumpsys battery set status 2
+adb shell dumpsys battery | grep -E "AC powered|USB powered|status:"
 probe unmetered-charging
 adb shell dumpsys battery reset
 set_metered undefined none
-echo "PASS exact signed fresh install and conventional same-signer retained-data upgrade; real OS metered classification/transfer gate (not silent updater proof; no real wearable samples)."
+if [ "${SUR_POLICY_ONLY:-0}" = 1 ]; then echo "PASS exact signed APK policy-only qualification; migration covered separately"; else echo "PASS exact signed fresh install and conventional same-signer retained-data upgrade; real OS metered classification/transfer gate (not silent updater proof; no real wearable samples)."; fi
