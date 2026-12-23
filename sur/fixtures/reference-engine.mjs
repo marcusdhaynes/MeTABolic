@@ -3,7 +3,7 @@
 // natively (Android Java / Rust / Swift / SW) because crypto+fs differ per platform.
 // Zero background work: caller invokes check() on launch/resume only.
 import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto';
-import {validate,verify,gates,sha256} from './sur.mjs';
+import {validate,verify,gates,sha256} from '../shared/sur.mjs';
 const THROTTLE=6*3600e3, METERED_MAX=2*1024*1024, HARD_MAX=25*1024*1024;
 export class SurEngine{
  constructor({root,manifestUrl,trusted,bundledReleaseId=null,bundledBuild=0,allowLoopback=false,now=()=>Date.now(),fetchFn=fetch}){
