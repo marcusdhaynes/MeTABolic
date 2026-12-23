@@ -82,11 +82,20 @@ public final class Acceptance extends Instrumentation {
    waitJS(web,"(()=>{let d=document.querySelector('.meal-diary-dialog[open]'),e=d?.querySelector('[data-edit-food=sur-ci-diary]'),row=e?.closest('.food-result');return !!(row&&row.getClientRects().length&&row.innerText.toLowerCase().includes('sur acceptance apple'));})()",mode+" actual retained diary row not visible");
  }
  private void retained(WebView web,String mode)throws Exception{
-   startJS(web,"window.__surRetained=null;(async()=>{let result={controller:navigator.serviceWorker?.controller?.scriptURL||null,cache:false,idb:false,cacheNames:[],errors:[]};try{result.cacheNames=await caches.keys();if(result.cacheNames.includes('sur-acceptance-retained')){let c=await caches.open('sur-acceptance-retained'),r=await c.match(location.origin+'/__sur-fixture-data__');result.cache=!!r&&await r.text()==='keep-cache'}}catch(e){result.errors.push('cache:'+String(e))}try{result.idb=await new Promise((ok,bad)=>{let q=indexedDB.open('sur-acceptance-db',1);q.onupgradeneeded=()=>{q.transaction.abort();bad(Error('database recreated'))};q.onerror=()=>bad(q.error);q.onsuccess=()=>{let db=q.result;let get=db.transaction('proof','readonly').objectStore('proof').get('marker');get.onsuccess=()=>{db.close();ok(get.result==='keep-idb')};get.onerror=()=>bad(get.error)}})}catch(e){result.errors.push('idb:'+String(e))}window.__surRetained=result})().catch(e=>window.__surRetained={errors:[String(e)]});true",mode+" retained cache/database");
+   startJS(web,"window.__surRetained=null;(async()=>{let result={controller:navigator.serviceWorker?.controller?.scriptURL||null,cache:false,cacheKeys:[],cacheBody:null,idb:false,cacheNames:[],shellName:null,shellDigest:null,errors:[]};try{result.cacheNames=await caches.keys();if(result.cacheNames.includes('sur-acceptance-retained')){let c=await caches.open('sur-acceptance-retained');result.cacheKeys=(await c.keys()).map(k=>k.url);let r=await c.match(location.origin+'/__sur-fixture-data__');result.cacheBody=r?await r.text():null;result.cache=result.cacheBody==='keep-cache'}let shell=result.cacheNames.find(n=>n.startsWith('metabolic-aurora-shell-v10:'));let baseline=JSON.parse(localStorage.getItem('sur-acceptance-shell-baseline')||'null');if(baseline)shell=baseline.name;if(shell&&result.cacheNames.includes(shell)){let c=await caches.open(shell),r=await c.match(location.origin+'/index.html');if(r){let bytes=await r.arrayBuffer();result.shellName=shell;result.shellDigest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('')}}}catch(e){result.errors.push('cache:'+String(e))}try{result.idb=await new Promise((ok,bad)=>{let q=indexedDB.open('sur-acceptance-db',1);q.onupgradeneeded=()=>{q.transaction.abort();bad(Error('database recreated'))};q.onerror=()=>bad(q.error);q.onsuccess=()=>{let db=q.result;let get=db.transaction('proof','readonly').objectStore('proof').get('marker');get.onsuccess=()=>{db.close();ok(get.result==='keep-idb')};get.onerror=()=>bad(get.error)}})}catch(e){result.errors.push('idb:'+String(e))}window.__surRetained=result})().catch(e=>window.__surRetained={errors:[String(e)]});true",mode+" retained cache/database");
    waitJS(web,"window.__surRetained!==null",mode+" retained marker readback timed out");
    progress(mode+" retained diagnostic "+readJS(web,"JSON.stringify(window.__surRetained)",mode+" marker diagnostic"));
-   checkJS(web,"window.__surRetained.cache===true",mode+" synthetic CacheStorage marker lost");
    checkJS(web,"window.__surRetained.idb===true",mode+" synthetic IndexedDB marker lost");
+   if(mode.equals("seed")){
+     checkJS(web,"window.__surRetained.cache===true",mode+" initial synthetic CacheStorage marker missing");
+   }else if(mode.equals("old-reopened")){
+     // Old .360 has been shown to lose its synthetic response before migration.
+     // Persist the actual legacy shell's index digest, durable after an old
+     // process restart, and only require the synthetic entry if it survived.
+     checkJS(web,"(()=>{let r=window.__surRetained;if(!r.shellName||!r.shellDigest)return false;localStorage.setItem('sur-acceptance-shell-baseline',JSON.stringify({name:r.shellName,sha:r.shellDigest,synthetic:r.cache}));return true;})()","original installed shell cache baseline missing");
+   }else{
+     checkJS(web,"(()=>{let b=JSON.parse(localStorage.getItem('sur-acceptance-shell-baseline')||'null'),r=window.__surRetained;return !!b&&b.name===r.shellName&&b.sha===r.shellDigest&&(!b.synthetic||r.cache===true)})()","durable original cache semantics changed during upgrade");
+   }
  }
  private void progress(String phase){Bundle b=new Bundle();b.putString("stream","\nSUR TEST "+phase+"\n");sendStatus(1,b);}
  @Override public void onStart(){Bundle result=new Bundle();Activity a=null;try{
@@ -162,6 +171,7 @@ public final class Acceptance extends Instrumentation {
     retained(web,mode);
     Thread.sleep(2000);
   }else if(mode.equals("old-reopened")){
+    waitJS(web,"navigator.serviceWorker?.controller?.scriptURL===location.origin+'/sw.js'","original root worker not yet controlling old baseline");
     retained(web,mode);diaryVisible(web,mode);
   }else{
     progress(mode+" checking health bridge");
