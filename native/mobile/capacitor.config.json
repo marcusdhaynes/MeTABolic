@@ -1,9 +1,0 @@
-{
-  "appId": "com.somniel.metabolic",
-  "appName": "MeTABolic",
-  "webDir": "public",
-  "server": {
-    "androidScheme": "https"
-  },
-  "backgroundColor": "#243e75"
-}
