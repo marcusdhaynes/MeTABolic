@@ -167,7 +167,7 @@ fn main() {
             let Some(factory) = ctx.app_handle().try_state::<FactoryAssets>() else {
                 return response(503,"text/plain",b"Local factory is not ready".to_vec());
             };
-            match read_asset(&factory.0, &path) {
+            match read_asset(&factory.inner().0, &path) {
                 Some(bytes) => response(200,mime(&path),bytes),
                 None => response(404,"text/plain",Vec::new()),
             }
