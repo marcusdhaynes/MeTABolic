@@ -1,0 +1,110 @@
+name: Publish exact qualified MeTABolic unsigned Windows EXE
+# User explicitly authorized this one exact artifact as an unsigned factory-only download.
+# No rebuild, no Android, no SUR manifest, no main/site change, no overwrite.
+on:
+  push:
+    branches: [publish/windows-factory-20b0f13]
+    paths: ['.github/workflows/publish-qualified-windows-exe.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: publish-exact-metabolic-windows-20b0f13
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: marcusdhaynes/MeTABolic
+      TAG: windows-factory-v1.0.0-20b0f13
+      HEAD: 20b0f13d8cac05139c9bac498f12db0b9b61f6ca
+      RUN: '51333662763'
+      JOB: '158587117158'
+      ARTIFACT: '17662638968'
+      ZIP_SHA: e9a83906f3f9b3caaaab6002a76b6757df0d32b9d66c7143ffc34fb0bf7e09cd
+      EXE_SHA: d4b148e36751ac5b149e9df83bdf1d0701085f8b84e086736aa94eeb870601ff
+      EXE_SIZE: '11547136'
+      FILE: MeTABolic-windows-x64-unsigned-portable.exe
+    steps:
+      - name: Verify exact successful CI artifact; refuse existing release or tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/actions/runs/$RUN" > "$RUNNER_TEMP/run.json"
+          jq -e --arg head "$HEAD" '.head_sha==$head and .head_branch=="verify/windows-factory-origin" and .status=="completed" and .conclusion=="success"' "$RUNNER_TEMP/run.json"
+          gh api "repos/$REPO/actions/jobs/$JOB" > "$RUNNER_TEMP/job.json"
+          jq -e --arg run "$RUN" '(.run_id|tostring)==$run and .name=="exact-windows" and .conclusion=="success" and ([.steps[]|select(.name=="Isolate EXE and installed WebView2 runtime from network; verify factory window and clean exit" and .conclusion=="success")]|length)==1' "$RUNNER_TEMP/job.json"
+          gh api "repos/$REPO/actions/artifacts/$ARTIFACT" > "$RUNNER_TEMP/artifact.json"
+          jq -e --arg run "$RUN" --arg head "$HEAD" --arg zip "sha256:$ZIP_SHA" '.name=="qualified-windows-factory-only" and .expired==false and .digest==$zip and (.workflow_run.id|tostring)==$run and .workflow_run.head_sha==$head' "$RUNNER_TEMP/artifact.json"
+          for api in "repos/$REPO/releases/tags/$TAG" "repos/$REPO/git/ref/tags/$TAG"; do
+            status=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" -o /dev/null -w '%{http_code}' "https://api.github.com/$api")
+            test "$status" = 404 || { echo "Refusing existing or unverifiable target $api (HTTP $status)"; exit 1; }
+          done
+          # Authenticated listing also checks draft releases (a draft may not yet have a tag).
+          if gh api "repos/$REPO/releases" --paginate | jq -se --arg tag "$TAG" 'flatten|any(.tag_name==$tag)' >/dev/null; then
+            echo 'Refusing to replace existing release/draft'; exit 1
+          fi
+      - name: Extract one exact tested EXE and create checksum (no build)
+        shell: bash
+        run: |
+          set -euo pipefail
+          zip="$RUNNER_TEMP/qualified.zip"
+          curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' -o "$zip" "https://api.github.com/repos/$REPO/actions/artifacts/$ARTIFACT/zip"
+          echo "$ZIP_SHA  $zip" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/release"
+          python3 - <<'PY'
+          import os,zipfile,pathlib,hashlib
+          tmp=pathlib.Path(os.environ["RUNNER_TEMP"])
+          with zipfile.ZipFile(tmp/"qualified.zip") as archive:
+              entries=[x for x in archive.infolist() if not x.is_dir()]
+              assert len(entries)==1, "Artifact must contain exactly one file"
+              entry=entries[0]
+              assert pathlib.PurePosixPath(entry.filename).name==os.environ["FILE"]
+              assert entry.file_size==int(os.environ["EXE_SIZE"])
+              binary=archive.read(entry)
+          assert binary[:2]==b"MZ"
+          offset=int.from_bytes(binary[0x3c:0x40], "little")
+          assert binary[offset:offset+4]==b"PE\0\0"
+          assert len(binary)==int(os.environ["EXE_SIZE"])
+          assert hashlib.sha256(binary).hexdigest()==os.environ["EXE_SHA"]
+          (tmp/"release"/os.environ["FILE"]).write_bytes(binary)
+          PY
+          cd "$RUNNER_TEMP/release"
+          sha256sum "$FILE" | tee SHA256SUMS.txt
+          test "$(stat -c %s "$FILE")" = "$EXE_SIZE"
+      - name: Create isolated release as draft, verify exact assets, then publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/release"
+          cat > notes.md <<'NOTES'
+          ## MeTABolic for Windows x64 — unsigned portable, factory-only
+          
+          This is the exact single executable qualified in [Windows CI run 51333662763](https://github.com/marcusdhaynes/MeTABolic/actions/runs/51333662763), job 158587117158, source 20b0f13d8cac05139c9bac498f12db0b9b61f6ca.
+          
+          **Unsigned (Authenticode NotSigned).** Windows SmartScreen may warn. The installer-free file requires the installed system Microsoft Edge WebView2 runtime; no companion app files are needed. This is an explicitly authorized unsigned distribution, not a publisher-signed executable. SHA256SUMS.txt is an integrity checksum, not code signing.
+          
+          Actual qualification: one-file launch with app and WebView2 outbound networking blocked, visible local factory workspace with sleep/water/nutrition controls, native origin/path safety tests, and normal window close with exit code 0.
+          
+          **Desktop silent content updates are pending:** this build opens the embedded factory interface and does not activate unqualified remote SUR slots. No claim of complete desktop/Android parity, physical device or WebView2-independent execution.
+          
+          Android releases, prior desktop downloads, live site and signed SUR feeds remain unchanged. This separate pinned tag will not be overwritten by this workflow.
+          NOTES
+          gh release create "$TAG" "$FILE" SHA256SUMS.txt --repo "$REPO" --target "$HEAD" --title 'MeTABolic Windows x64 — unsigned portable (factory-only)' --notes-file notes.md --draft --prerelease --latest=false
+          draft=$(gh api "repos/$REPO/releases" --paginate | jq -se --arg tag "$TAG" 'flatten|map(select(.tag_name==$tag))|if length==1 then .[0] else error("expected exactly one draft") end')
+          jq -e --arg name "$FILE" --arg sha "sha256:$EXE_SHA" --arg size "$EXE_SIZE" '.draft==true and .prerelease==true and (.assets|length)==2 and any(.assets[]; .name==$name and .digest==$sha and (.size|tostring)==$size) and any(.assets[]; .name=="SHA256SUMS.txt")' <<<"$draft"
+          release_id=$(jq -r '.id' <<<"$draft")
+          gh release edit "$TAG" --repo "$REPO" --draft=false --prerelease --latest=false
+          public=$(gh api "repos/$REPO/releases/$release_id")
+          jq -e --arg name "$FILE" --arg sha "sha256:$EXE_SHA" --arg size "$EXE_SIZE" '.draft==false and .prerelease==true and (.assets|length)==2 and any(.assets[]; .name==$name and .digest==$sha and (.size|tostring)==$size)' <<<"$public"
+          gh api "repos/$REPO/git/ref/tags/$TAG" | jq -e --arg head "$HEAD" '.object.sha==$head and .object.type=="commit"'
+          url=$(jq -r --arg name "$FILE" '.assets[]|select(.name==$name)|.browser_download_url' <<<"$public")
+          echo "PUBLIC EXACT URL: $url"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/public.exe" "$url"
+          echo "$EXE_SHA  $RUNNER_TEMP/public.exe" | sha256sum -c -
+          test "$(stat -c %s "$RUNNER_TEMP/public.exe")" = "$EXE_SIZE"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/public-sha.txt" "https://github.com/$REPO/releases/download/$TAG/SHA256SUMS.txt"
+          cmp SHA256SUMS.txt "$RUNNER_TEMP/public-sha.txt"
+          printf 'Verified public direct unsigned executable: %s\nSHA-256 %s (%s bytes)\n' "$url" "$EXE_SHA" "$EXE_SIZE" | tee -a "$GITHUB_STEP_SUMMARY"
