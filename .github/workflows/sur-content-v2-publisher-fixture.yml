@@ -1,0 +1,44 @@
+name: MeTABolic v2 publisher disposable regression
+on:
+  push:
+    branches: [verify/metabolic-content-v2-publisher]
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24'
+      - run: node --check sur/tools/content-feed-v2.mjs && node --check sur/tools/verify-content-v2-live.mjs
+      - run: node --test sur/fixtures/content-feed.fixture.mjs sur/fixtures/content-feed-v2.fixture.mjs
+      - name: Validate exact original workflow remains unchanged except disabled additive content gate
+        run: |
+          git show d51f66194e6012d6db401172bcd0a4f39662ef4c:.github/workflows/release.yml > "$RUNNER_TEMP/release-before.yml"
+          test -z "$(git diff --name-only d51f66194e6012d6db401172bcd0a4f39662ef4c HEAD -- public/)"
+          python3 - <<'PY'
+          import yaml,copy,os
+          before=yaml.safe_load(open(os.environ['RUNNER_TEMP']+'/release-before.yml'))
+          after=yaml.safe_load(open('.github/workflows/release.yml'))
+          candidate=copy.deepcopy(after);added=candidate['jobs'].pop('sur-content')
+          assert added['needs']==['package','deploy','public-entry']
+          assert "vars.SUR_CONTENT_V2_ENABLED == 'true'" in added['if']
+          assert "vars.METABOLIC_SUR_V2_PUBLIC_KEY_B64 != ''" in added['if']
+          assert "vars.SUR_SIGNER_REPOSITORY == 'marcusdhaynes/Somniel-SUR-Signer'" in added['if']
+          steps=candidate['jobs']['package']['steps']
+          extra=[s for s in steps if s.get('name') in ('Archive exact normal web output','Carry legacy and app-scoped v2 feed history unchanged') or s.get('with',{}).get('name')=='metabolic-qualified-web']
+          assert len(extra)==3
+          assert all("vars.SUR_CONTENT_V2_ENABLED == 'true'" in s['if'] for s in extra if s.get('name')!='Carry legacy and app-scoped v2 feed history unchanged')
+          carry=next(s['run'] for s in extra if s.get('name')=='Carry legacy and app-scoped v2 feed history unchanged')
+          assert 'sur-content-history-v2' in carry and 'verify-content-live.mjs history-only' in carry and 'verify-content-v2-live.mjs history-only' in carry
+          candidate['jobs']['package']['steps']=[s for s in steps if s not in extra]
+          assert candidate==before
+          assert 'SUR_CONTENT_PRIVATE_KEY' not in open('.github/workflows/release.yml').read()
+          print('PASS unchanged original normal workflow, dual legacy/v2 fail-closed pointer guard, disabled app-scoped publisher')
+          PY
