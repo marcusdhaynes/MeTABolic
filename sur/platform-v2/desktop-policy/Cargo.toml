@@ -1,0 +1,10 @@
+[package]
+name="metabolic-v2-policy-fixture"
+version="0.1.0"
+edition="2021"
+publish=false
+[dependencies]
+serde={version="1",features=["derive"]}
+serde_json="1"
+p256={version="0.13",features=["ecdsa","pkcs8"]}
+base64="0.22"

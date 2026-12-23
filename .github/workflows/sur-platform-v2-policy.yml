@@ -1,0 +1,42 @@
+name: MeTABolic held desktop and iOS v2 policy fixtures
+on:
+  push:
+    branches: [verify/metabolic-platform-v2-policy]
+    paths: ['sur/platform-v2/**','.github/workflows/sur-platform-v2-policy.yml']
+permissions:
+  contents: read
+jobs:
+  desktop-policy:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24'
+      - shell: bash
+        run: |
+          set -euo pipefail
+          node sur/platform-v2/vectors.mjs "$RUNNER_TEMP/sur-v2-vectors.json"
+          export SUR_V2_PLATFORM_VECTORS="$RUNNER_TEMP/sur-v2-vectors.json"
+          cargo test --manifest-path sur/platform-v2/desktop-policy/Cargo.toml
+  ios-policy:
+    runs-on: macos-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24'
+      - run: |
+          node sur/platform-v2/vectors.mjs "$RUNNER_TEMP/sur-v2-vectors.json"
+          swiftc sur/platform-v2/ios/SurV2Content.swift sur/platform-v2/ios/main.swift -o "$RUNNER_TEMP/ios-content-fixture"
+          "$RUNNER_TEMP/ios-content-fixture" "$RUNNER_TEMP/sur-v2-vectors.json"
