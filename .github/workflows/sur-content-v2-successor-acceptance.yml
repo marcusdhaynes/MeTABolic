@@ -1,0 +1,67 @@
+name: MeTABolic two genuine live updates in unchanged signed Android install
+on:
+  push:
+    branches: [verify/metabolic-live-v2-successor]
+    paths: ['sur/tests/android-production-acceptance.sh', '.github/workflows/sur-content-v2-successor-acceptance.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  two-real-releases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {fetch-depth: 1, persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with:
+          name: MeTABolic-production-v2-qualified-held
+          run-id: 51463360650
+          github-token: ${{ github.token }}
+          path: held-apk
+      - name: Verify exact previously qualified signed APK and original release
+        run: |
+          set -euo pipefail
+          echo "baf0da5d3cf01adb29180a144dff262430faac131fd39ab260af83067930aa67  held-apk/app-release.apk" | sha256sum -c -
+          curl --fail --location --retry 3 --silent --show-error https://github.com/marcusdhaynes/MeTABolic/releases/download/v0.1.360/MeTABolic-Android.apk -o "$RUNNER_TEMP/metabolic-v360.apk"
+          echo "3c25d340d8ada9ce219ffbb1cc24b7c3728eec48719fed5a909a6babaa659d9f  $RUNNER_TEMP/metabolic-v360.apk" | sha256sum -c -
+          if [ ! -d "$ANDROID_HOME/platforms/android-36" ]; then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"; fi
+      - name: Prepare isolated acceptance instrumentation with existing permanent APK signer
+        env:
+          SUR_STORE_PASSWORD: ${{ secrets.METABOLIC_ANDROID_STORE_PASSWORD }}
+          SUR_KEY_PASSWORD: ${{ secrets.METABOLIC_ANDROID_KEY_PASSWORD }}
+          SUR_KEY_ALIAS: ${{ secrets.METABOLIC_ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          export SUR_KEYSTORE="$RUNNER_TEMP/sur-release.p12"
+          trap 'rm -f "$SUR_KEYSTORE"' EXIT
+          test -n "$SUR_STORE_PASSWORD"
+          base64 --decode .github/signing/metabolic-release.p12.enc.b64 | openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:SUR_STORE_PASSWORD > "$SUR_KEYSTORE"
+          bash sur/tests/android-production-acceptance.sh prepare held-apk/app-release.apk "$RUNNER_TEMP/metabolic-v360.apk" "$RUNNER_TEMP/acceptance-fixture.apk"
+      - name: Match exact first production content release before second source merge
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error -H 'Cache-Control: no-cache' https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.json -o "$RUNNER_TEMP/first-manifest.json"
+          echo "5e2a0c25a2423099242f6108d7f61e90ec359e80b90d91c2297fbd457ef5e1da  $RUNNER_TEMP/first-manifest.json" | sha256sum -c -
+          echo "PRODUCTION_RELEASE_ID=metabolic-3f773cdc4374e9ee-1000345" >> "$GITHUB_ENV"
+          echo "PRODUCTION_MANIFEST_SHA256=5e2a0c25a2423099242f6108d7f61e90ec359e80b90d91c2297fbd457ef5e1da" >> "$GITHUB_ENV"
+      - name: Configure isolated emulator
+        run: |
+          test ! -e "$RUNNER_TEMP/sur-release.p12"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Actual unchanged APK installs both public releases, retaining original app data
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          emulator-boot-timeout: 600
+          script: bash sur/tests/android-production-acceptance.sh run held-apk/app-release.apk "$RUNNER_TEMP/metabolic-v360.apk" "$RUNNER_TEMP/acceptance-fixture.apk"
+      - name: Cleanup exact temporary instrumentation key and fixture
+        if: always()
+        run: rm -f "$RUNNER_TEMP/acceptance-fixture.apk" "$RUNNER_TEMP/sur-release.p12"
