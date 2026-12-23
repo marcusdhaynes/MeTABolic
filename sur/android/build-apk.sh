@@ -25,7 +25,20 @@ ls "$ANDROID_HOME/platforms" || true
 printf "sdk.dir=%s\n" "$ANDROID_HOME" > sur/android/local.properties
 RID=$(python3 -c "import json;print(json.load(open('sur/dist/bundle/bundled-release.json'))['releaseId'])")
 BLD=$(python3 -c "import json;print(json.load(open('sur/dist/bundle/bundled-release.json'))['buildNumber'])")
-gradle -p sur/android assembleRelease --no-daemon -PsurVersionCode="$((200000 + $(git rev-list --count HEAD)))" -PbundledReleaseId="$RID" -PbundledBuild="$BLD" > /tmp/gradle.log 2>&1 || { cat /tmp/gradle.log; python3 -c "import pathlib; t=pathlib.Path('/tmp/gradle.log').read_text(errors='ignore'); i=t.find('* What went wrong:'); seg=t[i:i+1800] if i>=0 else t[-1800:]; print('::error::'+seg.replace('%','%25').replace(chr(13),'').replace(chr(10),'%0A'))"; exit 1; }
+# The ordinary native build already uses this vetted CI-only routing hook.
+# Retry only the public dependency mirror rate-limit failure, not compiler errors.
+# The dependencies, plugin versions, checksums and app sources remain unchanged.
+build_gradle() {
+  METABOLIC_MAVEN_CENTRAL="$1" gradle --init-script native/mobile/maven-central.init.gradle -p sur/android assembleRelease --no-daemon -PsurVersionCode="$((200000 + $(git rev-list --count HEAD)))" -PbundledReleaseId="$RID" -PbundledBuild="$BLD" > /tmp/gradle.log 2>&1
+}
+build_gradle https://maven-central.storage-download.googleapis.com/maven2/ || {
+  if grep -Eq '429|503|Read timed out|Connection timed out|Could not GET|Could not HEAD' /tmp/gradle.log; then
+    echo "First Maven mirror unavailable; retrying vetted EU endpoint."
+    build_gradle https://maven-central-eu.storage-download.googleapis.com/maven2/
+  else
+    false
+  fi
+} || { cat /tmp/gradle.log; python3 -c "import pathlib; t=pathlib.Path('/tmp/gradle.log').read_text(errors='ignore'); i=t.find('* What went wrong:'); seg=t[i:i+1800] if i>=0 else t[-1800:]; print('::error::'+seg.replace('%','%25').replace(chr(13),'').replace(chr(10),'%0A'))"; exit 1; }
 cat /tmp/gradle.log
 ls -l sur/android/app/build/outputs/apk/release/
 # --- Artifact verification: green CI must mean the app is IN the APK. ---
@@ -64,17 +77,23 @@ test -x "$TOOLS/apksigner" && test -x "$TOOLS/zipalign" && test -x "$TOOLS/aapt"
 "$TOOLS/zipalign" -f -p 4 "$APK" /tmp/sur-aligned.apk
 # v1+v2+v3 explicitly: v2/v3 are what modern Android verifies; v1 keeps
 # minSdk 26-era tooling honest. No v4 (no .idsig sidecar for direct install).
+# Never trace the signing credentials.
+set +x
 "$TOOLS/apksigner" sign --ks "$SUR_KEYSTORE" --ks-key-alias "$SUR_KEY_ALIAS" \
   --ks-pass "pass:$SUR_STORE_PASSWORD" --key-pass "pass:${SUR_KEY_PASSWORD:-$SUR_STORE_PASSWORD}" \
   --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
   --v4-signing-enabled false \
   --out /tmp/sur-signed.apk /tmp/sur-aligned.apk
+set -x
+"$TOOLS/zipalign" -c -p 4 /tmp/sur-signed.apk
 VERIFY_OUT=$("$TOOLS/apksigner" verify --verbose --print-certs /tmp/sur-signed.apk)
 echo "$VERIFY_OUT"
 grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" <<<"$VERIFY_OUT" \
   || { echo "FAIL: APK Signature Scheme v2 not verified"; exit 1; }
 grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" <<<"$VERIFY_OUT" \
   || { echo "FAIL: APK Signature Scheme v3 not verified"; exit 1; }
+# Existing official v0.1.358/v0.1.360 APK certificate checked from CI logs.
+SUR_CERT_SHA256="${SUR_CERT_SHA256:-324a91539cc282d682124b59cdb78e2a58e0be1552946a8d5ec2c073772db28e}"
 if [ -n "${SUR_CERT_SHA256:-}" ]; then
   grep -qi "certificate SHA-256 digest: $SUR_CERT_SHA256" <<<"$VERIFY_OUT" \
     || { echo "FAIL: signer cert SHA-256 != expected permanent cert"; exit 1; }
