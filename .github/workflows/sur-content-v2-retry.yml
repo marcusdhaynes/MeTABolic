@@ -1,0 +1,117 @@
+name: Recover one timed-out MeTABolic SUR v2 pull
+on:
+  workflow_run:
+    workflows: ["Release qualification and Pages"]
+    types: [completed]
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: metabolic-sur-v2-recovery-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+jobs:
+  recovery:
+    # Disabled unless owner deliberately enables this separate recovery flag.
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository && vars.SUR_CONTENT_V2_ENABLED == 'true' && vars.SUR_CONTENT_V2_RECOVERY_ENABLED == 'true' && vars.SUR_SIGNER_REPOSITORY == 'marcusdhaynes/Somniel-SUR-Signer' && vars.METABOLIC_SUR_V2_PUBLIC_KEY_B64 != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      METABOLIC_SUR_V2_PUBLIC_KEY_B64: ${{ vars.METABOLIC_SUR_V2_PUBLIC_KEY_B64 }}
+      ORIGIN_ID: ${{ github.event.workflow_run.id }}
+      ORIGIN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24'
+      - name: Verify exact current normal release, bounded timeout and no pending history
+        id: gate
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = marcusdhaynes/MeTABolic
+          [[ "$ORIGIN_ID" =~ ^[0-9]+$ && "$ORIGIN_ATTEMPT" =~ ^[0-9]+$ && "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          root="$RUNNER_TEMP/sur-recovery"; mkdir -p "$root"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ORIGIN_ID" > "$root/origin.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=main&per_page=1" --jq '.workflow_runs[0]' > "$root/latest.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ORIGIN_ID/attempts/$ORIGIN_ATTEMPT/jobs?per_page=100" > "$root/jobs-api.json"
+          test "$(jq -r .total_count "$root/jobs-api.json")" -le 100
+          jq --argjson attempt "$ORIGIN_ATTEMPT" '[.jobs[] | . + {run_attempt:$attempt}]' "$root/jobs-api.json" > "$root/jobs.json"
+          head_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          test "$head_sha" = "$SOURCE_SHA" && test "$GITHUB_SHA" = "$SOURCE_SHA"
+          test "$(jq -r .id "$root/latest.json")" = "$ORIGIN_ID" && test "$(jq -r .run_attempt "$root/latest.json")" = "$ORIGIN_ATTEMPT"
+          curl -fLsS --proto '=https' --proto-redir '=https' --max-time 30 -H 'Cache-Control: no-cache' "https://marcusdhaynes.github.io/MeTABolic/index.html?recover=$SOURCE_SHA" > "$root/live.html"
+          grep -Fq "name=\"metabolic-build\" content=\"$SOURCE_SHA\"" "$root/live.html"
+          job_id="$(jq -r '[.[]|select(.name=="Publish qualified MeTABolic app-scoped v2 content" and .conclusion=="failure")]|if length==1 then .[0].id else empty end' "$root/jobs.json")"
+          [[ "$job_id" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job_id/logs" > "$root/publisher.log"
+          # Require exact thrown error from the named failed wait step; never execute or print logs.
+          grep -Fq 'Error: central pull signer result timed out; prior feed remains untouched' "$root/publisher.log"
+          fetch_history() {
+            local branch="$1" dest="$2"
+            git ls-remote --heads "https://github.com/$GITHUB_REPOSITORY.git" "refs/heads/$branch" > "$dest-ref.txt"
+            if [ -s "$dest-ref.txt" ]; then
+              git clone --depth 1 --branch "$branch" --single-branch "https://github.com/$GITHUB_REPOSITORY.git" "$dest"
+              test ! -e "$dest/pending.json"
+            fi
+          }
+          fetch_history sur-content-history "$root/legacy"
+          fetch_history sur-content-history-v2 "$root/v2"
+          node sur/tools/verify-content-live.mjs history-only - "$root/legacy/feed"
+          node sur/tools/verify-content-v2-live.mjs history-only - "$root/v2/feed"
+          marker="sur-recovery-reserved-$SOURCE_SHA"
+          # Durable immutable reservation artifact (30d > 12h recovery window).
+          # Any previous reservation consumes the one retry even if dispatch was ambiguous.
+          previous="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$marker&per_page=100" --jq '.artifacts[].name')"
+          test -z "$previous"
+          jq -n --arg repo "$GITHUB_REPOSITORY" --slurpfile origin "$root/origin.json" --slurpfile latest "$root/latest.json" --slurpfile jobs "$root/jobs.json" --arg sha "$SOURCE_SHA" '{repo:$repo,origin:$origin[0],latest:$latest[0],jobs:$jobs[0],headSha:$sha,liveSha:$sha,timeoutMarker:true,historyVerified:true,pending:false,priorDispatched:false}' > "$root/evidence.json"
+          node --input-type=module -e 'import fs from "node:fs";import {recoveryDecision} from "./sur/tools/recovery-policy.mjs";const d=recoveryDecision(JSON.parse(fs.readFileSync(process.argv[1])));console.log(d);if(d!=="retry")process.exit(1)' "$root/evidence.json"
+          jq -n --arg source "$SOURCE_SHA" --arg run "$ORIGIN_ID" --arg attempt "$ORIGIN_ATTEMPT" '{source_sha:$source,origin_run:$run,origin_attempt:$attempt,reserved:true}' > "$root/reservation.json"
+          echo "source_sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
+          echo "allowed=true" >> "$GITHUB_OUTPUT"
+      - name: Persist one immutable recovery reservation before any dispatch
+        if: steps.gate.outputs.allowed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sur-recovery-reserved-${{ steps.gate.outputs.source_sha }}
+          path: ${{ runner.temp }}/sur-recovery/reservation.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Dispatch fresh normal release exactly once
+        if: steps.gate.outputs.allowed == 'true'
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/sur-recovery"
+          # Close race after durable reservation: exact main/latest origin,
+          # histories unchanged/no pending, current official live source.
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$SOURCE_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=main&per_page=1" --jq '.workflow_runs[0]' > "$root/latest-recheck.json"
+          test "$(jq -r .id "$root/latest-recheck.json")" = "$ORIGIN_ID" && test "$(jq -r .run_attempt "$root/latest-recheck.json")" = "$ORIGIN_ATTEMPT"
+          git ls-remote --heads "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/sur-content-history > "$root/legacy-current.txt"
+          git ls-remote --heads "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/sur-content-history-v2 > "$root/v2-current.txt"
+          cmp "$root/legacy-ref.txt" "$root/legacy-current.txt"
+          cmp "$root/v2-ref.txt" "$root/v2-current.txt"
+          node sur/tools/verify-content-live.mjs history-only - "$root/legacy/feed"
+          node sur/tools/verify-content-v2-live.mjs history-only - "$root/v2/feed"
+          curl -fLsS --proto '=https' --proto-redir '=https' --max-time 30 -H 'Cache-Control: no-cache' "https://marcusdhaynes.github.io/MeTABolic/index.html?recover-recheck=$SOURCE_SHA" > "$root/live-recheck.html"
+          grep -Fq "name=\"metabolic-build\" content=\"$SOURCE_SHA\"" "$root/live-recheck.html"
+          # Exactly one POST. HTTP timeout/empty/ambiguous result is NOT retried.
+          # Reservation remains durable; no automatic loop even if POST accepted.
+          if ! gh api --method POST --include "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/dispatches" -f ref=main > "$root/dispatch-response.txt"; then
+            echo "Dispatch response failed/ambiguous; reservation consumed, no resend"; exit 1
+          fi
+          grep -Eq '^HTTP/[^ ]+ 204' "$root/dispatch-response.txt" || { echo "Dispatch response ambiguous; reservation consumed, no resend"; exit 1; }
+          for attempt in $(seq 1 12); do
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=main&per_page=1" --jq '.workflow_runs[0]' > "$root/observed.json"
+            if [ "$(jq -r .id "$root/observed.json")" != "$ORIGIN_ID" ]; then
+              jq -r '"Observed successor run "+(.id|tostring)+" source "+.head_sha' "$root/observed.json"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Dispatch returned 204 but successor not yet observed; reservation consumed, no resend"
+          exit 1

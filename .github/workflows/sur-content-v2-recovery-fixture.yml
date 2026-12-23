@@ -1,0 +1,39 @@
+name: Held v2 pull timeout recovery decision fixture
+on:
+  push:
+    branches: [verify/metabolic-content-v2-recovery]
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24'
+      - run: node --test sur/fixtures/recovery-policy.fixture.mjs
+      - name: Validate recovery workflow is opt-in, one dispatch, durable reservation and no secrets
+        run: |
+          python3 - <<'PY'
+          import yaml
+          p='.github/workflows/sur-content-v2-retry.yml'
+          raw=open(p).read(); w=yaml.safe_load(raw)
+          assert w['permissions']=={'contents':'read','actions':'write'}
+          assert w['concurrency']['cancel-in-progress']==False
+          j=w['jobs']['recovery']; assert "vars.SUR_CONTENT_V2_RECOVERY_ENABLED == 'true'" in j['if'] and "vars.SUR_CONTENT_V2_ENABLED == 'true'" in j['if']
+          assert 'secrets.' not in raw and 'pages: write' not in raw and 'id-token: write' not in raw
+          steps=j['steps']; gate=next(s for s in steps if s.get('id')=='gate')
+          assert 'attempts/$ORIGIN_ATTEMPT/jobs' in gate['run'] and 'recoveryDecision' in gate['run']
+          assert 'central pull signer result timed out; prior feed remains untouched' in gate['run']
+          assert 'pending.json' in gate['run'] and 'test -z "$previous"' in gate['run']
+          names=[s.get('name','') for s in steps]
+          assert names.index('Persist one immutable recovery reservation before any dispatch')<names.index('Dispatch fresh normal release exactly once')
+          dispatch=next(s['run'] for s in steps if s.get('name')=='Dispatch fresh normal release exactly once')
+          assert dispatch.count('gh api --method POST')==1 and 'cmp "$root/v2-ref.txt"' in dispatch and 'cmp "$root/legacy-ref.txt"' in dispatch
+          assert 'test "$(jq -r .id' in dispatch and '204' in dispatch and 'no resend' in dispatch
+          print('PASS recovery workflow opt-in, exact attempt/pending/live guards, reservation-before-one-POST and ambiguity no-repeat')
+          PY
