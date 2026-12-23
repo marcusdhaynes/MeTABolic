@@ -68,6 +68,37 @@ jobs:
           name: sur-android-apk
           path: sur/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+      - name: Download exact legacy official APK
+        run: |
+          curl --fail --location --retry 3 --silent --show-error \
+            https://github.com/marcusdhaynes/MeTABolic/releases/download/v0.1.360/MeTABolic-Android.apk \
+            -o "$RUNNER_TEMP/metabolic-v360.apk"
+          echo "3c25d340d8ada9ce219ffbb1cc24b7c3728eec48719fed5a909a6babaa659d9f  $RUNNER_TEMP/metabolic-v360.apk" | sha256sum -c -
+      - name: Boot disposable Android 14 emulator
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$sdk/sdkmanager" --licenses >/dev/null || true
+          "$sdk/sdkmanager" "platform-tools" "emulator" "platforms;android-36" "system-images;android-34;google_apis;x86_64"
+          printf 'no\n' | "$sdk/avdmanager" create avd -n surAcceptance -k "system-images;android-34;google_apis;x86_64" --force
+          "$ANDROID_HOME/emulator/emulator" -avd surAcceptance -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/sur-emulator.log" 2>&1 &
+          echo "SUR_EMULATOR_PID=$!" >> "$GITHUB_ENV"
+          timeout 300 "$ANDROID_HOME/platform-tools/adb" wait-for-device
+          timeout 300 bash -c 'until [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 5; done'
+          "$ANDROID_HOME/platform-tools/adb" shell input keyevent 82
+      - name: Exact signed Android acceptance (fresh, legacy diary migration, offline and health bridge)
+        env:
+          SUR_STORE_PASSWORD: ${{ secrets.METABOLIC_ANDROID_STORE_PASSWORD }}
+          SUR_KEY_PASSWORD: ${{ secrets.METABOLIC_ANDROID_KEY_PASSWORD }}
+          SUR_KEY_ALIAS: ${{ secrets.METABOLIC_ANDROID_KEY_ALIAS }}
+        run: bash sur/tests/android-acceptance.sh sur/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/metabolic-v360.apk"
+      - name: Cleanup emulator and ephemeral signing material
+        if: always()
+        run: |
+          if [ -n "${SUR_EMULATOR_PID:-}" ]; then kill "$SUR_EMULATOR_PID" || true; fi
+          rm -f "$RUNNER_TEMP/sur-release.p12"
   desktop:
     needs: bundle
     strategy:
