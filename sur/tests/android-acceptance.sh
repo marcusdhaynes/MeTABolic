@@ -77,9 +77,33 @@ public final class Acceptance extends Instrumentation {
   }else{
     progress(mode+" checking health bridge");
     checkJS(web,"!!(window.Capacitor&&window.Capacitor.isNativePlatform()&&window.Capacitor.Plugins.Health&&window.SurHealthMessage)","health bridge unavailable or not scoped");
-    checkJS(web,"navigator.onLine===false","emulator/browser not genuinely offline");
+    // Native WebView navigator.onLine does not necessarily reflect routing.
+    // Prove no external connectivity from the app process itself.
+    try(java.net.Socket outside=new java.net.Socket()){
+      outside.connect(new java.net.InetSocketAddress("1.1.1.1",443),2500);
+      throw new AssertionError("external network unexpectedly reachable");
+    }catch(java.io.IOException expected){progress(mode+" external TCP unreachable");}
+    progress(mode+" WebView navigator.onLine="+runJS(web,"navigator.onLine"));
     runJS(web,"window.__surProbe=null;Promise.all([Capacitor.Plugins.Health.isAvailable(),Capacitor.Plugins.Health.checkAuthorization({read:['steps']})]).then(a=>window.__surProbe=typeof a[0].available==='boolean'&&Array.isArray(a[1].granted)&&Array.isArray(a[1].denied)&&a[1].granted.length===0).catch(()=>window.__surProbe=false);true");
     waitJS(web,"window.__surProbe===true","foreground no-consent Health Connect handling");
+    if(mode.equals("fresh")){
+      // Synthetic invalid staged slot: must fall back as an entire release,
+      // not infer success from the old already-ready page. No signed slot is fabricated.
+      android.content.SharedPreferences prefs=c.getSharedPreferences("sur",0);
+      String legacy=prefs.getString("current",null);
+      require(legacy!=null,"missing factory identity");
+      String broken="sur-acceptance-missing-slot";
+      require(prefs.edit().putString("provisional",broken).putInt("pendingBuild",999999).putBoolean("provisionalBooted",true).commit(),"fixture preference write");
+      Class<?> updaterClass=Class.forName("com.somniel.sur.metabolic.SurUpdater");
+      Object updater=updaterClass.getConstructor(Context.class).newInstance(c);
+      Object stale=updaterClass.getMethod("healthOk",String.class).invoke(updater,legacy);
+      require(Boolean.FALSE.equals(stale)&&broken.equals(prefs.getString("provisional",null)),"old page credited pending release");
+      Object selected=updaterClass.getMethod("beginBoot").invoke(updater);
+      java.lang.reflect.Field id=selected.getClass().getDeclaredField("id");id.setAccessible(true);
+      java.lang.reflect.Field slot=selected.getClass().getDeclaredField("slot");slot.setAccessible(true);
+      require(legacy.equals(id.get(selected))&&slot.get(selected)==null,"failed to pin intact factory release");
+      require(!prefs.contains("provisional")&&prefs.getStringSet("quarantine",java.util.Collections.emptySet()).contains(broken),"broken staged release not quarantined");
+    }
     if(mode.equals("upgrade")){
       checkJS(web,"(()=>{let d=JSON.parse(localStorage.getItem('metabolic-v1'));return d.foods.some(x=>x.id==='sur-ci-diary'&&x.name==='SUR Acceptance Apple'&&x.nutrients.kcal===52);})()","legacy diary lost");
       checkJS(web,"(()=>{let b=document.querySelector('[data-meal-diary]');if(!b)return false;b.click();return !!document.querySelector('.meal-diary-content')?.innerText.includes('SUR Acceptance Apple');})()","legacy diary not visible");
@@ -111,16 +135,36 @@ test -s "$signed_fixture"
 "$tools/apksigner" verify --print-certs "$signed_fixture" | grep -qi "$expected"
 pkg=com.somniel.metabolic
 runner=com.somniel.metabolic.suracceptance/.Acceptance
+assert_offline(){
+  local route
+  for i in $(seq 1 30); do
+    route=$(adb shell dumpsys connectivity | tr -d '\r' | grep -m1 'Active default network:' || true)
+    if grep -Eq 'Active default network:[[:space:]]*none[[:space:]]*$' <<<"$route"; then
+      echo "Verified OS route: $route"
+      return 0
+    fi
+    sleep 2
+  done
+  echo "Offline isolation failed: $route"
+  return 1
+}
 probe(){
+  assert_offline
   adb shell am instrument -w -e mode "$1" "$runner" | tee "$fixture/$1.log"
   if ! grep -Fq "PASS SUR ACCEPTANCE $1" "$fixture/$1.log" || grep -Fq "FAIL SUR ACCEPTANCE" "$fixture/$1.log"; then
     adb logcat -d -t 400 | grep -E 'AndroidRuntime|chromium|WebView|SUR ACCEPTANCE|Metabolic|FATAL EXCEPTION' | tail -100 || true
     return 1
   fi
+  assert_offline
 }
 # Clean test profile; no account or personal health data.
 adb shell svc wifi disable
 adb shell svc data disable
+adb shell cmd connectivity airplane-mode enable
+adb shell svc wifi disable
+adb shell svc data disable
+test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
+assert_offline
 adb uninstall com.somniel.metabolic.suracceptance >/dev/null 2>&1 || true
 adb uninstall "$pkg" >/dev/null 2>&1 || true
 adb install "$candidate"
