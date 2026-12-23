@@ -20,14 +20,18 @@ jobs:
         run: |
           set -euo pipefail
           repo=${GITHUB_REPOSITORY}
-          test "$(gh api "repos/$repo/actions/runs/51327022875" --jq '.head_sha')" = "f08011c7df5a40271adb110f703190cff3e82a72"
-          gh api "repos/$repo/actions/artifacts/17661020063" --jq '.digest' | grep -Fx 'sha256:1d486f5e8c71377ea11d198d72885b1bfb4540ca0cdfdb744bfe96c76c76e049'
+          test "$(gh api "repos/$repo/actions/runs/51331750519" --jq '.head_sha')" = "4023e06fa6f5292c5c941eab11ada6671a3003d8"
+          gh api "repos/$repo/actions/artifacts/17662402538" --jq '.digest' | grep -Fx 'sha256:1991b2282c95b1e4377bba2ae16cb696b13d44db312a91296172a3ff158ecff8'
       - uses: actions/download-artifact@v4
         with:
           name: sur-android-apk
-          run-id: 51327022875
+          run-id: 51331750519
           github-token: ${{ github.token }}
           path: held-apk
+      - name: Record held APK raw digest and size
+        run: |
+          sha256sum held-apk/app-release.apk
+          stat -c 'sizeBytes=%s' held-apk/app-release.apk
       - name: Set up native test SDK
         run: |
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin"

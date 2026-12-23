@@ -81,10 +81,44 @@ public final class Acceptance extends Instrumentation {
    checkJS(web,"(()=>{document.querySelector('[data-meal-diary]').click();return true;})()",mode+" click diary");
    waitJS(web,"(()=>{let d=document.querySelector('.meal-diary-dialog[open]'),e=d?.querySelector('[data-edit-food=sur-ci-diary]'),row=e?.closest('.food-result');return !!(row&&row.getClientRects().length&&row.innerText.toLowerCase().includes('sur acceptance apple'));})()",mode+" actual retained diary row not visible");
  }
+ private void retained(WebView web,String mode)throws Exception{
+   startJS(web,"window.__surRetained=null;(async()=>{let result={controller:navigator.serviceWorker?.controller?.scriptURL||null,cache:false,idb:false,cacheNames:[],errors:[]};try{result.cacheNames=await caches.keys();if(result.cacheNames.includes('sur-acceptance-retained')){let c=await caches.open('sur-acceptance-retained'),r=await c.match(location.origin+'/__sur-fixture-data__');result.cache=!!r&&await r.text()==='keep-cache'}}catch(e){result.errors.push('cache:'+String(e))}try{result.idb=await new Promise((ok,bad)=>{let q=indexedDB.open('sur-acceptance-db',1);q.onupgradeneeded=()=>{q.transaction.abort();bad(Error('database recreated'))};q.onerror=()=>bad(q.error);q.onsuccess=()=>{let db=q.result;let get=db.transaction('proof','readonly').objectStore('proof').get('marker');get.onsuccess=()=>{db.close();ok(get.result==='keep-idb')};get.onerror=()=>bad(get.error)}})}catch(e){result.errors.push('idb:'+String(e))}window.__surRetained=result})().catch(e=>window.__surRetained={errors:[String(e)]});true",mode+" retained cache/database");
+   waitJS(web,"window.__surRetained!==null",mode+" retained marker readback timed out");
+   progress(mode+" retained diagnostic "+readJS(web,"JSON.stringify(window.__surRetained)",mode+" marker diagnostic"));
+   checkJS(web,"window.__surRetained.cache===true",mode+" synthetic CacheStorage marker lost");
+   checkJS(web,"window.__surRetained.idb===true",mode+" synthetic IndexedDB marker lost");
+ }
  private void progress(String phase){Bundle b=new Bundle();b.putString("stream","\nSUR TEST "+phase+"\n");sendStatus(1,b);}
  @Override public void onStart(){Bundle result=new Bundle();Activity a=null;try{
   String mode=args.getString("mode",""); Context c=getTargetContext();
-  if(mode.equals("metered")||mode.equals("unmetered")){
+  if(mode.equals("policy-offline")){
+    Class<?> u=Class.forName("com.somniel.sur.metabolic.SurUpdater");
+    Object o=u.getConstructor(Context.class).newInstance(c);
+    android.content.SharedPreferences p=c.getSharedPreferences("sur",0);
+    p.edit().remove("lastCheck").remove("backoffUntil").commit();
+    java.lang.reflect.Method fg=u.getDeclaredMethod("foreground",boolean.class),check=u.getDeclaredMethod("check",long.class);
+    java.lang.reflect.Field epoch=u.getDeclaredField("generation");epoch.setAccessible(true);
+    fg.invoke(o,true);long t=epoch.getLong(o);
+    require("offline".equals(check.invoke(o,t)),"offline outcome not tested");
+    require(p.getLong("lastCheck",0)>0,"last attempt not persisted");
+    Object reopened=u.getConstructor(Context.class).newInstance(c);fg.invoke(reopened,true);
+    require("throttled".equals(check.invoke(reopened,epoch.getLong(reopened))),"persisted throttle not enforced");
+    fg.invoke(o,false);try{check.invoke(o,t);throw new AssertionError("closed attempt accepted");}catch(java.lang.reflect.InvocationTargetException expected){require(expected.getCause() instanceof java.io.IOException,"unexpected closed phase exception");}
+    fg.invoke(o,true);long transferEpoch=epoch.getLong(o);
+    java.lang.reflect.Method transfer=u.getDeclaredMethod("readTransfer",java.io.InputStream.class,int.class,long.class,long.class);transfer.setAccessible(true);
+    java.io.InputStream cancelled=new java.io.InputStream(){public int read(){return -1;}public int read(byte[] b){try{fg.invoke(o,false);}catch(Exception e){throw new RuntimeException(e);}b[0]=1;return 1;}};
+    try{transfer.invoke(o,cancelled,1024,transferEpoch,0L);throw new AssertionError("background transfer completed");}catch(java.lang.reflect.InvocationTargetException expected){require(expected.getCause() instanceof java.io.IOException,"unexpected transfer cancellation exception");}
+    java.lang.reflect.Method canon=u.getDeclaredMethod("canonical",Object.class),verify=u.getDeclaredMethod("verifyWithKey",org.json.JSONObject.class,String.class,String.class);canon.setAccessible(true);verify.setAccessible(true);
+    java.security.KeyPairGenerator gen=java.security.KeyPairGenerator.getInstance("EC");gen.initialize(new java.security.spec.ECGenParameterSpec("secp256r1"));java.security.KeyPair kp=gen.generateKeyPair();
+    org.json.JSONObject m=new org.json.JSONObject();m.put("appId","metabolic");m.put("buildNumber",1);
+    java.security.Signature signer=java.security.Signature.getInstance("SHA256withECDSA");signer.initSign(kp.getPrivate());signer.update(((String)canon.invoke(null,m)).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    org.json.JSONObject sig=new org.json.JSONObject();sig.put("algorithm","ecdsa-p256-sha256");sig.put("keyId","disposable");sig.put("value",android.util.Base64.encodeToString(signer.sign(),android.util.Base64.NO_WRAP));m.put("signature",sig);
+    String pub=android.util.Base64.encodeToString(kp.getPublic().getEncoded(),android.util.Base64.NO_WRAP);
+    require(Boolean.TRUE.equals(verify.invoke(null,m,"disposable",pub)),"native signed fixture rejected");m.put("buildNumber",2);
+    require(Boolean.FALSE.equals(verify.invoke(null,m,"disposable",pub)),"native signed fixture tamper accepted");
+    result.putString("stream","\nPASS SUR ACCEPTANCE "+mode+"\n");finish(Activity.RESULT_OK,result);return;
+  }
+  if(mode.equals("metered")||mode.equals("unmetered")||mode.equals("unmetered-unplugged")||mode.equals("unmetered-charging")){
     boolean metered=mode.equals("metered");
     require(c.checkSelfPermission("android.permission.ACCESS_NETWORK_STATE")==android.content.pm.PackageManager.PERMISSION_GRANTED,"normal network-state permission absent");
     android.net.ConnectivityManager cm=(android.net.ConnectivityManager)c.getSystemService(Context.CONNECTIVITY_SERVICE);
@@ -101,9 +135,13 @@ public final class Acceptance extends Instrumentation {
       Thread.sleep(1000);
     }
     require(matched,"OS metered classifier or actual transfer gate mismatch: "+mode);
+    Object large=gate.invoke(updater,25L*1024*1024+1);
+    if(metered)require("deferred-metered".equals(large),"large metered allowed");
+    if(mode.equals("unmetered-unplugged"))require("deferred-charging".equals(large),"large unplugged allowed: "+large);
+    if(mode.equals("unmetered-charging"))require(large==null,"charging unmetered large refused: "+large);
     result.putString("stream","\nPASS SUR ACCEPTANCE "+mode+"\n");finish(Activity.RESULT_OK,result);return;
   }
-  require(mode.equals("fresh")||mode.equals("seed")||mode.equals("upgrade"),"mode");
+  require(mode.equals("fresh")||mode.equals("seed")||mode.equals("old-reopened")||mode.equals("upgrade"),"mode");
   progress(mode+" launching target");Intent i=c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());require(i!=null,"no launch activity");i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);a=startActivitySync(i);final Activity activity=a;waitForIdleSync();
   WebView[] holder={null};for(int n=0;n<30&&holder[0]==null;n++){runOnMainSync(()->holder[0]=find(activity.getWindow().getDecorView()));Thread.sleep(500);}
   WebView web=holder[0];require(web!=null,"no WebView");
@@ -121,7 +159,10 @@ public final class Acceptance extends Instrumentation {
     runOnMainSync(()->web.reload());
     waitJS(web,"window.__surSeed===undefined&&document.documentElement.dataset.appReady==='true'","legacy re-open after seed");
     diaryVisible(web,mode);
-    Thread.sleep(1000);
+    retained(web,mode);
+    Thread.sleep(2000);
+  }else if(mode.equals("old-reopened")){
+    retained(web,mode);diaryVisible(web,mode);
   }else{
     progress(mode+" checking health bridge");
     checkJS(web,"location.pathname.startsWith('/__somniel_sur_native__/')&&Boolean(document.documentElement.dataset.surReleaseId)","native release path and marker missing");
@@ -159,8 +200,7 @@ public final class Acceptance extends Instrumentation {
     if(mode.equals("upgrade")){
       checkJS(web,"(()=>{let d=JSON.parse(localStorage.getItem('metabolic-v1'));return d.foods.some(x=>x.id==='sur-ci-diary'&&x.name==='SUR Acceptance Apple'&&x.nutrients.kcal===52);})()","legacy diary lost");
       checkJS(web,"(()=>{let d=JSON.parse(localStorage.getItem('metabolic-v1'));return d.showTdeeBubble===true&&d.measurementSystem==='imperial'&&d.theme==='forest';})()","legacy user display preferences lost");
-      startJS(web,"window.__surRetained=null;(async()=>{let c=await caches.open('sur-acceptance-retained'),r=await c.match(location.origin+'/__sur-fixture-data__');let cacheOK=!!r&&await r.text()==='keep-cache';let idbOK=await new Promise((ok,bad)=>{let q=indexedDB.open('sur-acceptance-db',1);q.onupgradeneeded=()=>{q.transaction.abort();bad(Error('database recreated'))};q.onerror=()=>bad(q.error);q.onsuccess=()=>{let db=q.result;let get=db.transaction('proof','readonly').objectStore('proof').get('marker');get.onsuccess=()=>{db.close();ok(get.result==='keep-idb')};get.onerror=()=>bad(get.error)}});window.__surRetained=cacheOK&&idbOK})().catch(()=>window.__surRetained=false);true","retained cache/database");
-      waitJS(web,"window.__surRetained===true","legacy cache or IndexedDB record lost");
+      retained(web,mode);
       diaryVisible(web,mode);
     }
     progress(mode+" testing untrusted origin");
@@ -204,13 +244,13 @@ assert_offline(){
   return 1
 }
 probe(){
-  case "$1" in metered|unmetered) ;; *) assert_offline;; esac
+  case "$1" in metered|unmetered|unmetered-unplugged|unmetered-charging) ;; *) assert_offline;; esac
   adb shell am instrument -w -e mode "$1" "$runner" | tee "$fixture/$1.log"
   if ! grep -Fq "PASS SUR ACCEPTANCE $1" "$fixture/$1.log" || grep -Fq "FAIL SUR ACCEPTANCE" "$fixture/$1.log"; then
     adb logcat -d -t 400 | grep -E 'AndroidRuntime|chromium|WebView|SUR ACCEPTANCE|Metabolic|FATAL EXCEPTION' | tail -100 || true
     return 1
   fi
-  case "$1" in metered|unmetered) ;; *) assert_offline;; esac
+  case "$1" in metered|unmetered|unmetered-unplugged|unmetered-charging) ;; *) assert_offline;; esac
 }
 # Clean test profile; no account or personal health data.
 adb shell svc wifi disable
@@ -228,6 +268,8 @@ probe fresh
 adb uninstall "$pkg"
 adb install "$old"
 probe seed
+adb shell am force-stop "$pkg"
+probe old-reopened
 before=$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p'|head -1|tr -d '\r')
 test -n "$before"
 adb shell am force-stop "$pkg"
@@ -235,6 +277,7 @@ adb install -r "$candidate"
 after=$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p'|head -1|tr -d '\r')
 test "$before" = "$after"
 probe upgrade
+probe policy-offline
 adb shell dumpsys package "$pkg" | grep -F "versionCode=$new_code"
 # Metered and unmetered policy on disposable emulator Wi-Fi only; no app UI
 # launch or network request during these checks, no account/personal data.
@@ -274,5 +317,10 @@ set_metered true true
 probe metered
 set_metered false false
 probe unmetered
+adb shell dumpsys battery unplug
+probe unmetered-unplugged
+adb shell dumpsys battery set ac 1
+probe unmetered-charging
+adb shell dumpsys battery reset
 set_metered undefined none
 echo "PASS exact signed fresh install and conventional same-signer retained-data upgrade; real OS metered classification/transfer gate (not silent updater proof; no real wearable samples)."
