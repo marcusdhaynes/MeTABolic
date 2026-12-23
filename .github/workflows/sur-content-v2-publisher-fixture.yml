@@ -41,6 +41,9 @@ jobs:
           assert candidate==before
           release=open('.github/workflows/release.yml').read()
           assert 'SUR_CONTENT_PRIVATE_KEY' not in release and 'SUR_SIGNER_DISPATCH_TOKEN' not in release
-          assert 'sur-sign-request-${{ github.run_attempt }}' in release and 'Publish immutable SUR signing request' in release
+          assert ('sur-sign-request-'+' and 'Publish immutable SUR signing request' in release
+          print('PASS unchanged original normal workflow, dual legacy/v2 fail-closed pointer guard, disabled app-scoped publisher')
+          PY
++'{{ github.run_attempt }}') in release and 'Publish immutable SUR signing request' in release
           print('PASS unchanged original normal workflow, dual legacy/v2 fail-closed pointer guard, disabled app-scoped publisher')
           PY
