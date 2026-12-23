@@ -25,6 +25,8 @@ android {
 }
 
 dependencies {
+    // Origin- and main-frame-scoped JS bridge (no global Java interface).
+    implementation 'androidx.webkit:webkit:1.12.0'
     // Health Connect (stable 1.1.0) + coroutines for its suspend API.
     implementation 'androidx.health.connect:connect-client:1.1.0'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1'
