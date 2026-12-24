@@ -128,9 +128,19 @@ public final class Acceptance extends Instrumentation {
      // Persist only the exact existing theme setting in disposable emulator
      // state, using the app's own profile field. A normal app re-render must
      // not revert the chosen theme while visual qualification is running.
-     checkJS(w,"(()=>{let d=JSON.parse(localStorage.getItem('metabolic-v1')||'{}');d.theme="+org.json.JSONObject.quote(theme)+";d.uiRevision=7;localStorage.setItem('metabolic-v1',JSON.stringify(d));window.__surThemeOld=true;return true})()","set persisted synthetic theme "+theme);
-     runOnMainSync(()->w.reload());
-     waitJS(w,"window.__surThemeOld!==true&&document.documentElement.dataset.appReady==='true'&&document.documentElement.dataset.theme==="+org.json.JSONObject.quote(theme),"actual selected theme app-ready "+theme);
+     checkJS(w,"(()=>{let b=document.querySelector('button.profile-shortcut');if(!b)return false;b.click();return true})()","open actual account preferences");
+     waitJS(w,"!!document.querySelector('dialog.account-shell[open] [data-account-tab=settings]')","account settings control");
+     checkJS(w,"(()=>{document.querySelector('dialog.account-shell[open] [data-account-tab=settings]').click();return true})()","select actual settings tab");
+     String selector="dialog.account-shell[open] .theme-grid button[data-theme="+theme+"]";
+     waitJS(w,"!!document.querySelector("+org.json.JSONObject.quote(selector)+")","actual theme selector "+theme);
+     checkJS(w,"(()=>{document.querySelector("+org.json.JSONObject.quote(selector)+").click();return true})()","select theme without reload "+theme);
+     waitJS(w,"document.documentElement.dataset.theme==="+org.json.JSONObject.quote(theme)+"&&JSON.parse(localStorage.getItem('metabolic-v1')).theme==="+org.json.JSONObject.quote(theme),"selected theme and durable actual app setting "+theme);
+     checkJS(w,"(()=>{let b=document.querySelector('dialog.account-shell[open] [data-account-close]');if(b)b.click();return true})()","close settings");
+     waitJS(w,"!document.querySelector('dialog.account-shell[open]')&&document.documentElement.dataset.theme==="+org.json.JSONObject.quote(theme),"dashboard with selected theme "+theme);
+     if(theme.equals(oldTheme)&&theme.equals(currentTheme)){
+       runOnMainSync(()->w.reload());
+       waitJS(w,"document.documentElement.dataset.appReady==='true'&&document.documentElement.dataset.theme==="+org.json.JSONObject.quote(theme),"cold launch restored theme "+theme);
+     }
      int[] next=null;boolean found=false;
      for(int n=0;n<24;n++){
        Thread.sleep(350);
