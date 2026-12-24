@@ -37,7 +37,9 @@ for i in range(45):
   print('PASS actual native rendered bundled offline dashboard, profile, meals, workouts and water controls')
   break
  time.sleep(1)
-else:raise RuntimeError('Full offline actual UI not confirmed')
+else:
+ print('Observed synthetic accessibility labels:',sorted(results)[:90])
+ raise RuntimeError('Full offline actual UI not confirmed')
 PY
 NATIVE_PID="$(xprop -id "$WID" _NET_WM_PID | awk '{print $NF}')"
 test "$NATIVE_PID" -gt 1
