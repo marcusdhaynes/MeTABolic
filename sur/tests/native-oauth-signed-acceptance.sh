@@ -96,9 +96,21 @@ else
     sleep 1
   }
   instrument seed
-  # Cover already-committed content on API34 and genuine pending boot migration on API36.
-  # Earlier qualification established the older shell sometimes misses the one-shot health deadline on slow API36.
-  if [ "$api" -lt 35 ]; then instrument reopened; fi
+  # Qualify the representative committed old-app path, separately from the previous pending-slot test.
+  # Let the actual unmodified old .423 launch normally and apply its existing strict health gate.
+  sleep 5
+  adb shell am start -W -n "$pkg/com.somniel.sur.metabolic.MainActivity" | tee "$ev/old-normal-launch.txt"
+  grep -F 'Status: ok' "$ev/old-normal-launch.txt"
+  sleep 20
+  adb shell pidof "$pkg" | tee "$ev/old-normal-pid.txt" | grep -E '[0-9]+'
+  adb shell dumpsys activity activities > "$ev/old-normal-activities.txt"
+  grep -E '(mResumedActivity|topResumedActivity).*com\.somniel\.metabolic' "$ev/old-normal-activities.txt"
+  adb shell screencap -p /sdcard/native-oauth-old-normal.png && adb pull /sdcard/native-oauth-old-normal.png "$ev/" || true
+  adb shell am force-stop "$pkg"
+  for i in $(seq 1 15); do if ! adb shell pidof "$pkg" | grep -q '[0-9]'; then break; fi; sleep 1; done
+  sleep 4
+  # No install unless the actual old .423 has committed the signed slot; no direct prefs/slot writes.
+  instrument reopened
   adb install -r "$candidate"
   test "$first" = "$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p' | head -1 | tr -d '\r')"
   adb shell dumpsys package "$pkg" | grep -F 'versionCode=200433'
