@@ -1,0 +1,29 @@
+name: MeTABolic fresh SUR recovery policy fixture
+on:
+  push:
+    branches: [verify/metabolic-fresh-infrastructure-recovery]
+    paths: ['.github/workflows/recover-infrastructure.yml', '.github/workflows/sur-fresh-infrastructure-recovery-fixture.yml', 'sur/fixtures/infrastructure-recovery-fixture.py']
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/recover-infrastructure.yml', '.github/workflows/sur-fresh-infrastructure-recovery-fixture.yml', 'sur/fixtures/infrastructure-recovery-fixture.py']
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {persist-credentials: false}
+      - run: python3 sur/fixtures/infrastructure-recovery-fixture.py
+      - name: Verify shell parse and exact one-shot reservation
+        run: |
+          python3 - <<'PY'
+          import pathlib,textwrap,subprocess
+          p=pathlib.Path('.github/workflows/recover-infrastructure.yml')
+          shell=textwrap.dedent(p.read_text().split('      - name: Dispatch one fresh normal release without reusing package artifacts',1)[1].split('        run: |\n',1)[1])
+          subprocess.run(['bash','-n'],input=shell,text=True,check=True)
+          assert shell.count('/actions/workflows/release.yml/dispatches')==1
+          assert 'global-reservation-list.json' in shell and 'total_count' in shell
+          print('PASS exact bounded release dispatch syntax')
+          PY
