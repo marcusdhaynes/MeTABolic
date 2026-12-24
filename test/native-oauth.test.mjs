@@ -87,3 +87,20 @@ test('bundled identity rejects malformed raw provider metadata before custom pol
  const valid=new SomnielIdentity(async()=>({ok:true,json:async()=>({external:{google:true,github:false}})}));
  const m=await valid.providers();assert.equal(m.google,true);assert.equal(m.github,false);assert.equal(m['custom:telegram'],false);
 });
+
+test('verified account connection clears a stale cancellation recovery only on successful sign-in',async()=>{
+ const {readFile}=await import('node:fs/promises'),vm=await import('node:vm');
+ const source=await readFile(new URL('../public/somniel.mjs',import.meta.url),'utf8');
+ // Execute the actual orchestration function in an isolated DOM/session fixture.
+ const start=source.indexOf('async function verified(){'),end=source.indexOf('\nasync function show(',start);
+ assert.ok(start>=0&&end>start,'verified function must exist');
+ const body=source.slice(start,end);
+ const message={textContent:'Previous sign-in was cancelled'},banner={hidden:false,querySelector:selector=>selector==='p'?message:null};
+ const principal={id:'synthetic-user'},root={isConnected:true};let rejectConnection=true,shows=0,connections=0;
+ const sandbox={identity:{getUser:async()=>principal},window:{metabolicConnect:async(i,next)=>{connections++;assert.equal(next,principal);if(rejectConnection)throw Error('connection failed')}},document:{getElementById:id=>id==='auth-recovery'?banner:null},user:null,authError:message.textContent,root,show:async r=>{assert.equal(r,root);shows++}};
+ vm.createContext(sandbox);vm.runInContext(body,sandbox);
+ await assert.rejects(()=>sandbox.verified(),/connection failed/);
+ assert.equal(banner.hidden,false);assert.equal(message.textContent,'Previous sign-in was cancelled');assert.equal(sandbox.user,null);assert.equal(shows,0);
+ rejectConnection=false;await sandbox.verified();
+ assert.equal(sandbox.user,principal);assert.equal(banner.hidden,true);assert.equal(message.textContent,'');assert.equal(sandbox.authError,'');assert.equal(connections,2);assert.equal(shows,1);
+});
