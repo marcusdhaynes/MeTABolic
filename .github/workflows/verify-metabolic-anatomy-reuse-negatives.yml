@@ -83,6 +83,7 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 600
           script: |
+            bash <<'BASH'
             set -euo pipefail
             adb install "$RUNNER_TEMP/candidate/app-release.apk"
             adb install "$RUNNER_TEMP/negative-fixture.apk"
@@ -95,3 +96,4 @@ jobs:
             sleep 3
             timeout 180 adb shell am instrument -w com.somniel.metabolic.oauthfixture/.FactoryReuseAcceptance | tee /tmp/reuse-negative.txt
             grep -q 'PASS actual factory verified exact GLB reuse' /tmp/reuse-negative.txt
+            BASH
