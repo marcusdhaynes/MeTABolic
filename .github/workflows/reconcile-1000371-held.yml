@@ -1,0 +1,108 @@
+name: Read-only reconciliation audit for exact already-live MeTABolic 1000371 (held)
+on:
+  push:
+    branches: [verify/reconcile-1000371-held]
+    paths: ['sur/tools/reconcile-1000371-audit.py','.github/workflows/reconcile-1000371-held.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {persist-credentials: false}
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: bcd7426f2baccd4191696a5419422c31f300acbe
+          path: original-source
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: c98b1a9d66a70a8c52eef23820163d1beea4a92d
+          path: exact-history
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with: {node-version: '24'}
+      - name: Full exact immutable archive/history and public CDN verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 sur/tools/reconcile-1000371-audit.py "$RUNNER_TEMP/reconcile" "$GITHUB_WORKSPACE/exact-history" "$GITHUB_WORKSPACE/original-source"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: metabolic-1000371-reconciliation-readonly-receipt
+          path: ${{ runner.temp }}/reconcile/audit-receipt.json
+          retention-days: 3
+          if-no-files-found: error
+  reconcile-exact-journal:
+    # HARD HELD: root must review and separately approve this exact one-time action.
+    # Never sign, deploy, force-push, mutate objects, or touch another branch/app.
+    if: ${{ false }}
+    needs: audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {persist-credentials: false}
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: bcd7426f2baccd4191696a5419422c31f300acbe
+          path: original-source
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: c98b1a9d66a70a8c52eef23820163d1beea4a92d
+          path: exact-history
+          fetch-depth: 2
+          persist-credentials: true
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with: {node-version: '24'}
+      - name: Full exact immutable archive/history and public CDN verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 sur/tools/reconcile-1000371-audit.py "$RUNNER_TEMP/reconcile" "$GITHUB_WORKSPACE/exact-history" "$GITHUB_WORKSPACE/original-source"
+      - name: Single nonforce commit of exact already-public stable pointer and exact pending deletion
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = marcusdhaynes/MeTABolic
+          test "$GITHUB_REF" = refs/heads/verify/reconcile-1000371-held
+          source=bcd7426f2baccd4191696a5419422c31f300acbe
+          expected=c98b1a9d66a70a8c52eef23820163d1beea4a92d
+          digest=183e678e94b1203e3b3c5e4a607c6f1f8a4077b5d3de61945bcf1638a94c100d
+          h="$GITHUB_WORKSPACE/exact-history"
+          remote() { git -C "$h" ls-remote --heads origin "refs/heads/$1" | awk '{print $1}'; }
+          test "$(remote main)" = "$source"
+          test "$(remote sur-content-history-v2)" = "$expected"
+          test -z "$(remote sur-content-history)"
+          test "$(git -C "$h" rev-parse HEAD)" = "$expected"
+          test -z "$(git -C "$h" status --porcelain)"
+          candidate="$h/feed/releases/metabolic-dd340c0aa33838af-1000371.json"
+          echo "$digest  $candidate" | sha256sum -c -
+          cmp "$candidate" "$RUNNER_TEMP/reconcile/signed/sur-v2/stable.json"
+          python3 - "$h/pending.json" <<'PY'
+          import pathlib,sys
+          assert pathlib.Path(sys.argv[1]).read_bytes()==b'{"source":"bcd7426f2baccd4191696a5419422c31f300acbe","run":"51539508699","manifestSha256":"183e678e94b1203e3b3c5e4a607c6f1f8a4077b5d3de61945bcf1638a94c100d"}'
+          PY
+          curl --fail --silent --show-error --max-time 60 -H 'Cache-Control: no-cache' -o "$RUNNER_TEMP/reconcile/final-live.json" "https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.json?reconcile-final=$source-$(date +%s)"
+          cmp "$candidate" "$RUNNER_TEMP/reconcile/final-live.json"
+          cp "$candidate" "$h/feed/stable.json"
+          rm "$h/pending.json"
+          git -C "$h" add -- feed/stable.json pending.json
+          expectedDiff=$(printf 'M\tfeed/stable.json\nD\tpending.json\n')
+          test "$(git -C "$h" diff --cached --name-status)" = "$expectedDiff"
+          git -C "$h" config user.name 'MeTABolic SUR content CI'
+          git -C "$h" config user.email 'github-actions[bot]@users.noreply.github.com'
+          git -C "$h" commit -m "Reconcile already-live verified SUR stable pointer for $source"
+          test "$(git -C "$h" rev-parse HEAD^)" = "$expected"
+          test "$(git -C "$h" diff HEAD^ HEAD --name-status)" = "$expectedDiff"
+          test "$(remote main)" = "$source"
+          test "$(remote sur-content-history-v2)" = "$expected"
+          git -C "$h" push origin HEAD:refs/heads/sur-content-history-v2
+          test "$(remote sur-content-history-v2)" = "$(git -C "$h" rev-parse HEAD)"
+          echo 'Reconciled only the exact already-public signed stable pointer and matching pending record; no new signature or deployment.'
