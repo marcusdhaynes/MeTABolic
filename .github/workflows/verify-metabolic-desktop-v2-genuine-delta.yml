@@ -1,0 +1,61 @@
+name: Held MeTABolic native Windows genuine cold delta qualification
+on:
+  push:
+    branches: [verify/metabolic-desktop-v2-genuine-delta]
+    paths: ['.github/workflows/verify-metabolic-desktop-v2-genuine-delta.yml','sur/desktop/prepare-genuine-v2-delta.mjs','sur/desktop/verify-genuine-v2-windows.ps1','sur/desktop/verify-genuine-v2-windows-page.mjs']
+concurrency:
+  group: held-metabolic-windows-genuine-delta
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  verified-input:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with: {node-version: '24'}
+      - name: Verify exact genuine predecessor and target manifest; fetch predecessor only
+        run: |
+          node sur/desktop/prepare-genuine-v2-delta.mjs metabolic-565bfc102809e99e-1000376 26ed9bd9551b7edda0e83e23be23021a0f04bea1d7677f9e2cbb75fd777cb610 1dac8f72956843956ea64b76178ab972b80d4f36
+          tar -czf sur/dist/sur-bundle.tar.gz -C sur/dist/proof-bundle .
+          node -e "const e=require('./sur/dist/genuine-delta-evidence.json');if(e.delta!==932699||e.missing.length!==15)process.exit(1);console.log('Exact pinned 15-object real delta, 932699 B')"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: exact-genuine-predecessor-1000371-and-evidence
+          path: |
+            sur/dist/sur-bundle.tar.gz
+            sur/dist/genuine-delta-evidence.json
+          if-no-files-found: error
+  windows:
+    needs: verified-input
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with: {node-version: '24'}
+      - uses: actions/download-artifact@v4
+        with:
+          name: exact-genuine-predecessor-1000371-and-evidence
+          path: sur/dist
+      - name: Build exact held candidate with verified genuine factory only
+        shell: bash
+        run: bash sur/desktop/build-desktop.sh
+      - name: Native signature, trust, path and connection-cost qualification
+        shell: bash
+        run: cargo test --release --manifest-path sur/desktop-tauri/src-tauri/Cargo.toml -- --nocapture
+      - name: Actual native Windows cold delta from untouched profile and retained offline data
+        shell: pwsh
+        run: ./sur/desktop/verify-genuine-v2-windows.ps1
+      - name: Hold exact tested EXE and immutable delta evidence without publishing
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: held-metabolic-windows-genuine-1000371-to-1000376
+          path: |
+            sur/desktop/dist/MeTABolic-windows-x64-unsigned-portable.exe
+            sur/dist/genuine-delta-evidence.json
+          if-no-files-found: error
