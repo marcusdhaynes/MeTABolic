@@ -1,0 +1,19 @@
+name: Read-only actual Windows desktop network-cost observation
+on:
+  push:
+    branches: [verify/metabolic-desktop-v2-network-observe]
+permissions:
+  contents: read
+jobs:
+  observe:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Query real preferred native Windows adapter and power; no simulated profiles
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=x64
+          cl /nologo /EHsc /std:c++17 sur\desktop\windows-cost-observe.cpp ole32.lib runtimeobject.lib windowsapp.lib uuid.lib /Fe:windows-cost-observe.exe
+          if errorlevel 1 exit /b 1
+          windows-cost-observe.exe
