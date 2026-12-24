@@ -116,7 +116,37 @@ public final class Acceptance extends Instrumentation {
      if("true".equals(expectedMarker))checkJS(web,"window.__surRetained.cache===true","durable synthetic cache marker lost during upgrade");
    }
  }
+ private boolean dismissPixelLauncherAnr() {
+   android.view.accessibility.AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
+   if(root==null)return false;
+   // Only the isolated AVD's exact system dialog for Pixel Launcher; never
+   // dismiss a MeTABolic, permission, security, or unrelated process message.
+   if(!"android".contentEquals(root.getPackageName()))return false;
+   boolean exact=false;
+   for(android.view.accessibility.AccessibilityNodeInfo n:root.findAccessibilityNodeInfosByText("Pixel Launcher isn't responding"))
+     if("Pixel Launcher isn't responding".contentEquals(n.getText()))exact=true;
+   if(!exact)return false;
+   for(android.view.accessibility.AccessibilityNodeInfo n:root.findAccessibilityNodeInfosByText("Close app")){
+     if(!"Close app".contentEquals(n.getText()))continue;
+     for(android.view.accessibility.AccessibilityNodeInfo target=n;target!=null;target=target.getParent())
+       if(target.isClickable()&&target.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)){
+         progress("Dismissed only unrelated Pixel Launcher ANR system dialog on disposable emulator");return true;}
+   }
+   throw new AssertionError("Exact unrelated Pixel Launcher ANR detected but Close app control unavailable");
+ }
+ private void candidateFocus(Activity a)throws Exception{
+   for(int attempt=0;attempt<30;attempt++){
+     if(dismissPixelLauncherAnr()){Thread.sleep(500);continue;}
+     java.util.concurrent.atomic.AtomicBoolean focus=new java.util.concurrent.atomic.AtomicBoolean(false);
+     runOnMainSync(()->focus.set(a.hasWindowFocus()));
+     android.view.accessibility.AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
+     if(focus.get()&&root!=null&&root.getPackageName()!=null&&getTargetContext().getPackageName().contentEquals(root.getPackageName()))return;
+     Thread.sleep(350);
+   }
+   throw new AssertionError("MeTABolic does not own active focused system window; refusing obscured screenshot");
+ }
  private void statusThemes(Activity a,WebView w)throws Exception{
+   candidateFocus(a);
    java.lang.reflect.Field field=a.getClass().getDeclaredField("statusSurface");field.setAccessible(true);
    Object status=field.get(a);require(status!=null,"missing status surface");
    java.lang.reflect.Field palette=status.getClass().getDeclaredField("colors"),has=status.getClass().getDeclaredField("hasPalette"),
@@ -172,8 +202,9 @@ public final class Acceptance extends Instrumentation {
      require(fail.get()==null,"native indicator check "+fail.get());
      android.graphics.Bitmap shot=null;int close=0,continuity=0,count=0;double error=0;
      for(int attempt=0;attempt<12;attempt++){
-     waitForIdleSync();Thread.sleep(350);
+     candidateFocus(a);waitForIdleSync();Thread.sleep(350);
      if(shot!=null)shot.recycle();shot=getUiAutomation().takeScreenshot();require(shot!=null,"real system screenshot unavailable");
+     if(dismissPixelLauncherAnr()){Thread.sleep(500);continue;}
      // Sample below the clock/battery glyph line, at the exact transition.
      // Native palette and adjacent app background must meet without black gap.
      close=0;continuity=0;count=0;error=0;
