@@ -1,0 +1,26 @@
+name: Held exact Linux accessibility/profile inspection
+on:
+  push:
+    branches: [verify/metabolic-desktop-v2-linux-profile]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: held-desktop-ubuntu-24.04
+          run-id: 51493420477
+          github-token: ${{ github.token }}
+          path: exact
+      - run: |
+          printf '%s  %s\n' f307c156e56c7a675478ac40b3d081cd33fef8360d58b403affd85bd6fb738d1 exact/MeTABolic-linux-x64-unsigned-portable | sha256sum -c -
+          chmod +x exact/MeTABolic-linux-x64-unsigned-portable
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-0 libgtk-3-0t64 xvfb openbox xdotool python3-pyatspi at-spi2-core dbus-x11
+      - name: Exact real native accessibility and local storage inspection
+        run: dbus-run-session -- xvfb-run -a bash sur/desktop/inspect-v2-linux-profile.sh
