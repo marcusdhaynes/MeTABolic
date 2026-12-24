@@ -6,6 +6,7 @@
 // The protocol updater module remains in source for separate qualification;
 // factory-only native launch must not activate its unfinished desktop health path.
 mod sur;
+mod sur_v2;
 
 // Factory bundle embedded in the single portable binary: build-desktop.sh
 // packs sur/desktop-tauri/bundled/ into factory.tar before `tauri build`, so
@@ -98,7 +99,89 @@ use std::path::{Path, PathBuf};
 // formerly reread an unbooted provisional slot per request. Do not stage or
 // activate remote payloads until a boot-bound, origin-scoped health protocol
 // passes separately. No user state is rewritten by this factory-only sibling.
-struct FactoryAssets(PathBuf);
+use std::sync::{Arc,Mutex,atomic::{AtomicBool,AtomicU64,Ordering}};
+struct Runtime {
+    store: Option<Mutex<sur_v2::Store>>,
+    boot: sur_v2::Boot,
+    nonce: String,
+    generation: AtomicU64,
+    checking: AtomicBool,
+    health_started: AtomicBool,
+    health_done: AtomicBool,
+}
+impl Runtime {
+    fn focused(self:&Arc<Self>,focused:bool){
+        let mut old=self.generation.load(Ordering::Acquire);
+        loop {
+            if (old%2==1)==focused { break }
+            match self.generation.compare_exchange(old,old+1,Ordering::AcqRel,Ordering::Acquire){
+                Ok(_)=>{old+=1;break},Err(v)=>old=v
+            }
+        }
+        if focused { self.check(old); }
+    }
+    fn check(self:&Arc<Self>,ticket:u64){
+        if ticket%2==0||self.boot.provisional&&!self.health_done.load(Ordering::Acquire)||self.store.is_none()
+            ||self.checking.swap(true,Ordering::AcqRel){return}
+        let r=self.clone();std::thread::spawn(move||{
+            let result=r.store.as_ref().unwrap().lock().map_err(|_|"state-lock".to_string()).and_then(|mut s|s.check(&r.generation,ticket));
+            // Diagnostic only; never includes app data, token, URL or manifest.
+            let outcome=match result{Ok(x)=>x,Err(_)=>"check-failed"};
+            eprintln!("SUR v2 desktop: {outcome}");
+            r.checking.store(false,Ordering::Release);
+        });
+    }
+    fn health(&self)->bool{
+        if !self.boot.provisional||!self.health_started.load(Ordering::Acquire)||self.health_done.load(Ordering::Acquire){return false}
+        let Some(store)=&self.store else{return false};
+        let Ok(mut s)=store.lock() else{return false};
+        if self.health_done.swap(true,Ordering::AcqRel){return false}
+        if s.commit(&self.boot.id).is_ok(){true}else{let _=s.rollback(&self.boot.id);false}
+    }
+    fn rollback_if_unhealthy(&self){
+       if !self.boot.provisional||self.health_done.load(Ordering::Acquire){return}
+       if let Some(store)=&self.store { if let Ok(mut s)=store.lock(){if !self.health_done.swap(true,Ordering::AcqRel){let _=s.rollback(&self.boot.id);}}}
+    }
+}
+
+// Desktop connection policies are fail-closed on unknown cost. No OS policy
+// detection => at most 2 MiB; known free/unmetered permits 25 MiB on battery,
+// 128 MiB while charging. No polling/service or user-specific telemetry.
+#[cfg(windows)]
+fn desktop_network_budget()->u64{
+    use windows::Networking::Connectivity::{NetworkInformation,NetworkCostType};
+    use windows::Win32::System::Power::{GetSystemPowerStatus,SYSTEM_POWER_STATUS};
+    let cost=(||{
+      let profile=NetworkInformation::GetInternetConnectionProfile().ok()?;
+      let c=profile.GetConnectionCost().ok()?;
+      Some(c.NetworkCostType().ok()?==NetworkCostType::Unrestricted&&!c.Roaming().ok()?&&!c.OverDataLimit().ok()?&&!c.ApproachingDataLimit().ok()?)
+    })();
+    if cost!=Some(true){return 2<<20}
+    let mut p=SYSTEM_POWER_STATUS::default();
+    if unsafe{GetSystemPowerStatus(&mut p)}.is_ok()&&p.ACLineStatus==1{128<<20}else{25<<20}
+}
+#[cfg(target_os="linux")]
+fn desktop_network_budget()->u64{
+    // NetworkManager reports an explicit non-metered route; absent/ambiguous
+    // OS signal conservatively uses the small budget.
+    let Ok(o)=std::process::Command::new("nmcli").args(["-t","-f","GENERAL.STATE,GENERAL.METERED","device","show"]).output() else{return 2<<20};
+    if !o.status.success(){return 2<<20}
+    let text=String::from_utf8_lossy(&o.stdout);
+    let mut connected=false;let mut seen=0;
+    for line in text.lines(){
+      if let Some(v)=line.strip_prefix("GENERAL.STATE:"){connected=v.starts_with("100 ");continue}
+      if connected {if let Some(v)=line.strip_prefix("GENERAL.METERED:"){if v!="no"{return 2<<20}seen+=1;}}
+    }
+    if seen==0{return 2<<20}
+    let ac=std::fs::read_dir("/sys/class/power_supply").ok().into_iter().flatten().flatten().any(|e|{
+        std::fs::read_to_string(e.path().join("type")).map(|x|x.trim()=="Mains").unwrap_or(false)
+        &&std::fs::read_to_string(e.path().join("online")).map(|x|x.trim()=="1").unwrap_or(false)
+    });
+    if ac{128<<20}else{25<<20}
+}
+#[cfg(not(any(windows,target_os="linux")))]
+fn desktop_network_budget()->u64{2<<20}
+
 
 fn accepted_origin(uri: &tauri::http::Uri) -> bool {
     let scheme = uri.scheme_str().unwrap_or("");
@@ -143,31 +226,65 @@ fn read_asset(root: &Path, path: &str) -> Option<Vec<u8>> {
 
 fn response(status: u16, mime: &str, data: Vec<u8>) -> tauri::http::Response<Vec<u8>> {
     tauri::http::Response::builder().status(status).header("Content-Type",mime)
-        .header("X-Content-Type-Options","nosniff").body(data).unwrap()
+        .header("X-Content-Type-Options","nosniff").header("Cache-Control","no-store").body(data).unwrap()
 }
 
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
-            let root = app.path().app_data_dir()?.join("sur");
+            let root = app.path().app_data_dir()?.join("sur-v2-desktop");
             let factory = extract_factory(&root);
             if !factory.join("index.html").is_file() {
                 return Err(std::io::Error::new(std::io::ErrorKind::NotFound,"embedded factory index missing").into());
             }
-            app.manage(FactoryAssets(factory));
+            let mut store=sur_v2::Store::open(root.clone(),factory.clone()).map_err(std::io::Error::other)?;
+            let boot=store.begin_boot().map_err(std::io::Error::other)?;
+            let runtime=Arc::new(Runtime{store:Some(Mutex::new(store)),boot,nonce:sur_v2::nonce().map_err(std::io::Error::other)?,generation:AtomicU64::new(0),checking:AtomicBool::new(false),health_started:AtomicBool::new(false),health_done:AtomicBool::new(false)});
+            // Detect a never-rendered provisional boot; rollback is durable
+            // and takes effect only on the next boot, not mid-document.
+            if runtime.boot.provisional{
+              let r=runtime.clone();std::thread::spawn(move||{std::thread::sleep(std::time::Duration::from_secs(35));r.rollback_if_unhealthy();});
+            }
+            app.manage(runtime);
             Ok(())
+        })
+        .on_page_load(|webview,payload|{
+            let Ok(uri)=payload.url().as_str().parse::<tauri::http::Uri>() else{return};
+            if !accepted_origin(&uri)||uri.path()!="/index.html"{return}
+            let Some(s)=webview.app_handle().try_state::<Arc<Runtime>>() else{return};
+            let r=s.inner().clone();
+            // Health acknowledgement is generated by native code and tied to
+            // the exact selected boot. No native command accepts a URL, data
+            // or release ID supplied by the page.
+            if r.boot.provisional&&!r.health_started.swap(true,Ordering::AcqRel){
+                let n=serde_json::to_string(&r.nonce).unwrap();
+                let script=format!(r#"(()=>{{const nonce={n},end=performance.now()+{};const local=location.hostname==="sur.localhost"&&(location.protocol==="http:"||location.protocol==="https:")||location.hostname==="localhost"&&location.protocol==="sur:";if(!local||location.pathname!=="/index.html"||location.port||location.username||location.password)return;const check=()=>{{const main=document.querySelector("#main");if(document.documentElement.dataset.appReady==="true"&&main&&main.getBoundingClientRect().height>0&&document.visibilityState==="visible"){{requestAnimationFrame(()=>requestAnimationFrame(()=>fetch("/__sur_health/"+nonce,{{cache:"no-store",credentials:"omit"}}).catch(()=>{{}})));return;}}if(performance.now()<end)setTimeout(check,100);}};check();}})()"#,r.boot.timeout);
+                if webview.eval(script).is_err(){r.rollback_if_unhealthy();return}
+                let watchdog=r.clone();std::thread::spawn(move||{std::thread::sleep(std::time::Duration::from_millis(watchdog.boot.timeout+500));watchdog.rollback_if_unhealthy();});
+            }
+            if !r.boot.provisional {
+                if let Some(w)=webview.app_handle().get_webview_window("main"){r.focused(w.is_focused().unwrap_or(false));}
+            }
+        })
+        .on_window_event(|window,event|{
+            if let tauri::WindowEvent::Focused(focused)=event{
+               if let Some(r)=window.try_state::<Arc<Runtime>>(){r.inner().focused(*focused);}
+            }
         })
         .register_uri_scheme_protocol("sur", |ctx, req| {
             if req.method() != tauri::http::Method::GET || !accepted_origin(req.uri()) {
                 return response(403,"text/plain",Vec::new());
             }
+            let Some(r) = ctx.app_handle().try_state::<Arc<Runtime>>() else {
+                return response(503,"text/plain",b"Local container is not ready".to_vec());
+            };
+            if let Some(token)=req.uri().path().strip_prefix("/__sur_health/"){
+                return if token==r.nonce&&r.health(){response(204,"text/plain",Vec::new())}else{response(403,"text/plain",Vec::new())};
+            }
             let Some(path) = safe_asset_path(req.uri().path()) else {
                 return response(403,"text/plain",Vec::new());
             };
-            let Some(factory) = ctx.app_handle().try_state::<FactoryAssets>() else {
-                return response(503,"text/plain",b"Local factory is not ready".to_vec());
-            };
-            match read_asset(&factory.inner().0, &path) {
+            match r.boot.asset(&path) {
                 Some(bytes) => response(200,mime(&path),bytes),
                 None => response(404,"text/plain",Vec::new()),
             }
