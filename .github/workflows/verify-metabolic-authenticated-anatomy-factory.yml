@@ -1,0 +1,68 @@
+name: Held MeTABolic same-cert authenticated full anatomy Android factory
+on:
+  push:
+    branches: [verify/metabolic-android-authenticated-anatomy-factory]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - name: Verify frozen native code and exact authenticated factory
+        run: |
+          git diff --exit-code 50bf540558b8f17d9e662dd463b6bf4a2242413e HEAD -- public sur/android/app/src/main server.mjs
+          node --test test/native-oauth.test.mjs test/somniel-callback.test.mjs test/auth-recovery.test.mjs sur/tests/sur.test.mjs sur/tests/health-shim.test.mjs
+          node sur/tools/prepare-authenticated-native-factory.mjs
+          tar -czf sur/dist/sur-bundle.tar.gz -C sur/dist/bundle .
+      - name: Require exactly existing public app-specific content pin
+        env:
+          SUR_CONTENT_PUBLIC_KEY_B64: ${{ vars.METABOLIC_SUR_V2_PUBLIC_KEY_B64 }}
+        run: |
+          set -euo pipefail
+          printf %s "$SUR_CONTENT_PUBLIC_KEY_B64" | base64 -d > "$RUNNER_TEMP/metabolic-sur-public.der"
+          echo "c89c840d0abe2292058531e725476758aae704fef5d182365213091e362483aa  $RUNNER_TEMP/metabolic-sur-public.der" | sha256sum -c -
+          echo "SUR_CONTENT_PUBLIC_KEY_B64=$SUR_CONTENT_PUBLIC_KEY_B64" >> "$GITHUB_ENV"
+      - name: Build exact candidate through existing permanent app signing route only
+        env:
+          SUR_STORE_PASSWORD: ${{ secrets.METABOLIC_ANDROID_STORE_PASSWORD }}
+          SUR_KEY_PASSWORD: ${{ secrets.METABOLIC_ANDROID_KEY_PASSWORD }}
+          SUR_KEY_ALIAS: ${{ secrets.METABOLIC_ANDROID_KEY_ALIAS }}
+          SUR_CERT_SHA256: ${{ vars.METABOLIC_ANDROID_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          trap 'rm -f "$RUNNER_TEMP/sur-release.p12"' EXIT
+          test -n "$SUR_STORE_PASSWORD"
+          base64 --decode .github/signing/metabolic-release.p12.enc.b64 | openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:SUR_STORE_PASSWORD > "$RUNNER_TEMP/sur-release.p12"
+          export SUR_KEYSTORE="$RUNNER_TEMP/sur-release.p12"
+          bash sur/android/build-apk.sh
+      - name: Verify every exact APK factory byte and monotonic existing identity
+        run: |
+          set -euo pipefail
+          APK=sur/android/app/build/outputs/apk/release/app-release.apk
+          python3 - "$APK" <<'PY'
+          import sys,zipfile,json,hashlib,pathlib
+          m=json.loads(pathlib.Path('sur/dist/bundle/bundled-release.json').read_text())
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              names={n for n in z.namelist() if n.startswith('assets/www/') and not n.endswith('/')}
+              assert names=={'assets/www/'+f['path'] for f in m['files']}
+              for f in m['files']:
+                  b=z.read('assets/www/'+f['path']);assert len(b)==f['sizeBytes'] and hashlib.sha256(b).hexdigest()==f['sha256']
+          print('PASS actual signed APK contains exactly all51 authenticated factory files including 3D assets')
+          PY
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort | tail -1)
+          B=$("$AAPT" dump badging "$APK" | head -1); echo "$B"
+          python3 - "$B" <<'PY'
+          import sys,re
+          m=re.search(r"versionCode='(\d+)'",sys.argv[1]);assert m and int(m[1])>200433
+          PY
+          sha256sum "$APK"; stat -c '%s bytes' "$APK"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MeTABolic-full-anatomy-authenticated-factory-UNQUALIFIED-held
+          path: sur/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
