@@ -20,19 +20,26 @@ final class StatusSurface extends FrameLayout {
   private final Bitmap strip=Bitmap.createBitmap(N,1,Bitmap.Config.ARGB_8888);
   private int[] colors=new int[N];
   private int top, scrimAlpha, scrimColor;
-  private boolean hasPalette, darkIcons;
+  private boolean hasPalette, darkIcons, active;
+  private String queued;
+  private long lastApply;
+  private final Runnable applyQueued=()->{String next=queued;queued=null;if(active&&next!=null){lastApply=android.os.SystemClock.uptimeMillis();receive(next);}};
+  void foreground(boolean value){active=value;if(!active){removeCallbacks(applyQueued);queued=null;}}
+  void submit(String raw){if(!active||raw==null||raw.length()>1024)return;queued=raw;removeCallbacks(applyQueued);
+    long elapsed=android.os.SystemClock.uptimeMillis()-lastApply;postDelayed(applyQueued,Math.max(0,250-elapsed));}
   StatusSurface(Activity a) {
     super(a); window=a.getWindow(); setWillNotDraw(false); setBackgroundColor(Color.BLACK);
     Arrays.fill(colors,Color.rgb(41,75,131)); // bundled first-paint CSS, before the trusted page renders
     setColors(colors.clone());
   }
   void insetTop(int top) { if(this.top!=top){this.top=Math.max(0,top);invalidate();} }
-  void receive(String raw) {
+  private void receive(String raw) {
     try {
       if(raw==null || raw.length()>1024)return;
       JSONArray a=new JSONArray(raw); if(a.length()!=N)return;
       int[] next=new int[N];
-      for(int i=0;i<N;i++){int c=a.getInt(i);if(c<0||c>0xffffff)return;next[i]=0xff000000|c;}
+      for(int i=0;i<N;i++){Object value=a.get(i);if(!(value instanceof Integer)&&!(value instanceof Long))return;
+        long c=((Number)value).longValue();if(c<0||c>0xffffff)return;next[i]=0xff000000|(int)c;}
       if(!hasPalette||!Arrays.equals(colors,next)){hasPalette=true;setColors(next);}
     } catch(Exception ignored) {}
   }
