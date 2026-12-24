@@ -1,0 +1,64 @@
+name: Read-only immutable Intel macOS DMG ZIP and mounted payload audit
+on:
+  push:
+    branches: [verify/metabolic-desktop-v2-macos-intel-artifact-audit]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: macos-15-intel
+    timeout-minutes: 12
+    steps:
+      - name: Independent exact ZIP/member and read-only mounted DMG audit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          mkdir -p "$RUNNER_TEMP/metabolic-intel-audit"
+          cd "$RUNNER_TEMP/metabolic-intel-audit"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --header "Authorization: Bearer $GH_TOKEN" --header "Accept: application/vnd.github+json" "https://api.github.com/repos/marcusdhaynes/MeTABolic/actions/artifacts/17737021649/zip" --output exact.zip
+          test "$(stat -f %z exact.zip)" -eq 13567725
+          printf '%s  %s\n' eb314f548dd7015f1e9f9172c5e2e197dc5524e48b9c21a3e95566d9dbcda41b exact.zip | shasum -a 256 -c -
+          python3 - <<'PY'
+          import zipfile,hashlib,stat
+          n='MeTABolic-macos-x86_64-unsigned.dmg'
+          with zipfile.ZipFile('exact.zip') as z:
+            assert z.namelist()==[n]
+            e=z.getinfo(n);assert e.file_size==14_588_242 and not stat.S_ISLNK(e.external_attr>>16)
+            z.extract(n)
+            print('One ZIP member',e.filename,'raw bytes',e.file_size,'compressed bytes',e.compress_size)
+          with open(n,'rb') as f:assert hashlib.file_digest(f,'sha256').hexdigest()=='8d7cf6152a8b89c33d93db7440f08fc2a1a4858ed88e1c0f3406633b1772a735'
+          print('Exact independently downloaded ZIP and DMG digest verified')
+          PY
+          hdiutil verify MeTABolic-macos-x86_64-unsigned.dmg
+          mkdir mount
+          hdiutil attach -nobrowse -readonly -mountpoint "$PWD/mount" MeTABolic-macos-x86_64-unsigned.dmg
+          trap 'hdiutil detach "$PWD/mount" >/dev/null 2>&1 || true' EXIT
+          test -d mount/MeTABolic.app
+          test "$(find mount -maxdepth 1 -type d -name '*.app' | wc -l | tr -d ' ')" -eq 1
+          printf '%s  %s\n' abeec702c2483d7939e7e913bcb68c35ea7aa1e4ea6feb2d86df944d7d4badba mount/MeTABolic.app/Contents/MacOS/metabolic-sur | shasum -a 256 -c -
+          lipo -archs mount/MeTABolic.app/Contents/MacOS/metabolic-sur | grep -Fx x86_64
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' mount/MeTABolic.app/Contents/Info.plist | grep -Fx com.somniel.metabolic
+          codesign -dv --verbose=4 mount/MeTABolic.app 2>&1 || true
+          python3 - <<'PY'
+          import pathlib,hashlib,os,json
+          root=pathlib.Path('mount/MeTABolic.app')
+          rows=[];files=dirs=links=0
+          for p in sorted(root.rglob('*'),key=lambda p:p.relative_to(root).as_posix().encode()):
+            n=p.relative_to(root).as_posix()
+            if p.is_symlink():
+              assert p.resolve().is_relative_to(root.resolve());links+=1;rows.append([n,'symlink',os.readlink(p)])
+            elif p.is_dir():dirs+=1;rows.append([n,'dir'])
+            elif p.is_file():
+              files+=1
+              with p.open('rb') as f:d=hashlib.file_digest(f,'sha256').hexdigest()
+              rows.append([n,'file',p.stat().st_size,d])
+            else:raise Exception('unsupported tree entry')
+          tree=hashlib.sha256(('\n'.join(json.dumps(r,separators=(',',':')) for r in rows)+'\n').encode()).hexdigest()
+          print('Canonical mounted .app path/type/size/content tree SHA256:',tree,'files',files,'dirs',dirs,'symlinks',links)
+          PY
+          hdiutil detach "$PWD/mount"
+          trap - EXIT
