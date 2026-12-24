@@ -124,7 +124,8 @@ public class MainActivity extends Activity {
         return true;
       }
       @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
-        if(!trusted(r.getUrl())) return null; // APIs = real network
+        if(LegacyReleaseListGuard.matches(r.getUrl(),r.getMethod())) return LegacyReleaseListGuard.response(r.getMethod());
+        if(!trusted(r.getUrl())) return null; // other APIs = real network
         String route=r.getUrl().getPath();
         if("/sw.js".equals(route))return resp("text/javascript",new ByteArrayInputStream(new byte[0]));
         if(route==null||!route.startsWith(routePrefix))return missing();
