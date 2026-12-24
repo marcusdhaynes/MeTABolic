@@ -9,9 +9,9 @@ if [ "$mode" = run ]; then
 fi
 candidate=$(realpath "$1"); old=$(realpath "$2"); signed_fixture=$(realpath -m "$3")
 test -s "$candidate"; test -s "$old"
-prior=$(realpath "${SUR_PRIOR_APK:?exact public SUR 200408 APK required}")
+prior=$(realpath "${SUR_PRIOR_APK:?exact public SUR 200418 APK required}")
 test -s "$prior"
-echo "cf63aa9e3990a46eb7c612b7f6a7af052c7b5fc758d4f8896bfe86a966b9eea9  $prior" | sha256sum -c -
+echo "2aec67e33b03c4cfea7a32698650ffc9457155f8f5c7d612d6bb32997d373b9a  $prior" | sha256sum -c -
 expected=324a91539cc282d682124b59cdb78e2a58e0be1552946a8d5ec2c073772db28e
 echo "3c25d340d8ada9ce219ffbb1cc24b7c3728eec48719fed5a909a6babaa659d9f  $old" | sha256sum -c -
 tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
@@ -28,7 +28,7 @@ done
 old_code=$("$tools/aapt" dump badging "$old" | sed -n "1s/.*versionCode='\([^']*\)'.*/\1/p")
 new_code=$("$tools/aapt" dump badging "$candidate" | sed -n "1s/.*versionCode='\([^']*\)'.*/\1/p")
 test "$new_code" -gt "$old_code"
-test "$new_code" -gt 200408
+test "$new_code" -gt 200418
 
 fixture=$(mktemp -d); trap 'rm -rf "$fixture"' EXIT
 if [ "$mode" = prepare ]; then
@@ -115,6 +115,44 @@ public final class Acceptance extends Instrumentation {
      checkJS(web,"window.__surRetained.shellDigest==="+org.json.JSONObject.quote(expectedDigest),"durable original cached shell digest changed during upgrade");
      if("true".equals(expectedMarker))checkJS(web,"window.__surRetained.cache===true","durable synthetic cache marker lost during upgrade");
    }
+ }
+
+ private void legacyListGuard(WebView w)throws Exception{
+   Class<?> g=Class.forName("com.somniel.sur.metabolic.LegacyReleaseListGuard");
+   java.lang.reflect.Method match=g.getDeclaredMethod("matches",android.net.Uri.class,String.class);match.setAccessible(true);
+   String list="https://api.github.com/repos/marcusdhaynes/MeTABolic/releases";
+   require(Boolean.TRUE.equals(match.invoke(null,android.net.Uri.parse(list+"?per_page=30"),"GET")),"old list not matched");
+   require(Boolean.TRUE.equals(match.invoke(null,android.net.Uri.parse(list),"OPTIONS")),"old list preflight not matched");
+   for(String url:new String[]{"http://api.github.com/repos/marcusdhaynes/MeTABolic/releases","https://api.github.com.evil.invalid/repos/marcusdhaynes/MeTABolic/releases","https://api.github.com:8443/repos/marcusdhaynes/MeTABolic/releases","https://a@api.github.com/repos/marcusdhaynes/MeTABolic/releases","https://api.github.com/repos/marcusdhaynes/Iris/releases",list+"/tags/v0.1.360","https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.json","https://marcusdhaynes.github.io/MeTABolic/sur-v2/objects/example","https://api.github.com/repos/marcusdhaynes/MeTABolic"})
+     require(Boolean.FALSE.equals(match.invoke(null,android.net.Uri.parse(url),"GET")),"unrelated API intercepted: "+url);
+   require(Boolean.FALSE.equals(match.invoke(null,android.net.Uri.parse(list),"POST")),"unrelated method intercepted");
+   startJS(w,"window.__legacyListProof=null;(async()=>{let r=await fetch('https://api.github.com/repos/marcusdhaynes/MeTABolic/releases?per_page=30',{headers:{Accept:'application/vnd.github+json'}});let a=await r.json();let s=[...document.scripts].find(x=>/\\/updates(?:-release-[^/]+)?\\.mjs(?:\\?|$)/.test(x.src));if(!s)throw Error('legacy module missing');let m=await import(s.src);let next=await m.checkForUpdate();window.__legacyListProof={ok:r.ok,empty:Array.isArray(a)&&a.length===0,noUpdate:next===null,ribbon:!!document.getElementById('somniel-update-ribbon')};})().catch(e=>window.__legacyListProof={error:String(e)});true","actual WebView release list guard");
+   waitJS(w,"window.__legacyListProof!==null","local response proof timeout");
+   progress("legacy release list guard diagnostic "+readJS(w,"JSON.stringify(window.__legacyListProof)","guard result"));
+   checkJS(w,"window.__legacyListProof.ok===true&&window.__legacyListProof.empty===true&&window.__legacyListProof.noUpdate===true&&!window.__legacyListProof.ribbon","old update list must be locally empty and no banner");
+   progress("PASS narrow actual WebView guard; unrelated URLs/methods and native SUR feed excluded");
+ }
+ private byte[] oldAsset(String name)throws Exception{try(java.io.InputStream in=getContext().getAssets().open(name)){return in.readAllBytes();}}
+ private String digest(byte[] b)throws Exception{StringBuilder s=new StringBuilder();for(byte v:java.security.MessageDigest.getInstance("SHA-256").digest(b))s.append(String.format(java.util.Locale.ROOT,"%02x",v&255));return s.toString();}
+ private String seedOldPrevious(Context c)throws Exception{
+   byte[] raw=oldAsset("prior/manifest.json");require(digest(raw).equals(args.getString("oldArchiveHash","")),"old archive raw mismatch");
+   org.json.JSONObject m=new org.json.JSONObject(new String(raw,java.nio.charset.StandardCharsets.UTF_8));
+   String id=m.getString("releaseId");require("metabolic-f331f0b6ffcb6f08-1000352".equals(id),"unexpected prior archive");
+   Class<?> u=Class.forName("com.somniel.sur.metabolic.SurUpdater");
+   java.lang.reflect.Method v=u.getDeclaredMethod("verify",org.json.JSONObject.class),valid=u.getDeclaredMethod("valid",org.json.JSONObject.class),slotCheck=u.getDeclaredMethod("verifiedSlot",String.class);v.setAccessible(true);valid.setAccessible(true);slotCheck.setAccessible(true);
+   require(Boolean.TRUE.equals(v.invoke(null,m))&&Boolean.TRUE.equals(valid.invoke(null,m)),"genuine old archive not accepted");
+   Object updater=u.getConstructor(Context.class).newInstance(c);
+   java.io.File slot=new java.io.File(new java.io.File(new java.io.File(c.getFilesDir(),"sur-v2"),"slots"),id);
+   if(slotCheck.invoke(updater,id)==null){
+     require(!slot.exists()&&slot.mkdirs(),"unexpected invalid preexisting old slot");
+     org.json.JSONArray files=m.getJSONArray("files");
+     for(int i=0;i<files.length();i++){org.json.JSONObject f=files.getJSONObject(i);String rel=f.getString("path"),hash=f.getString("sha256");require(!rel.startsWith("/")&&!rel.contains("\\")&&!java.util.Arrays.asList(rel.split("/")).contains(".."),"unsafe old path");byte[] b=oldAsset("prior/objects/"+hash);require(b.length==f.getInt("sizeBytes")&&digest(b).equals(hash),"old signed object mismatch");java.io.File out=new java.io.File(slot,rel);out.getParentFile().mkdirs();java.nio.file.Files.write(out.toPath(),b);}
+     java.nio.file.Files.write(new java.io.File(slot,".sur-manifest.json").toPath(),raw);
+   }
+   require(slotCheck.invoke(updater,id)!=null,"actual native verifier refused genuine previous archive");
+   android.content.SharedPreferences p=c.getSharedPreferences("sur-v2",0);
+   require(p.edit().putString("previous",id).putInt("previousBuild",m.getInt("buildNumber")).putString("current","fixture-missing-current-slot").remove("provisional").remove("provisionalBooted").remove("pendingBuild").commit(),"fixture previous fallback setup");
+   return id;
  }
  private boolean dismissPixelLauncherAnr() {
    android.view.accessibility.AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
@@ -296,6 +334,18 @@ public final class Acceptance extends Instrumentation {
     if(mode.equals("unmetered-charging"))require(large==null,"charging unmetered large refused: "+large);
     result.putString("stream","\nPASS SUR ACCEPTANCE "+mode+"\n");finish(Activity.RESULT_OK,result);return;
   }
+
+  if(mode.equals("legacy-fallback")){
+    String id=seedOldPrevious(c);
+    Intent i=c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());require(i!=null,"no launch activity");i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    a=startActivitySync(i);final Activity fallback=a;waitForIdleSync();WebView[] ref={null};for(int n=0;n<40&&ref[0]==null;n++){runOnMainSync(()->ref[0]=find(fallback.getWindow().getDecorView()));Thread.sleep(250);}
+    WebView w=ref[0];require(w!=null,"no fallback WebView");
+    waitJS(w,"document.documentElement.dataset.appReady==='true'&&document.documentElement.dataset.surReleaseId==="+org.json.JSONObject.quote(id),"genuine previous signed fallback not rendered");
+    require(id.equals(c.getSharedPreferences("sur-v2",0).getString("current","")),"actual previous fallback not selected");
+    checkJS(w,"!!(window.Capacitor&&window.Capacitor.isNativePlatform()&&window.Capacitor.Plugins.Health&&window.SurHealthMessage)","fallback health bridge");
+    retained(w,"upgrade");diaryVisible(w,mode);legacyListGuard(w);
+    result.putString("stream","\nPASS SUR ACCEPTANCE "+mode+"\n");finish(Activity.RESULT_OK,result);return;
+  }
   if(mode.equals("chrome")){
     Intent intent=c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());require(intent!=null,"no launcher activity");intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     a=startActivitySync(intent);final Activity chromeActivity=a;waitForIdleSync();
@@ -326,7 +376,7 @@ public final class Acceptance extends Instrumentation {
     });
     progress(measured.get()==null?"no measured geometry":measured.get());
     require(failure.get()==null,"titleless layout "+failure.get());
-    if(Build.VERSION.SDK_INT>=30)statusThemes(chromeActivity,w);
+    legacyListGuard(w);if(Build.VERSION.SDK_INT>=30)statusThemes(chromeActivity,w);
     result.putString("stream","\nPASS SUR ACCEPTANCE chrome\n");finish(Activity.RESULT_OK,result);return;
   }
   if(mode.equals("production-stage")||mode.equals("production-boot")||mode.equals("production-offline")){
@@ -366,6 +416,7 @@ public final class Acceptance extends Instrumentation {
       checkJS(browser,"(()=>{let d=JSON.parse(localStorage.getItem('metabolic-v1'));return d.foods.some(x=>x.id==='sur-ci-diary'&&x.name==='SUR Acceptance Apple'&&x.nutrients.kcal===52)&&d.showTdeeBubble===true&&d.measurementSystem==='imperial'&&d.theme==='forest';})()","retained diary/preferences lost");
       retained(browser,"upgrade"); diaryVisible(browser,mode);
       checkJS(browser,"!!(window.Capacitor&&window.Capacitor.isNativePlatform()&&window.Capacitor.Plugins.Health&&window.SurHealthMessage)","native health bridge lost");
+      if(c.getPackageManager().getPackageInfo(c.getPackageName(),0).getLongVersionCode()>200418)legacyListGuard(browser);
       progress("health-committed actual content and original retained diary/setup");
     }
     result.putString("stream","\nPASS SUR ACCEPTANCE "+mode+"\n");finish(Activity.RESULT_OK,result);return;
@@ -410,6 +461,7 @@ public final class Acceptance extends Instrumentation {
     waitJS(web,"window.__surProbe===true","foreground no-consent Health Connect handling");
     require(c.checkSelfPermission("android.permission.ACCESS_NETWORK_STATE")==android.content.pm.PackageManager.PERMISSION_GRANTED,"normal network-state permission absent");
     if(mode.equals("fresh")){
+      legacyListGuard(web);
       // Synthetic invalid staged slot: must fall back as an entire release,
       // not infer success from the old already-ready page. No signed slot is fabricated.
       android.content.SharedPreferences prefs=c.getSharedPreferences("sur-v2",0);
@@ -451,7 +503,7 @@ JAVA
 javac -source 8 -target 8 -classpath "$jar" -d "$fixture/classes" "$fixture/Acceptance.java"
 (cd "$fixture/classes" && jar cf "$fixture/classes.jar" .)
 "$tools/d8" --min-api 26 --lib "$jar" --output "$fixture/dex" "$fixture/classes.jar"
-"$tools/aapt2" link -o "$fixture/fixture.apk" --manifest "$fixture/AndroidManifest.xml" -I "$jar"
+"$tools/aapt2" link -o "$fixture/fixture.apk" --manifest "$fixture/AndroidManifest.xml" -I "$jar" -A "$RUNNER_TEMP/native-legacy-archive/assets"
 (cd "$fixture/dex" && zip -q "$fixture/fixture.apk" classes.dex)
 "$tools/zipalign" -f -p 4 "$fixture/fixture.apk" "$fixture/aligned.apk"
 export SUR_KEY_PASSWORD="${SUR_KEY_PASSWORD:-$SUR_STORE_PASSWORD}"
@@ -480,7 +532,9 @@ assert_offline(){
 }
 probe(){
   case "$1" in metered|unmetered|unmetered-unplugged|unmetered-charging|production-stage|production-boot) ;; *) assert_offline;; esac
-  if [ "$1" = upgrade ]; then
+  if [ "$1" = legacy-fallback ]; then
+    adb shell am instrument -w -e mode "$1" -e legacyDigest "$legacy_digest" -e legacyMarker "$legacy_marker" -e oldArchiveHash "$(sha256sum "$RUNNER_TEMP/native-legacy-archive/assets/prior/manifest.json" | cut -d' ' -f1)" "$runner" | tee "$fixture/$1.log"
+  elif [ "$1" = upgrade ]; then
     adb shell am instrument -w -e mode "$1" -e legacyDigest "$legacy_digest" -e legacyMarker "$legacy_marker" "$runner" | tee "$fixture/$1.log"
   elif [ "$1" = policy-offline ]; then
     adb shell am instrument -w -e mode "$1" "$runner" | tee "$fixture/$1.log"
@@ -540,7 +594,7 @@ after=$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTi
 test "$before" = "$after"
 probe upgrade
 probe policy-offline
-adb shell dumpsys package "$pkg" | grep -F "versionCode=200408"
+adb shell dumpsys package "$pkg" | grep -F "versionCode=200418"
 else
 probe policy-offline
 fi
@@ -597,10 +651,10 @@ probe production-stage
 adb shell am force-stop "$pkg"
 api=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 if [ "$api" -ge 35 ]; then
-  # The old 200408 shell's one-shot provisional boot sometimes misses its
+  # The old 200418 shell's one-shot provisional boot sometimes misses its
   # signed readiness deadline on slower API36 emulation. Test the actual
   # user migration when a real signed update is staged, without weakening
-  # that gate: install the titleless replacement over 200408 while update is pending.
+  # that gate: install the titleless replacement over 200418 while update is pending.
   before_shell=$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p'|head -1|tr -d '\r')
   test -n "$before_shell"
   adb install -r "$candidate"
@@ -616,8 +670,10 @@ if [ "$api" -ge 35 ]; then
   probe production-offline
   adb shell am force-stop "$pkg"
   probe chrome
+  adb shell am force-stop "$pkg"
+  probe legacy-fallback
   test "$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p'|head -1|tr -d '\r')" = "$before"
-  echo "PASS TITLELESS SIGNED SHELL IN-PLACE FROM PUBLIC 200408 WITH AUTHENTIC STAGED CONTENT, ORIGINAL DATA AND REAL OFFLINE CONTENT RETAINED"
+  echo "PASS TITLELESS SIGNED SHELL IN-PLACE FROM PUBLIC 200418 WITH AUTHENTIC STAGED CONTENT, ORIGINAL DATA AND REAL OFFLINE CONTENT RETAINED"
   adb shell dumpsys battery reset
   exit 0
 fi
@@ -628,7 +684,7 @@ adb shell svc wifi disable
 adb shell svc data disable
 assert_offline
 probe production-offline
-# Existing public 200408 has now health-committed the actual signed live
+# Existing public 200418 has now health-committed the actual signed live
 # content in a real upgrade profile. Install the titleless shell in place,
 # without replacing any app data or downloading another content release.
 before_shell=$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p'|head -1|tr -d '\r')
@@ -641,6 +697,8 @@ adb shell dumpsys package "$pkg" | grep -F "versionCode=$new_code"
 probe chrome
 adb shell am force-stop "$pkg"
 probe production-offline
+adb shell am force-stop "$pkg"
+probe legacy-fallback
 test "$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p'|head -1|tr -d '\r')" = "$before"
-echo "PASS TITLELESS SIGNED SHELL IN-PLACE FROM PUBLIC 200408, ORIGINAL DATA AND REAL OFFLINE CONTENT RETAINED"
+echo "PASS TITLELESS SIGNED SHELL IN-PLACE FROM PUBLIC 200418, ORIGINAL DATA AND REAL OFFLINE CONTENT RETAINED"
 adb shell dumpsys battery reset
