@@ -1,0 +1,30 @@
+name: Read-only MeTABolic native anatomy factory audit
+on:
+  push:
+    branches: [verify/metabolic-anatomy-factory-audit]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download exact prior and current official APKs, inspect bundled signed anatomy assets
+        run: |
+          set -euo pipefail
+          for v in 200408 200423 200433; do
+            curl --fail --silent --show-error --location --max-time 60 "https://github.com/marcusdhaynes/MeTABolic/releases/download/android-sur-v2-$v/MeTABolic-Android-SUR.apk" -o "$v.apk" || continue
+          done
+          python3 - <<'PY'
+          import zipfile,hashlib,glob,re
+          for p in sorted(glob.glob('*.apk')):
+              print('APK',p,hashlib.sha256(open(p,'rb').read()).hexdigest())
+              with zipfile.ZipFile(p) as z:
+                  for n in z.namelist():
+                      if n.startswith('assets/') and any(x in n for x in ('anatomy','index.html','fitness-ui','bundled-release','factory')):
+                          b=z.read(n)
+                          print(n,len(b),hashlib.sha256(b).hexdigest())
+                          if n.endswith('index.html'):
+                              print('BUILD MARKER',re.findall(rb'<meta name="metabolic-build" content="([^"]+)"',b))
+                          if 'fitness-ui' in n:print('approvedOnly condition',re.findall(rb'const approvedOnly=.{0,160}',b))
+                  print('assets count',len([n for n in z.namelist() if n.startswith('assets/')]))
+          PY
