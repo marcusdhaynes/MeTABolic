@@ -13,10 +13,10 @@ jobs:
       matrix:
         include:
           - api: 34
-            mode: fresh
+            mode: upgrade
             gpu: swangle
           - api: 36
-            mode: fresh
+            mode: upgrade
             gpu: lavapipe
     steps:
       - name: Download and verify exact public artifacts, no keys or account
@@ -25,7 +25,8 @@ jobs:
           mkdir -p proof
           curl -fsSL --retry 3 https://github.com/marcusdhaynes/MeTABolic/releases/download/android-sur-v2-200435/MeTABolic-Android-SUR.apk -o corrected.apk
           echo "713f47417c134d05a778b7140615386fede4a357fde28717c9da0229479c726e  corrected.apk" | sha256sum -c
-          sha256sum corrected.apk > proof/apk-sha256.txt
+          curl -fsSL --retry 3 https://github.com/marcusdhaynes/MeTABolic/releases/download/android-sur-v2-200433/MeTABolic-Android-SUR.apk -o old.apk
+          sha256sum corrected.apk old.apk > proof/apk-sha256.txt
       - name: Set KVM permissions
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -111,9 +112,16 @@ jobs:
           adb shell svc wifi disable
           adb shell svc data disable
           adb shell cmd connectivity airplane-mode enable
-          adb install corrected.apk
+          adb install old.apk
+          adb shell am start -W -n com.somniel.metabolic/com.somniel.sur.metabolic.MainActivity
+          sleep 20
+          adb shell dumpsys package com.somniel.metabolic | grep -E 'versionCode=|firstInstallTime|lastUpdateTime' | tee proof/before-upgrade.txt
+          grep -q 'versionCode=200433' proof/before-upgrade.txt
+          adb shell am force-stop com.somniel.metabolic
+          adb install -r corrected.apk
           adb shell dumpsys package com.somniel.metabolic | grep -E 'versionCode=|firstInstallTime|lastUpdateTime' | tee proof/installed.txt
           grep -q 'versionCode=200435' proof/installed.txt
+          test "$(grep firstInstallTime proof/before-upgrade.txt)" = "$(grep firstInstallTime proof/installed.txt)"
           adb shell am start -W -n com.somniel.metabolic/com.somniel.sur.metabolic.MainActivity
           sleep 24
           adb shell dumpsys activity activities > proof/activities.txt
