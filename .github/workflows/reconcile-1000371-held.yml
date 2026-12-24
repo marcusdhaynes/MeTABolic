@@ -39,7 +39,7 @@ jobs:
   reconcile-exact-journal:
     # HARD HELD: root must review and separately approve this exact one-time action.
     # Never sign, deploy, force-push, mutate objects, or touch another branch/app.
-    if: ${{ github.repository == 'marcusdhaynes/MeTABolic' && github.ref == 'refs/heads/verify/reconcile-1000371-held' && github.event_name == 'push' }}
+    if: ${{ false }}
     needs: audit
     runs-on: ubuntu-24.04
     timeout-minutes: 15
