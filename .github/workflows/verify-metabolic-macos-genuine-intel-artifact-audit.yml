@@ -1,0 +1,167 @@
+name: Independent read-only exact genuine Intel macOS DMG artifact audit
+on:
+  push:
+    branches: [verify/metabolic-macos-genuine-intel-artifact-audit]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {ref: 'fc4f66b10a321da868cd198573a097855b0b3ffb', persist-credentials: false}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with: {node-version: '24'}
+      - name: Read immutable package and exact genuine Intel runtime provenance, download exact two artifact ZIPs
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64; sw_vers
+          mkdir audit
+          base="repos/$GITHUB_REPOSITORY"
+          gh api "$base/actions/runs/51566268070" > audit/package-run.json
+          gh api "$base/actions/jobs/159373559313" > audit/input-job.json
+          gh api "$base/actions/jobs/159373741351" > audit/package-job.json
+          gh api "$base/actions/runs/51569612891" > audit/actual-run.json
+          gh api "$base/actions/jobs/159384777901" > audit/actual-job.json
+          gh api --allow-escape-sequences "$base/actions/jobs/159384777901/logs" > audit/actual.log
+          for id in 17759484098 17760792558; do
+            gh api "$base/actions/artifacts/$id" > "audit/$id.json"
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 14000000 --header "Authorization: Bearer $GH_TOKEN" --header 'Accept: application/vnd.github+json' "https://api.github.com/$base/actions/artifacts/$id/zip" --output "audit/$id.zip"
+          done
+      - name: Independently authenticate archived genuine manifests and public changed index
+        run: |
+          node --input-type=module - <<'JS'
+          import crypto from 'node:crypto';
+          import fs from 'node:fs';
+          const key=crypto.createPublicKey({key:Buffer.from('MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXV8TJ1SgOPkgouYQIo69wVa5W88suuSOtl/JAbCqVMMJ3yrAzGnSF+K/ZuZAk4fWzHRdHD63zQ/jhatnwZpb+Q==','base64'),format:'der',type:'spki'});
+          const canonical=x=>Array.isArray(x)?'['+x.map(canonical).join(',')+']':x&&typeof x==='object'?'{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+canonical(x[k])).join(',')+'}':JSON.stringify(x);
+          const sha=b=>crypto.createHash('sha256').update(b).digest('hex'),base='https://marcusdhaynes.github.io/MeTABolic/sur-v2/';
+          function verify(b){
+            if(b.length>262144)throw Error('manifest bound');
+            const m=JSON.parse(b),{signature,...body}=m;
+            if(m.appId!=='metabolic'||m.blobBaseUrl!==base+'objects/'||m.schemaVersion!==2||m.channel!=='stable'||canonical(m)!==b.toString()||signature.keyId!=='metabolic-sur-2026-1'||signature.algorithm!=='ecdsa-p256-sha256'||!crypto.verify('sha256',Buffer.from(canonical(body)),key,Buffer.from(signature.value,'base64')))throw Error('manifest trust or canonical identity');return m;
+          }
+          const ms=[];
+          for(const [id,digest] of [['metabolic-565bfc102809e99e-1000376','26ed9bd9551b7edda0e83e23be23021a0f04bea1d7677f9e2cbb75fd777cb610'],['metabolic-2595e1d50cd4b9b9-1000379','988317af74ee59931f4b559c3aabb306847847397583caa050b32e1437bd3ac0']]){
+            const r=await fetch(base+'releases/'+id+'.json',{redirect:'error'}),b=Buffer.from(await r.arrayBuffer());
+            if(!r.ok||sha(b)!==digest)throw Error('exact archive hash');const m=verify(b);if(m.releaseId!==id||m.files.length!==51)throw Error('release identity');
+            fs.writeFileSync('audit/'+id+'.json',b);ms.push(m);console.log('PASS independent exact archived P256 signature/raw SHA',id,digest,51);
+          }
+          const known=new Set(ms[0].files.map(f=>f.sha256)),missing=ms[1].files.filter(f=>!known.has(f.sha256));
+          if(missing.length!==1||missing[0].path!=='index.html'||missing[0].sizeBytes!==12637||missing[0].sha256!=='553d0b288e95e39b573ea472451cdfaf04814a5cbaee1c1c18d2f0f68757856a')throw Error('exact delta');
+          const r=await fetch(base+'objects/'+missing[0].sha256,{redirect:'error'}),body=Buffer.from(await r.arrayBuffer());
+          if(!r.ok||body.length!==12637||sha(body)!==missing[0].sha256||!body.toString().includes('name="metabolic-build" content="e8e90e9ec579ef539c7c1c2d01088624329ed803"'))throw Error('exact object');
+          fs.writeFileSync('audit/target-index.html',body);console.log('PASS exact independent genuine public changed object',missing[0].sha256,12637);
+          const live=await fetch(base+'stable.json',{redirect:'error'}),b=Buffer.from(await live.arrayBuffer());if(!live.ok)throw Error('live');const m=verify(b);
+          if(m.releaseId===ms[1].releaseId&&sha(b)!=='988317af74ee59931f4b559c3aabb306847847397583caa050b32e1437bd3ac0')throw Error('live exact target mismatch');
+          console.log('Current live pinned signature valid',m.releaseId,sha(b),'exact historical test target unchanged in archives');
+          JS
+      - name: Verify exact artifact ZIP bytes and native runtime logs, extract only the pinned DMG
+        run: |
+          python3 - <<'PY'
+          import pathlib,hashlib,json,zipfile,io,stat
+          p=pathlib.Path('audit');sha=lambda b:hashlib.sha256(b).hexdigest()
+          original='fc4f66b10a321da868cd198573a097855b0b3ffb';test='3c9f6b9d40a734f5a597fc793614d38265e8f8a5'
+          r=json.loads((p/'package-run.json').read_text());assert r['id']==51566268070 and r['head_sha']==original and r['status']=='completed'
+          for id,stem,required in [(159373559313,'input',['Verify exact genuine signed predecessor and live target, no target object fetch']),(159373741351,'package',['Build native Mach-O and held single DMG without Developer ID or notarization','Native signature, trust and path tests unchanged','Hold exact native artifact with separate qualification result, never publish'])]:
+              j=json.loads((p/(stem+'-job.json')).read_text());assert j['id']==id and j['run_id']==r['id']
+              for n in required:assert any(x['name']==n and x['conclusion']=='success' for x in j['steps']),n
+          actual=json.loads((p/'actual-run.json').read_text());j=json.loads((p/'actual-job.json').read_text())
+          assert actual['id']==51569612891 and actual['head_sha']==test and j['id']==159384777901 and j['run_id']==actual['id'] and j['conclusion']=='success'
+          for n in ['Verify actual native Intel environment and original verified input','Verify exact original held Intel DMG ZIP and copy exact native executable from read-only mount','Genuine real Intel signed cold delta, actual UI preference, two offline reopens']:
+              assert any(x['name']==n and x['conclusion']=='success' for x in j['steps']),n
+          objects={}
+          for id,name,size,digest,mcount in [(17759484098,'genuine-macos-predecessor-1000376-and-evidence',8134199,'b8d5cb76f6edbe950a2fb4e5bf705efadac1eece1a16e3ec27f7d752729c512c',2),(17760792558,'held-macos-genuine-x86_64-failure-unsigned-dmg',13572999,'b9e7f82a77e158abced177efe4d88f636d8badb5793970552ab72760a042a6e1',1)]:
+              a=json.loads((p/f'{id}.json').read_text());b=(p/f'{id}.zip').read_bytes()
+              assert a['id']==id and a['name']==name and not a['expired'] and a['workflow_run']['id']==r['id'] and a['workflow_run']['head_sha']==original and a['size_in_bytes']==len(b)==size and a['digest']=='sha256:'+sha(b)=='sha256:'+digest
+              with zipfile.ZipFile(io.BytesIO(b)) as z:
+                  assert len(z.infolist())==mcount;members={}
+                  for i in z.infolist():
+                      q=pathlib.PurePosixPath(i.filename)
+                      assert not q.is_absolute() and '..' not in q.parts and '\\' not in i.filename and not i.is_dir() and not stat.S_ISLNK(i.external_attr>>16) and q.name not in members and i.file_size<50000000
+                      members[q.name]=z.read(i)
+                  objects[id]=members
+              print('PASS immutable original artifact ZIP',id,size,digest,sorted(members))
+          n='MeTABolic-macos-x86_64-unsigned.dmg';assert set(objects[17760792558])=={n};dmg=objects[17760792558][n]
+          assert len(dmg)==14592844 and sha(dmg)=='ef2115981ed70285fdc4a71804c3b62dadc7388dbbb1585505619aa061e49678'
+          (p/n).write_bytes(dmg)
+          inp=objects[17759484098];assert set(inp)=={'sur-bundle.tar.gz','genuine-delta-evidence.json'}
+          for n,b in inp.items():(p/n).write_bytes(b)
+          log=(p/'actual.log').read_text(encoding='utf-8',errors='replace')
+          for phrase in ['PASS exact same held original Intel DMG raw bytes and ZIP; no rebuild','code object is not signed at all','Confirmed per-process macOS sandbox denies outbound HTTPS; no global network changes','PASS actual macOS UI synthetic preference changed to Imperial','PASS genuine prior factory source, exact raw manifest/all objects, missing index not in factory','Actual macOS native outcome pending-boot, native selected budget 2097152 bytes, pinned missing body bytes 12637','PASS actual genuine missing index downloaded by native updater and exact full signed target slot/source verified','PASS actual WKWebView boot-bound first-render health committed exact signed target under app-only network denial','same install ID and DMG SHA ef2115981ed70285fdc4a71804c3b62dadc7388dbbb1585505619aa061e49678 (14592844 B), Mach-O SHA dc8445259f188c1af8688f506f190937494a2f3c906d5bdb6b79d4fc67e271aa (47926328 B), no cache injection or cost override','PASS full genuine macOS x86_64 actual UI preference preserved twice offline and exact native package bytes']:
+              assert phrase in log,phrase
+          assert log.count('PASS actual macOS saved measurement preference restored: Imperial')==2
+          native=pathlib.Path('sur/desktop-tauri/src-tauri/src/sur_v2.rs').read_text()
+          for phrase in ['pub const FEED:&str="https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.json"','const OBJECTS:&str="https://marcusdhaynes.github.io/MeTABolic/sur-v2/objects/"','m.blob_base_url!=OBJECTS','AgentBuilder::new().redirects(0)','agent.get(FEED)','agent.get(&format!("{OBJECTS}{}",f.sha256))','digest(&b)!=f.sha256','if delta>budget{return Ok("deferred-network-policy")}']:assert phrase in native,phrase
+          assert native.count('agent.get(')==2
+          main=pathlib.Path('sur/desktop-tauri/src-tauri/src/main.rs').read_text()
+          assert '#[cfg(not(any(windows,target_os="linux")))]\nfn desktop_network_budget()->u64{2<<20}' in main
+          print('PASS actual exact genuine Intel cold update logs, native fixed GET/no redirects and strict Unknown2MiB cap, two actual offline UI preferences, unchanged install/DMG/Mach-O')
+          PY
+      - name: Verify exact read-only mounted DMG, Mach-O and embedded signed factory and OS unsigned/Gatekeeper rejection
+        run: |
+          set -euo pipefail
+          DMG="$(cd audit && pwd)/MeTABolic-macos-x86_64-unsigned.dmg"
+          hdiutil verify "$DMG"
+          MOUNT="$RUNNER_TEMP/metabolic-intel-audit-mount"; mkdir "$MOUNT"
+          hdiutil attach -nobrowse -readonly -mountpoint "$MOUNT" "$DMG"
+          trap 'hdiutil detach "$MOUNT" >/dev/null 2>&1 || true' EXIT
+          APP="$MOUNT/MeTABolic.app"; BIN="$APP/Contents/MacOS/metabolic-sur"
+          test "$(stat -f %z "$BIN")" = 47926328
+          printf '%s  %s\n' dc8445259f188c1af8688f506f190937494a2f3c906d5bdb6b79d4fc67e271aa "$BIN" | shasum -a 256 -c -
+          lipo -archs "$BIN" | grep -Fx x86_64
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist" | grep -Fx com.somniel.metabolic
+          if codesign -dvvv "$APP" > audit/app-codesign.txt 2>&1; then echo 'Unexpected OS signature'; exit 1; fi
+          if codesign -dvvv "$BIN" > audit/bin-codesign.txt 2>&1; then echo 'Unexpected OS signature'; exit 1; fi
+          grep 'code object is not signed at all' audit/app-codesign.txt
+          grep 'code object is not signed at all' audit/bin-codesign.txt
+          if spctl -a -vv "$APP" > audit/gatekeeper.txt 2>&1; then echo 'Unexpected Gatekeeper acceptance'; exit 1; fi
+          grep -i 'rejected' audit/gatekeeper.txt
+          file "$BIN"; otool -l "$BIN" | grep -A4 LC_BUILD_VERSION || true
+          python3 - "$BIN" <<'PY'
+          import pathlib,hashlib,json,tarfile,io,sys
+          p=pathlib.Path('audit');sha=lambda b:hashlib.sha256(b).hexdigest()
+          oldRaw=(p/'metabolic-565bfc102809e99e-1000376.json').read_bytes();newRaw=(p/'metabolic-2595e1d50cd4b9b9-1000379.json').read_bytes()
+          old=json.loads(oldRaw);new=json.loads(newRaw);e=json.loads((p/'genuine-delta-evidence.json').read_text())
+          assert e['priorId']==old['releaseId'] and e['priorRawSha']==sha(oldRaw) and e['targetId']==new['releaseId'] and e['targetSha']==sha(newRaw)
+          assert e['priorSource']=='1dac8f72956843956ea64b76178ab972b80d4f36' and e['targetSource']=='e8e90e9ec579ef539c7c1c2d01088624329ed803'
+          assert e['priorFiles']==old['files'] and e['files']==new['files']
+          oldfiles={f['path']:f for f in old['files']};known={f['sha256'] for f in old['files']};missing=[f for f in new['files'] if f['sha256'] not in known]
+          assert missing==e['missing'] and len(missing)==1 and missing[0]['path']=='index.html' and e['delta']==12637
+          with tarfile.open(p/'sur-bundle.tar.gz',mode='r:gz') as t:
+              actual={}
+              for i in t:
+                  q=pathlib.PurePosixPath(i.name);assert not q.is_absolute() and '..' not in q.parts
+                  if i.isdir():continue
+                  assert i.isfile() and not i.issym() and not i.islnk()
+                  n=str(q);assert n not in actual;actual[n]=t.extractfile(i).read()
+          assert set(actual)=={'bundled-release.json'}|{'interface/'+n for n in oldfiles} and actual['bundled-release.json']==oldRaw
+          byhash={}
+          for n,f in oldfiles.items():
+              b=actual['interface/'+n];assert len(b)==f['sizeBytes'] and sha(b)==f['sha256'];byhash[sha(b)]=b
+          assert b'name="metabolic-build" content="1dac8f72956843956ea64b76178ab972b80d4f36"' in actual['interface/index.html']
+          index=(p/'target-index.html').read_bytes();byhash[sha(index)]=index
+          for f in new['files']:
+              b=byhash[f['sha256']];assert len(b)==f['sizeBytes'] and sha(b)==f['sha256']
+          exe=pathlib.Path(sys.argv[1]).read_bytes();assert len(exe)==47926328 and sha(exe)=='dc8445259f188c1af8688f506f190937494a2f3c906d5bdb6b79d4fc67e271aa'
+          names=sorted(list(oldfiles)+['bundled-release.json']);needle=names[0].encode().ljust(100,b'\0');pos=exe.find(needle);matches=[]
+          while pos>=0:
+              try:
+                  with tarfile.open(fileobj=io.BytesIO(exe[pos:]),mode='r:') as t:
+                      if t.getnames()==names:
+                          for i in t.getmembers():
+                              assert i.isfile() and not i.issym() and not i.islnk()
+                              b=t.extractfile(i).read();assert b==(oldRaw if i.name=='bundled-release.json' else actual['interface/'+i.name])
+                          matches.append(pos)
+              except (tarfile.TarError,ValueError,AssertionError):pass
+              pos=exe.find(needle,pos+1)
+          assert len(matches)==1
+          print('PASS unique signed embedded factory archive',matches[0],len(names),'members; all51 target bytes independently verified from exact prior objects and one genuine public index')
+          PY
+          hdiutil detach "$MOUNT"; trap - EXIT
+          printf '%s  %s\n' ef2115981ed70285fdc4a71804c3b62dadc7388dbbb1585505619aa061e49678 "$DMG" | shasum -a 256 -c -
+          echo 'PASS exact held Intel DMG and Mach-O, unsigned app and executable, Gatekeeper rejected, no execution/signing/settings changes. No release.'
