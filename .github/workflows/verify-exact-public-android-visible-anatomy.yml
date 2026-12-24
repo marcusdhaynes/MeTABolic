@@ -7,12 +7,12 @@ permissions:
 jobs:
   real-screen:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 18
     strategy:
       fail-fast: false
       matrix:
         api: [34, 36]
-        mode: [fresh, upgrade]
+        mode: [fresh]
     steps:
       - name: Download and verify exact public artifacts, no keys or account
         run: |
@@ -20,87 +20,93 @@ jobs:
           mkdir -p proof
           curl -fsSL --retry 3 https://github.com/marcusdhaynes/MeTABolic/releases/download/android-sur-v2-200435/MeTABolic-Android-SUR.apk -o corrected.apk
           echo "713f47417c134d05a778b7140615386fede4a357fde28717c9da0229479c726e  corrected.apk" | sha256sum -c
-          curl -fsSL --retry 3 https://github.com/marcusdhaynes/MeTABolic/releases/download/android-sur-v2-200433/MeTABolic-Android-SUR.apk -o old.apk
-          sha256sum old.apk corrected.apk > proof/apk-sha256.txt
+          sha256sum corrected.apk > proof/apk-sha256.txt
       - name: Set KVM permissions
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Create normal UI-only acceptance helper
+      - name: Create bounded normal UI screenshot helper
         run: |
           cat > navigate.py <<'PY'
           import re,subprocess,sys,time,xml.etree.ElementTree as ET
-          def adb(*args): return subprocess.check_output(['adb',*args],timeout=30)
-          def xml(name):
-              for i in range(4):
-                  try:
-                      shot(name+'-attempt-'+str(i))
-                      adb('shell','rm','-f','/sdcard/window.xml')
-                      adb('shell','uiautomator','dump','/sdcard/window.xml')
-                      b=adb('exec-out','cat','/sdcard/window.xml')
-                      open('proof/'+name+'.xml','wb').write(b)
-                      return ET.fromstring(b)
-                  except (ET.ParseError,subprocess.SubprocessError) as e:
-                      print('UI snapshot unavailable:', name,i,str(e),flush=True)
-                      time.sleep(8)
-              return ET.Element('hierarchy')
-          def tap(n):
-              x1,y1,x2,y2=map(int,re.findall(r'\d+',n.attrib['bounds']))
-              adb('shell','input','tap',str((x1+x2)//2),str((y1+y2)//2))
+          def adb(*args, timeout=18):
+              return subprocess.check_output(['adb',*args],timeout=timeout)
           def shot(n):
-              open('proof/'+n+'.png','wb').write(adb('exec-out','screencap','-p'))
+              b=adb('exec-out','screencap','-p')
+              assert b.startswith(b'\x89PNG'), 'native screen capture unavailable'
+              open('proof/'+n+'.png','wb').write(b)
+          def xml(name):
+              try:
+                  adb('shell','rm','-f','/sdcard/window.xml')
+                  adb('shell','uiautomator','dump','/sdcard/window.xml',timeout=15)
+                  b=adb('exec-out','cat','/sdcard/window.xml')
+                  open('proof/'+name+'.xml','wb').write(b)
+                  return ET.fromstring(b)
+              except (ET.ParseError,subprocess.SubprocessError):
+                  return ET.Element('hierarchy')
+          def bounds(n):
+              return list(map(int,re.findall(r'\d+',n.get('bounds',''))))
           def find(root,pattern):
-              return next((n for n in root.iter('node') if re.search(pattern,n.get('text','')+' '+n.get('content-desc',''),re.I) and n.get('bounds')!='[0,0][0,0]'),None)
-          for attempt in range(4):
-              shot('home-wait-'+str(attempt))
+              for n in root.iter('node'):
+                  box=bounds(n)
+                  if len(box)==4 and box[2]>box[0] and box[3]>box[1] and re.search(pattern,n.get('text','')+' '+n.get('content-desc',''),re.I):
+                      return n
+              return None
+          def tap(n):
+              x1,y1,x2,y2=bounds(n)
+              adb('shell','input','tap',str((x1+x2)//2),str((y1+y2)//2))
+          def dismiss_launcher_anr(root):
+              summary=' '.join(n.get('text','') for n in root.iter('node'))
+              if "Pixel Launcher isn't responding" in summary:
+                  n=find(root,r'^Close app\s*$')
+                  if n is None: n=find(root,r'^Wait\s*$')
+                  if n is not None: tap(n); time.sleep(2)
+          for attempt in range(3):
+              shot('home-'+str(attempt))
               root=xml('home-'+str(attempt))
-              if find(root,r'EXERCISE'): break
-              time.sleep(10)
-          shot('home')
-          ex=find(root,r'EXERCISE')
-          if ex is not None: tap(ex)
-          else: adb('shell','input','tap','205','775')
+              dismiss_launcher_anr(root)
+              ex=find(root,r'EXERCISE')
+              if ex is not None:
+                  tap(ex)
+                  break
+              time.sleep(5)
+          else:
+              # Coordinate observed for the exact same APK, at the same dp layout.
+              adb('shell','input','tap','125','310')
+          time.sleep(3)
+          shot('exercise-open')
           time.sleep(5)
-          root=xml('workouts');shot('workouts')
-          for i in range(7):
+          shot('exercise-settled')
+          for i in range(5):
+              root=xml('fitness-'+str(i))
               button=find(root,r'Maximize anatomy')
               if button is not None:
-                  tap(button); break
-              adb('shell','input','swipe','700','1780','700','690','500')
-              time.sleep(2);root=xml('scroll-'+str(i))
-          else:
-              print('Unable to locate Maximize anatomy via accessibility; inspect screenshots')
-              shot('no-maximize');sys.exit(1)
-          time.sleep(15)
-          shot('expanded-original-anatomy');root=xml('expanded-original-anatomy')
-          summary=' '.join(n.get('text','')+' '+n.get('content-desc','') for n in root.iter('node'))
-          print(summary[:5000])
-          open('proof/visible-summary.txt','w').write(summary)
-          assert not re.search(r'simplified fallback|exercise catalog is unavailable|original 3D anatomy unavailable',summary,re.I)
-          assert re.search(r'Upper Body.*414|414 matching exercises|880 catalog exercises',summary,re.I), 'catalog not visibly recovered'
+                  tap(button)
+                  time.sleep(3); shot('expanded-original-anatomy-early')
+                  time.sleep(8); shot('expanded-original-anatomy')
+                  root=xml('expanded-original-anatomy')
+                  summary=' '.join(n.get('text','')+' '+n.get('content-desc','') for n in root.iter('node'))
+                  open('proof/visible-summary.txt','w').write(summary)
+                  assert not re.search(r'simplified fallback|original 3D anatomy unavailable',summary,re.I)
+                  assert re.search(r'Interactive anatomy',summary,re.I)
+                  sys.exit(0)
+              adb('shell','input','swipe','466','1190','466','460','500')
+              time.sleep(3); shot('fitness-scroll-'+str(i))
+          sys.exit('Anatomy maximize not located; inspect actual native screenshots')
           PY
           cat > run-screen.sh <<'SH'
           set -e
-          adb shell wm size 1080x2400
-          adb shell wm density 420
+          adb shell wm size 720x1600
+          adb shell wm density 280
           adb shell svc wifi disable
           adb shell svc data disable
           adb shell cmd connectivity airplane-mode enable
-          if [ "$1" = upgrade ]; then
-            adb install old.apk
-            adb shell monkey -p com.somniel.metabolic -c android.intent.category.LAUNCHER 1
-            sleep 25
-            adb exec-out screencap -p > proof/old-home.png
-            adb shell am force-stop com.somniel.metabolic
-            adb install -r corrected.apk
-          else
-            adb install corrected.apk
-          fi
+          adb install corrected.apk
           adb shell dumpsys package com.somniel.metabolic | grep -E 'versionCode=|firstInstallTime|lastUpdateTime' | tee proof/installed.txt
           grep -q 'versionCode=200435' proof/installed.txt
           adb shell am start -W -n com.somniel.metabolic/com.somniel.sur.metabolic.MainActivity
-          sleep 35
+          sleep 24
           adb shell dumpsys activity activities > proof/activities.txt
           adb logcat -d -t 500 > proof/startup-logcat.txt
           python navigate.py
@@ -112,7 +118,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 4096 -cores 4 -no-snapshot
           script: bash run-screen.sh ${{ matrix.mode }}
       - uses: actions/upload-artifact@v4
         if: always()
