@@ -1,0 +1,72 @@
+name: Held macOS genuine signed-content cold delta by native architecture
+on:
+  push:
+    branches: [verify/metabolic-macos-genuine-delta]
+permissions:
+  contents: read
+jobs:
+  verified-input:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with: {node-version: '24'}
+      - name: Verify exact genuine signed predecessor and live target, no target object fetch
+        run: |
+          node sur/desktop/prepare-genuine-linux-v2-delta.mjs metabolic-2595e1d50cd4b9b9-1000379 988317af74ee59931f4b559c3aabb306847847397583caa050b32e1437bd3ac0 e8e90e9ec579ef539c7c1c2d01088624329ed803
+          test "$(jq .delta sur/dist/genuine-delta-evidence.json)" = 12637
+          test "$(jq '.missing|length' sur/dist/genuine-delta-evidence.json)" = 1
+          test "$(jq -r '.missing[0].path' sur/dist/genuine-delta-evidence.json)" = index.html
+          tar -czf sur/dist/sur-bundle.tar.gz -C sur/dist/proof-bundle .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: genuine-macos-predecessor-1000376-and-evidence
+          path: |
+            sur/dist/sur-bundle.tar.gz
+            sur/dist/genuine-delta-evidence.json
+          if-no-files-found: error
+  native:
+    needs: verified-input
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15-intel
+            arch: x86_64
+          - os: macos-15
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with: {node-version: '24'}
+      - name: Confirm actual native architecture and macOS
+        run: |
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          sw_vers; uname -m; sysctl -n hw.model
+      - uses: actions/download-artifact@v4
+        with:
+          name: genuine-macos-predecessor-1000376-and-evidence
+          path: sur/dist
+      - name: Build native Mach-O and held single DMG without Developer ID or notarization
+        id: package
+        shell: bash
+        run: bash sur/desktop/package-macos-proof.sh
+      - name: Native signature, trust and path tests unchanged
+        shell: bash
+        run: cargo test --release --manifest-path sur/desktop-tauri/src-tauri/Cargo.toml -- --nocapture
+      - name: Actual native genuine cold signed content update, offline health and real UI preference
+        id: native
+        shell: bash
+        run: bash sur/desktop/verify-genuine-v2-macos.sh
+      - name: Hold exact native artifact with separate qualification result, never publish
+        if: always() && steps.package.conclusion == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: held-macos-genuine-${{ matrix.arch }}-${{ steps.native.conclusion }}-unsigned-dmg
+          path: ${{ runner.temp }}/metabolic-macos-output-${{ matrix.arch }}/MeTABolic-macos-${{ matrix.arch }}-unsigned.dmg
+          if-no-files-found: error
