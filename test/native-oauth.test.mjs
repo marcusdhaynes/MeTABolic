@@ -68,3 +68,13 @@ test('unchecked native social sign-in uses memory only, checked remains persiste
  assert.equal(identity.signedIn,true);assert.equal(s.getItem('synthetic.session'),null);
  assert.equal(await new SomnielIdentity(fetcher,()=>1000,s,{sessionKey:'synthetic.session'}).restore(),false);
 });
+
+test('rapid double tap never creates a second native provider start or replaces current proof',async()=>{
+ const s=storage(),sent=[],bridge={postMessage:m=>sent.push(JSON.parse(m))};let now=10000;
+ const c=new NativeOAuthClient(bridge,s,{clock:()=>now,onCode:async()=>{}});
+ const results=await Promise.allSettled([c.begin('google',true),c.begin('custom:telegram')]);
+ assert.equal(results.filter(x=>x.status==='fulfilled').length,1);
+ assert.equal(sent.length,1);const original=c.proof();
+ await assert.rejects(()=>c.begin('custom:telegram'));assert.deepEqual(c.proof(),original);
+ now+=1501;await c.begin('custom:telegram');assert.equal(sent.length,2);assert.notEqual(c.proof().nonce,original.nonce);
+});

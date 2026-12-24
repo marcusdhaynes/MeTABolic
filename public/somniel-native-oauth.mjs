@@ -35,12 +35,15 @@ export class NativeOAuthClient {
  clear(){try{this.storage.removeItem(NATIVE_PENDING)}catch{}}
  async begin(provider,remember=false){
   if(!providerOK(provider))throw Error('This sign-in option is not supported in the installed app.');
+  const previous=this.proof();if(this.starting||(previous&&this.clock()-previous.started<1500))throw Error('Sign-in is already opening. Return to MeTABolic to retry.');
+  this.starting=true;try{
   const verifier=encode(this.crypto.getRandomValues(new Uint8Array(32))),nonce=encode(this.crypto.getRandomValues(new Uint8Array(24))),started=this.clock();
   const challenge=encode(new Uint8Array(await this.crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
   const proof=JSON.stringify({nonce,verifier,started,remember:remember===true});
   this.storage.setItem(NATIVE_PENDING,proof);
   if(this.storage.getItem(NATIVE_PENDING)!==proof){this.clear();throw Error('App storage is not available. Try again.')}
   try{this.bridge.postMessage(JSON.stringify({action:'start',nonce,provider,challenge}))}catch{this.clear();throw Error('Could not open your system browser. Try again.')}
+  }finally{this.starting=false}
  }
  resume(){
   const p=this.proof();if(!p){this.clear();return}
