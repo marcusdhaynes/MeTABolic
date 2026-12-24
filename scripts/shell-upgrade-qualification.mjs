@@ -137,9 +137,9 @@ try{
   }finally{await broken.close()}
  }
  await fresh.close();
- if(!withAnatomy){
-  networkDown=false;
-  secondDir=await mkdtemp(join(tmpdir(),'metabolic-next-'));
+ // Compare complete production-packaged inputs too, including the original
+ // anatomy bundle when this qualification is invoked after its build.
+ secondDir=await mkdtemp(join(tmpdir(),'metabolic-next-'));
   await cp('public',secondDir,{recursive:true});
   const next=await versionShell(secondDir,'b'.repeat(40));
   assert.equal(next.version,version,'source-only commit must reuse immutable asset namespace');
@@ -150,6 +150,8 @@ try{
   assert.equal((await readFile(join(secondDir,'index.html'),'utf8')).replaceAll('b'.repeat(40),'a'.repeat(40)),await readFile(join(dir,'index.html'),'utf8'),'only exact release provenance marker changes in index');
   assert.equal((await readFile(join(secondDir,'sw.js'),'utf8')).replaceAll('b'.repeat(40),'a'.repeat(40)).replaceAll(next.cacheVersion,cacheVersion),await readFile(join(dir,'sw.js'),'utf8'),'only source and cache identity change in worker');
   console.log('PASS source-only commit reuses every versioned module/style byte',reusedBytes,'B while exact worker source cache identity changes');
+ if(!withAnatomy){
+  networkDown=false;
   // A real open tab on release A must advance to B without a user reload.
   // While a draft exists the new worker may claim control, but the page
   // must not refresh until the draft is removed.
