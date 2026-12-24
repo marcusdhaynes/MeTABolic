@@ -1,0 +1,74 @@
+name: Read-only immutable MeTABolic AppImage ZIP and payload audit
+on:
+  push:
+    branches: [verify/metabolic-desktop-v2-appimage-artifact-audit]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Download exact artifact by immutable ID and independently verify ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/appimage-artifact-audit"
+          cd "$RUNNER_TEMP/appimage-artifact-audit"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --header "Authorization: Bearer $GH_TOKEN" --header "Accept: application/vnd.github+json" "https://api.github.com/repos/marcusdhaynes/MeTABolic/actions/artifacts/17732581986/zip" --output exact.zip
+          test "$(stat -c %s exact.zip)" -eq 98990639
+          printf '%s  %s\n' 0070ce336f7591264c6ec96bdeca08ebe75967378617ade9ab3d7f28e2e69923 exact.zip | sha256sum -c -
+          python3 - <<'PY'
+          import hashlib,pathlib,zipfile,stat
+          name='MeTABolic-linux-x86_64-unsigned.AppImage'
+          with zipfile.ZipFile('exact.zip') as z:
+              assert z.namelist()==[name],z.namelist()
+              entry=z.getinfo(name)
+              assert entry.file_size==99_625_464
+              assert not stat.S_ISLNK(entry.external_attr >> 16)
+              z.extract(name)
+              print('Exact ZIP member:',entry.filename,'raw bytes:',entry.file_size,'compressed bytes:',entry.compress_size)
+          with open(name,'rb') as f:
+              assert hashlib.file_digest(f,'sha256').hexdigest()=='37835d9ba01c8de0b9c3738e862f9f507bb7afade6203bd911f3c6a602b07a03'
+          print('ZIP size, raw digest and sole member digest verified')
+          PY
+          chmod +x MeTABolic-linux-x86_64-unsigned.AppImage
+          ./MeTABolic-linux-x86_64-unsigned.AppImage --appimage-extract >/dev/null
+          python3 - <<'PY'
+          import hashlib,pathlib,os,json
+          root=pathlib.Path('squashfs-root')
+          rows=[]; files=links=dirs=0; escapes=[]
+          for p in sorted(root.rglob('*'), key=lambda p:p.relative_to(root).as_posix().encode('utf8')):
+              name=p.relative_to(root).as_posix()
+              if p.is_symlink():
+                  links+=1; target=os.readlink(p); rows.append([name,'symlink',target])
+                  if not p.resolve().is_relative_to(root.resolve()):escapes.append(name)
+              elif p.is_dir():
+                  dirs+=1; rows.append([name,'dir'])
+              elif p.is_file():
+                  files+=1
+                  with p.open('rb') as f: digest=hashlib.file_digest(f,'sha256').hexdigest()
+                  rows.append([name,'file',p.stat().st_size,digest])
+              else: raise Exception('unsupported entry '+name)
+          digest=hashlib.sha256(('\n'.join(json.dumps(row,separators=(',',':'),ensure_ascii=False) for row in rows)+'\n').encode()).hexdigest()
+          print('Canonical unpacked path/type/size/content hash tree SHA256:',digest)
+          print('Tree counts files=%d symlinks=%d directories=%d escaping-symlinks=%d'%(files,links,dirs,len(escapes)))
+          assert not escapes, escapes
+          expected={
+            'usr/bin/metabolic-sur':'f307c156e56c7a675478ac40b3d081cd33fef8360d58b403affd85bd6fb738d1',
+            'usr/lib/libwebkit2gtk-4.1.so.0':None,
+            'usr/lib/libjavascriptcoregtk-4.1.so.0':None,
+            'usr/lib/libgtk-3.so.0':None,
+            'usr/lib/gstreamer-1.0/libgstapp.so':None
+          }
+          for name,wanted in expected.items():
+              p=root/name
+              assert p.is_file() and p.resolve().is_relative_to(root.resolve())
+              with p.open('rb') as f: digest=hashlib.file_digest(f,'sha256').hexdigest()
+              if wanted: assert digest==wanted
+              print('Payload evidence:',name,p.stat().st_size,digest)
+          PY
+          file squashfs-root/usr/bin/metabolic-sur
+          readelf --version-info squashfs-root/usr/bin/metabolic-sur | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -1
