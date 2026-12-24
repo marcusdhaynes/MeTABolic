@@ -1,4 +1,4 @@
-name: Held exact Linux accessibility/profile inspection
+name: Held exact Linux actual profile retention
 on:
   push:
     branches: [verify/metabolic-desktop-v2-linux-profile]
@@ -11,6 +11,8 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
       - uses: actions/download-artifact@v4
         with:
           name: held-desktop-ubuntu-24.04
@@ -19,8 +21,10 @@ jobs:
           path: exact
       - run: |
           printf '%s  %s\n' f307c156e56c7a675478ac40b3d081cd33fef8360d58b403affd85bd6fb738d1 exact/MeTABolic-linux-x64-unsigned-portable | sha256sum -c -
-          chmod +x exact/MeTABolic-linux-x64-unsigned-portable
+          mkdir -p sur/desktop/dist
+          cp exact/MeTABolic-linux-x64-unsigned-portable sur/desktop/dist/
+          chmod +x sur/desktop/dist/MeTABolic-linux-x64-unsigned-portable
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-0 libgtk-3-0t64 xvfb openbox xdotool python3-pyatspi at-spi2-core dbus-x11
-      - name: Exact real native accessibility and local storage inspection
-        run: dbus-run-session -- xvfb-run -a bash sur/desktop/inspect-v2-linux-profile.sh
+          sudo apt-get install -y libwebkit2gtk-4.1-0 libgtk-3-0t64 xvfb openbox xdotool python3-pyatspi at-spi2-core dbus-x11 jq iproute2 x11-utils
+      - name: Exact real native preference persistence and signed-cache offline reopens
+        run: dbus-run-session -- xvfb-run -a bash sur/desktop/verify-v2-linux.sh
