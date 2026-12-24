@@ -9,7 +9,7 @@ import androidx.webkit.WebViewCompat; import androidx.webkit.WebViewFeature;
 import org.json.JSONObject;
 public class MainActivity extends Activity {
   private WebView web; private StatusSurface statusSurface; private SurUpdater sur; private final Handler h=new Handler(Looper.getMainLooper());
-  private ValueCallback<Uri[]> picker; private HealthBridge health; private String shim;
+  private ValueCallback<Uri[]> picker; private HealthBridge health; private String shim; private NativeOAuth oauth;
   // Capacitor's previous default web origin was https://localhost. Keep that origin
   // and WebView profile to preserve existing diary data and offline preferences.
   private static final String ORIGIN="https://localhost";
@@ -23,6 +23,7 @@ public class MainActivity extends Activity {
       uri.getUserInfo()==null&&(uri.getPort()==-1||uri.getPort()==443);
   }
   @Override protected void onCreate(Bundle b){ super.onCreate(b);
+    oauth=new NativeOAuth(this);oauth.accept(getIntent());
     sur=new SurUpdater(this); boot=sur.beginBoot(); bootingProvisional=boot.provisional;
     // Same HTTPS origin preserves LocalStorage/IndexedDB and native profile.
     // A never-before-used path namespace isolates the native bundle from legacy
@@ -61,6 +62,11 @@ public class MainActivity extends Activity {
     // A global addJavascriptInterface can be called by untrusted frames.
     // AndroidX enforces the source origin; also reject subframe messages.
     if(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)){
+      WebViewCompat.addWebMessageListener(web,"SurOAuthMessage",Collections.singleton(ORIGIN),
+        (view,message,sourceOrigin,isMainFrame,replyProxy)->{
+          if(!isMainFrame||!trusted(sourceOrigin)||view.getUrl()==null||!appEntry(Uri.parse(view.getUrl())))return;
+          oauth.message(message.getData(),replyProxy);
+        });
       WebViewCompat.addWebMessageListener(web,"SurHealthMessage",Collections.singleton(ORIGIN),
         (view,message,sourceOrigin,isMainFrame,replyProxy)->{
           if(!isMainFrame||!trusted(sourceOrigin)||view.getUrl()==null||!appEntry(Uri.parse(view.getUrl())))return;
@@ -162,6 +168,7 @@ public class MainActivity extends Activity {
     },12000);
     // onResume is the only update trigger; a new Activity never starts a background worker.
   }
+  @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);if(oauth!=null)oauth.accept(intent);}
   @Override protected void onActivityResult(int q,int c,Intent d){ super.onActivityResult(q,c,d);
     if(q==42&&picker!=null){ picker.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(c,d)); picker=null; }
     if(q==HealthBridge.REQUEST_CODE&&health!=null) health.onPermissionResult(c,d); }

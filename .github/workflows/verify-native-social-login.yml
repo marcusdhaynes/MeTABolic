@@ -1,0 +1,55 @@
+name: MeTABolic isolated native social sign-in acceptance
+on:
+  push:
+    branches: [verify/metabolic-native-social-login]
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: 17}
+      - run: |
+          node --check public/somniel.mjs
+          node --test test/native-oauth.test.mjs test/somniel-callback.test.mjs test/auth-recovery.test.mjs
+          javac -d "$RUNNER_TEMP" sur/android/app/src/main/java/com/somniel/sur/metabolic/NativeOAuthContract.java sur/tests/native-oauth-acceptance/NativeOAuthContractTest.java
+          java -cp "$RUNNER_TEMP" com.somniel.sur.metabolic.NativeOAuthContractTest
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: 17}
+      - name: Isolated debug fixture with public pin, never permanent signing material
+        env:
+          SUR_CONTENT_PUBLIC_KEY_B64: ${{ vars.METABOLIC_SUR_V2_PUBLIC_KEY_B64 }}
+        run: bash sur/tests/native-oauth-acceptance.sh prepare
+      - name: KVM permissions
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Actual Android 14 native browser-launch and return fixture
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          emulator-boot-timeout: 600
+          script: bash sur/tests/native-oauth-acceptance.sh run
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-oauth-synthetic-evidence
+          path: ${{ runner.temp }}/oauth-proof/
+          if-no-files-found: ignore
+          retention-days: 2
