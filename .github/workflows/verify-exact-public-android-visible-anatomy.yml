@@ -1,0 +1,105 @@
+name: Exact published Android mobile anatomy visible screenshot (diagnosis only)
+on:
+  push:
+    branches: [verify/metabolic-200435-visible-anatomy]
+permissions:
+  contents: read
+jobs:
+  real-screen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34, 36]
+        mode: [fresh, upgrade]
+    steps:
+      - name: Download and verify exact public artifacts, no keys or account
+        run: |
+          set -euo pipefail
+          mkdir -p proof
+          curl -fsSL --retry 3 https://github.com/marcusdhaynes/MeTABolic/releases/download/android-sur-v2-200435/MeTABolic-Android-SUR.apk -o corrected.apk
+          echo "713f47417c134d05a778b7140615386fede4a357fde28717c9da0229479c726e  corrected.apk" | sha256sum -c
+          curl -fsSL --retry 3 https://github.com/marcusdhaynes/MeTABolic/releases/download/android-sur-v2-200433/MeTABolic-Android-SUR.apk -o old.apk
+          sha256sum old.apk corrected.apk > proof/apk-sha256.txt
+      - name: Set KVM permissions
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Create normal UI-only acceptance helper
+        run: |
+          cat > navigate.py <<'PY'
+          import re,subprocess,sys,time,xml.etree.ElementTree as ET
+          def adb(*args): return subprocess.check_output(['adb',*args],timeout=30)
+          def xml(name):
+              adb('shell','uiautomator','dump','/sdcard/window.xml')
+              b=adb('exec-out','cat','/sdcard/window.xml')
+              open('proof/'+name+'.xml','wb').write(b)
+              return ET.fromstring(b)
+          def tap(n):
+              x1,y1,x2,y2=map(int,re.findall(r'\d+',n.attrib['bounds']))
+              adb('shell','input','tap',str((x1+x2)//2),str((y1+y2)//2))
+          def shot(n):
+              open('proof/'+n+'.png','wb').write(adb('exec-out','screencap','-p'))
+          def find(root,pattern):
+              return next((n for n in root.iter('node') if re.search(pattern,n.get('text','')+' '+n.get('content-desc',''),re.I) and n.get('bounds')!='[0,0][0,0]'),None)
+          root=xml('home'); shot('home')
+          ex=find(root,r'EXERCISE')
+          if ex is not None: tap(ex)
+          else: adb('shell','input','tap','205','775')
+          time.sleep(5)
+          root=xml('workouts');shot('workouts')
+          for i in range(7):
+              button=find(root,r'Maximize anatomy')
+              if button is not None:
+                  tap(button); break
+              adb('shell','input','swipe','700','1780','700','690','500')
+              time.sleep(2);root=xml('scroll-'+str(i))
+          else:
+              print('Unable to locate Maximize anatomy via accessibility; inspect screenshots')
+              shot('no-maximize');sys.exit(1)
+          time.sleep(15)
+          shot('expanded-original-anatomy');root=xml('expanded-original-anatomy')
+          summary=' '.join(n.get('text','')+' '+n.get('content-desc','') for n in root.iter('node'))
+          print(summary[:5000])
+          open('proof/visible-summary.txt','w').write(summary)
+          assert not re.search(r'simplified fallback|exercise catalog is unavailable|original 3D anatomy unavailable',summary,re.I)
+          assert re.search(r'Upper Body.*414|414 matching exercises|880 catalog exercises',summary,re.I), 'catalog not visibly recovered'
+          PY
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            set -e
+            adb shell wm size 1080x2400
+            adb shell wm density 420
+            adb shell svc wifi disable
+            adb shell svc data disable
+            adb shell cmd connectivity airplane-mode enable
+            if [ "${{ matrix.mode }}" = upgrade ]; then
+              adb install old.apk
+              adb shell monkey -p com.somniel.metabolic -c android.intent.category.LAUNCHER 1
+              sleep 10
+              adb exec-out screencap -p > proof/old-home.png
+              adb shell am force-stop com.somniel.metabolic
+              adb install -r corrected.apk
+            else
+              adb install corrected.apk
+            fi
+            adb shell dumpsys package com.somniel.metabolic | grep -E 'versionCode=|firstInstallTime|lastUpdateTime' | tee proof/installed.txt
+            grep -q 'versionCode=200435' proof/installed.txt
+            adb shell monkey -p com.somniel.metabolic -c android.intent.category.LAUNCHER 1
+            sleep 12
+            python navigate.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: actual-mobile-ui-${{ matrix.api }}-${{ matrix.mode }}
+          path: proof/
+          if-no-files-found: error
