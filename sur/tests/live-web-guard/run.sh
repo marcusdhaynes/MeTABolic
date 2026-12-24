@@ -28,9 +28,9 @@ online(){
 }
 newid="";newhash=""
 probe(){
- adb shell am force-stop "$pkg"
- adb shell am force-stop com.somniel.metabolic.surwebguard
- adb shell am instrument -w -r -e mode "$1" -e oldId "$oldid" -e oldHash "$oldhash" -e newId "$newid" -e newHash "$newhash" "$runner" | tee "$fixture/$1.log"
+ adb shell am force-stop --user 0 "$pkg"
+ adb shell am force-stop --user 0 com.somniel.metabolic.surwebguard
+ adb shell am instrument --user 0 -w -r -e mode "$1" -e oldId "$oldid" -e oldHash "$oldhash" -e newId "$newid" -e newHash "$newhash" "$runner" | tee "$fixture/$1.log"
  grep -Fq "PASS WEB GUARD $1" "$fixture/$1.log"
  grep -Fq 'INSTRUMENTATION_CODE: -1' "$fixture/$1.log"
  ! grep -Fq 'FAIL WEB GUARD' "$fixture/$1.log"
@@ -46,7 +46,7 @@ probe seed
 probe seed-old-archive
 online
 probe old-render
-adb shell am force-stop "$pkg"
+adb shell am force-stop --user 0 "$pkg"
 # Wait only for authentic public stable descriptor containing exact approved
 # PR source object. Never sign, forge or write history or live.
 expected=$(git show 67677c1a2d4ffc1918b064f400b116c29141c36e:public/updates.mjs | sha256sum | cut -d' ' -f1)
@@ -64,7 +64,7 @@ test -n "$newid" && test -n "$newhash"
 curl --fail --silent --show-error "$base/objects/$expected" -o "$fixture/fixed-updates.mjs"
 echo "$expected  $fixture/fixed-updates.mjs" | sha256sum -c -
 probe stage-next
-adb shell am force-stop "$pkg"
+adb shell am force-stop --user 0 "$pkg"
 offline
 probe boot-next
 probe relaunch-next
