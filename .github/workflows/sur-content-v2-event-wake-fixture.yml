@@ -1,0 +1,32 @@
+name: MeTABolic isolated signer wake policy fixture
+on:
+  push:
+    branches: [verify/metabolic-event-signer-wakeup]
+    paths: ['sur/tools/signer-wake-policy*', '.github/workflows/sur-content-v2-event-wake*.yml']
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with: {node-version: '24'}
+      - run: node --test sur/tools/signer-wake-policy.test.mjs
+      - name: Validate shell scripts and scope with no actual credential or dispatch
+        run: |
+          python - <<'PY'
+          import yaml, pathlib, subprocess
+          p=pathlib.Path('.github/workflows/sur-content-v2-event-wake.yml')
+          t=p.read_text(); d=yaml.safe_load(t)
+          assert 'SUR_CONTENT_V2_EVENT_WAKE_ENABLED' in t
+          assert d['permissions']=={'contents':'read','actions':'read'}
+          assert d['jobs']['wake']['environment']=='sur-dispatch-metabolic'
+          assert t.count('SUR_WAKE_APP_PRIVATE_KEY')==1
+          assert t.count('repos/marcusdhaynes/Somniel-SUR-Signer/actions/workflows/sur-sign.yml/dispatches')==1
+          assert 'permission-actions: write' in t and 'permission-contents:' not in t
+          for job in d['jobs'].values():
+            for step in job['steps']:
+              if 'run' in step: subprocess.run(['bash','-n'],input=step['run'],text=True,check=True)
+          PY
