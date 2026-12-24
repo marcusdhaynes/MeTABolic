@@ -4,11 +4,18 @@ on:
     workflows: ["Release qualification and Pages"]
     types: [in_progress]
     branches: [main]
+  workflow_call:
+    inputs:
+      fresh_id: {type: string, required: true}
+      fresh_attempt: {type: string, required: true}
+      source_sha: {type: string, required: true}
+      recovery_run_id: {type: string, required: true}
+      recovery_receipt_id: {type: string, required: true}
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: metabolic-signer-wakeup-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
+  group: metabolic-signer-wakeup-${{ inputs.fresh_id || github.event.workflow_run.id }}-${{ inputs.fresh_attempt || github.event.workflow_run.run_attempt }}
   cancel-in-progress: false
 jobs:
   wait-for-immutable-request:
@@ -19,14 +26,19 @@ jobs:
       ready: ${{ steps.wait.outputs.ready }}
     env:
       GH_TOKEN: ${{ github.token }}
-      ORIGIN_ID: ${{ github.event.workflow_run.id }}
-      ORIGIN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
-      SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+      ORIGIN_ID: ${{ inputs.fresh_id || github.event.workflow_run.id }}
+      ORIGIN_ATTEMPT: ${{ inputs.fresh_attempt || github.event.workflow_run.run_attempt }}
+      SOURCE_SHA: ${{ inputs.source_sha || github.event.workflow_run.head_sha }}
+      RECOVERY_RUN_ID: ${{ inputs.recovery_run_id }}
+      RECOVERY_RECEIPT_ID: ${{ inputs.recovery_receipt_id }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with: {ref: '${{ github.sha }}', persist-credentials: false}
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with: {node-version: '24'}
+      - name: Validate exact protected recovery dispatch provenance if called
+        if: inputs.recovery_receipt_id != ''
+        run: bash sur/tools/verify-recovery-wake-receipt.sh
       - name: Wait for exact normal deployment and immutable active request
         id: wait
         run: |
@@ -61,7 +73,7 @@ jobs:
         if: steps.wait.outputs.ready == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: sur-wake-reservation-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
+          name: sur-wake-reservation-${{ inputs.fresh_id || github.event.workflow_run.id }}-${{ inputs.fresh_attempt || github.event.workflow_run.run_attempt }}
           path: ${{ runner.temp }}/sur-wake/reservation.json
           retention-days: 1
           if-no-files-found: error
@@ -73,14 +85,19 @@ jobs:
     environment: sur-dispatch-metabolic
     env:
       GH_TOKEN: ${{ github.token }}
-      ORIGIN_ID: ${{ github.event.workflow_run.id }}
-      ORIGIN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
-      SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+      ORIGIN_ID: ${{ inputs.fresh_id || github.event.workflow_run.id }}
+      ORIGIN_ATTEMPT: ${{ inputs.fresh_attempt || github.event.workflow_run.run_attempt }}
+      SOURCE_SHA: ${{ inputs.source_sha || github.event.workflow_run.head_sha }}
+      RECOVERY_RUN_ID: ${{ inputs.recovery_run_id }}
+      RECOVERY_RECEIPT_ID: ${{ inputs.recovery_receipt_id }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with: {ref: '${{ github.sha }}', persist-credentials: false}
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with: {node-version: '24'}
+      - name: Recheck exact recovery provenance before any privileged token if called
+        if: inputs.recovery_receipt_id != ''
+        run: bash sur/tools/verify-recovery-wake-receipt.sh
       - name: Recheck immutable current request and exact reservation
         run: |
           set -euo pipefail
@@ -89,6 +106,10 @@ jobs:
           marker="sur-wake-reservation-$ORIGIN_ID-$ORIGIN_ATTEMPT"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" > "$root/reservation-list.json"
           test "$(jq --arg marker "$marker" '[.artifacts[]|select(.name==$marker and .expired==false)]|length' "$root/reservation-list.json")" = 1
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$marker&per_page=100" > "$root/global-reservation-list.json"
+          test "$(jq .total_count "$root/global-reservation-list.json")" = 1
+          test "$(jq --arg marker "$marker" --arg run "$GITHUB_RUN_ID" --arg sha "$SOURCE_SHA" '[.artifacts[]|select(.name==$marker and .expired==false and (.workflow_run.id|tostring)==$run and .workflow_run.head_sha==$sha)]|length' "$root/global-reservation-list.json")" = 1
+          test "$GITHUB_SHA" = "$SOURCE_SHA"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ORIGIN_ID" > "$root/run.json"
           gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=main&per_page=1" --jq '.workflow_runs[0]' > "$root/latest.json"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ORIGIN_ID/attempts/$ORIGIN_ATTEMPT/jobs?per_page=100" > "$root/jobs.json"
