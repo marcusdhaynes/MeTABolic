@@ -1,11 +1,11 @@
-name: Held macOS native architecture SUR package and runtime qualification
+name: Held macOS current live native architecture SUR runtime qualification
 on:
   push:
-    branches: [verify/metabolic-desktop-v2-macos]
+    branches: [verify/metabolic-desktop-v2-macos-current]
 permissions:
   contents: read
 concurrency:
-  group: held-metabolic-macos-proof
+  group: held-metabolic-macos-current-live-proof
   cancel-in-progress: true
 jobs:
   verified-input:
