@@ -40,7 +40,10 @@ jobs:
       - name: Fresh Ubuntu LTS standard graphics, exact AppImage and embedded ELF, no installed WebKitGTK
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb openbox xdotool jq iproute2 dbus-x11 x11-utils python3-pyatspi at-spi2-core libfuse2t64 libegl1 libgl1 libegl-mesa0 libgl1-mesa-dri libgbm1 libdrm2 libglvnd0 libglx0 libglx-mesa0 libopengl0 libxkbcommon0 libwayland-client0
+          sudo apt-get install -y xvfb openbox xdotool jq iproute2 dbus-x11 x11-utils python3-pyatspi at-spi2-core libfuse2t64 libegl1 libgl1 libegl-mesa0 libgl1-mesa-dri libgbm1 libdrm2 libglvnd0 libglx0 libglx-mesa0 libopengl0 libxkbcommon0 libwayland-client0 libgles2 gstreamer1.0-plugins-base gstreamer1.0-tools
+          ldconfig -p | grep 'libGLESv2.so.2'
+          gst-inspect-1.0 appsink >/dev/null
+          echo 'Verified standard host GLES and GStreamer appsink available'
           P="$RUNNER_TEMP/metabolic-linux-genuine-package"
           IMG="$P/app/MeTABolic-linux-x86_64-unsigned.AppImage"
           test "$(find "$P/app" -maxdepth 1 -type f | wc -l)" -eq 1
