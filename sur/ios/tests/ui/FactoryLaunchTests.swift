@@ -4,10 +4,20 @@ final class FactoryLaunchTests: XCTestCase {
     private func verifyDashboard(_ app: XCUIApplication, phase: String) {
         let web = app.webViews.firstMatch
         XCTAssertTrue(web.waitForExistence(timeout: 45), "\(phase): webview absent")
-        // Re-query the actual accessibility tree. Do not retain a query or
-        // element tied to the terminated WebContent/application process.
-        let home = web.descendants(matching: .any).matching(NSPredicate(format:"label CONTAINS[c] %@", "TDEE")).firstMatch
-        let ready = home.waitForExistence(timeout: 60)
+        let home = web.buttons["Home"].firstMatch
+        let tracker = web.buttons["Choose tracker shape"].firstMatch
+        let profile = web.buttons["Open profile and preferences"].firstMatch
+        XCTAssertTrue(home.waitForExistence(timeout: 60), "\(phase): navigation absent")
+        XCTAssertTrue(tracker.waitForExistence(timeout: 20), "\(phase): tracker absent")
+        XCTAssertTrue(profile.waitForExistence(timeout: 20), "\(phase): profile control absent")
+        // A real app module click handler, not only static factory HTML.
+        tracker.tap()
+        let panel = web.staticTexts["Choose Your Shape"].firstMatch
+        for _ in 0..<4 {
+            if panel.exists { break }
+            web.swipeUp()
+        }
+        let ready = panel.waitForExistence(timeout: 20)
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "MeTABolic-\(phase)"
         shot.lifetime = .keepAlways
@@ -19,7 +29,7 @@ final class FactoryLaunchTests: XCTestCase {
             hierarchy.lifetime = .keepAlways
             add(hierarchy)
         }
-        XCTAssertTrue(ready, "\(phase): bundled page never reached rendered MeTABolic dashboard")
+        XCTAssertTrue(ready, "\(phase): actual tracker interaction failed")
     }
     func testFactoryWebViewSurvivesReopen() {
         let first = XCUIApplication()
