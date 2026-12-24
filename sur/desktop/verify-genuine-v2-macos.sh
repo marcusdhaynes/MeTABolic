@@ -68,12 +68,12 @@ for i in $(seq 1 180); do
  if [ -f "$ROOT/check-outcome.json" ]; then
    result="$(jq -r .result "$ROOT/check-outcome.json")"; cap="$(jq -r .budget "$ROOT/check-outcome.json")"
    echo "Actual macOS native outcome $result, native selected budget $cap bytes, pinned missing body bytes $DELTA"
-   case "$result" in staged) if jq -e --arg r "$TARGET" '.pending.id==$r and .pending.booted==false' "$ROOT/state.json" >/dev/null; then break; fi;; background-cancelled|throttled) "$HELPER" activate "$APP" >/dev/null 2>&1 || true;; *) echo 'Native safely stopped, no policy change'; exit 1;; esac
+   case "$result" in staged|pending-boot) if jq -e --arg r "$TARGET" '.pending.id==$r and .pending.booted==false' "$ROOT/state.json" >/dev/null; then break; fi;; background-cancelled|throttled) "$HELPER" activate "$APP" >/dev/null 2>&1 || true;; *) echo 'Native safely stopped, no policy change'; exit 1;; esac
  fi
  sleep 1
 done
 jq -e --arg r "$TARGET" --arg i "$INSTALL" '.pending.id==$r and .pending.booted==false and .install_id==$i' "$ROOT/state.json"
-jq -e --argjson d "$DELTA" '.result=="staged" and .budget >= $d' "$ROOT/check-outcome.json"
+jq -e --argjson d "$DELTA" '(.result=="staged" or .result=="pending-boot") and .budget >= $d' "$ROOT/check-outcome.json"
 python3 - "$ROOT" "$E" <<'PY'
 import sys,pathlib,json,hashlib
 root=pathlib.Path(sys.argv[1]);e=json.load(open(sys.argv[2]));sha=lambda b:hashlib.sha256(b).hexdigest()

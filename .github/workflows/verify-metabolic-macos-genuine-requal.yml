@@ -1,0 +1,91 @@
+name: Exact held Intel macOS genuine runtime and alternate public ARM native attempt
+on:
+  push:
+    branches: [verify/metabolic-macos-genuine-requal]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  intel:
+    runs-on: macos-15-intel
+    timeout-minutes: 18
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {persist-credentials: false}
+      - name: Verify actual native Intel environment and original verified input
+        run: |
+          test "$(uname -m)" = x86_64
+          sw_vers; uname -m; sysctl -n hw.model
+          bash sur/desktop/read-genuine-macos-held-input.sh
+      - name: Verify exact original held Intel DMG ZIP and copy exact native executable from read-only mount
+        run: |
+          set -euo pipefail
+          base="repos/$GITHUB_REPOSITORY"
+          gh api "$base/actions/artifacts/17760792558" > "$RUNNER_TEMP/mac-held/dmg.json"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 13572999 --header "Authorization: Bearer $GH_TOKEN" --header 'Accept: application/vnd.github+json' "https://api.github.com/$base/actions/artifacts/17760792558/zip" --output "$RUNNER_TEMP/mac-held/dmg.zip"
+          python3 - <<'PY'
+          import os,pathlib,json,hashlib,zipfile,io
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'mac-held';a=json.loads((p/'dmg.json').read_text());b=(p/'dmg.zip').read_bytes()
+          assert a['id']==17760792558 and a['workflow_run']['id']==51566268070 and a['workflow_run']['head_sha']=='fc4f66b10a321da868cd198573a097855b0b3ffb' and not a['expired'] and a['size_in_bytes']==len(b)==13572999
+          assert a['digest']=='sha256:b9e7f82a77e158abced177efe4d88f636d8badb5793970552ab72760a042a6e1'=='sha256:'+hashlib.sha256(b).hexdigest()
+          n='MeTABolic-macos-x86_64-unsigned.dmg'
+          with zipfile.ZipFile(io.BytesIO(b)) as z:
+              assert z.namelist()==[n];d=z.read(n)
+          assert len(d)==14592844 and hashlib.sha256(d).hexdigest()=='ef2115981ed70285fdc4a71804c3b62dadc7388dbbb1585505619aa061e49678'
+          (p/n).write_bytes(d)
+          print('PASS exact same held original Intel DMG raw bytes and ZIP; no rebuild')
+          PY
+          DMG="$RUNNER_TEMP/mac-held/MeTABolic-macos-x86_64-unsigned.dmg"
+          hdiutil verify "$DMG"
+          MOUNT="$RUNNER_TEMP/mac-genuine-mounted"; LAUNCH="$RUNNER_TEMP/mac-genuine-launch"
+          mkdir "$MOUNT" "$LAUNCH"
+          hdiutil attach -nobrowse -readonly -mountpoint "$MOUNT" "$DMG"
+          trap 'hdiutil detach "$MOUNT" >/dev/null 2>&1 || true' EXIT
+          ditto "$MOUNT/MeTABolic.app" "$LAUNCH/MeTABolic.app"
+          hdiutil detach "$MOUNT"; trap - EXIT
+          APP="$LAUNCH/MeTABolic.app"; BIN="$APP/Contents/MacOS/metabolic-sur"
+          test "$(stat -f %z "$BIN")" = 47926328
+          printf '%s  %s\n' dc8445259f188c1af8688f506f190937494a2f3c906d5bdb6b79d4fc67e271aa "$BIN" | shasum -a 256 -c -
+          lipo -archs "$BIN" | grep -Fx x86_64
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist" | grep -Fx com.somniel.metabolic
+          codesign -dvvv "$APP" 2>&1 || true
+          codesign -dvvv "$BIN" 2>&1 || true
+          spctl -a -vv "$APP" 2>&1 || true
+          echo "MAC_APP=$APP" >> "$GITHUB_ENV"
+          echo "MAC_BIN=$BIN" >> "$GITHUB_ENV"
+          echo "MAC_DMG=$DMG" >> "$GITHUB_ENV"
+          echo "MAC_ARCH=x86_64" >> "$GITHUB_ENV"
+      - name: Genuine real Intel signed cold delta, actual UI preference, two offline reopens
+        run: bash sur/desktop/verify-genuine-v2-macos.sh
+  arm:
+    runs-on: macos-26
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with: {node-version: '24'}
+      - name: Verify actual native arm64 (standard public macos-26 runner, no paid capacity)
+        run: |
+          test "$(uname -m)" = arm64
+          sw_vers; uname -m; sysctl -n hw.model
+          bash sur/desktop/read-genuine-macos-held-input.sh
+      - name: Build same exact native ARM source and held DMG, no Developer ID or notarization
+        id: package
+        run: bash sur/desktop/package-macos-proof.sh
+      - name: Native signed path/trust regression tests
+        run: cargo test --release --manifest-path sur/desktop-tauri/src-tauri/Cargo.toml -- --nocapture
+      - name: Actual ARM WKWebView cold signed update, real preference retained and two offline reopens
+        id: native
+        run: bash sur/desktop/verify-genuine-v2-macos.sh
+      - name: Hold exact ARM DMG and independent test status, never publish
+        if: always() && steps.package.conclusion == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: held-macos-genuine-arm64-${{ steps.native.conclusion }}-unsigned-dmg
+          path: ${{ runner.temp }}/metabolic-macos-output-arm64/MeTABolic-macos-arm64-unsigned.dmg
+          if-no-files-found: error
