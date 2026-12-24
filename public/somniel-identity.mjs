@@ -21,7 +21,7 @@ export class SomnielIdentity {
   async restoreWith(refresh){const gen=this.#generation;try{const data=await this.request('/auth/v1/token?grant_type=refresh_token',{refresh_token:refresh});if(gen!==this.#generation)return false;this.#set(data);return true;}catch(e){if(gen===this.#generation)this.clear();throw e;}}
   async exchangeCode(code,verifier){this.clear();const gen=this.#generation;const data=await this.request('/auth/v1/token?grant_type=pkce',{auth_code:code,code_verifier:verifier});if(gen!==this.#generation)throw Error('Sign-in cancelled.');this.#set(data);}
   get signedIn(){return !!this.#token;}
-  async providers(){const response=await this.fetcher(PROJECT+'/auth/v1/settings',{headers:{apikey:PUBLIC_KEY},cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(10000)});if(!response.ok)throw Error('Sign-in options could not be loaded.');const data=await response.json();return Object.fromEntries(SOCIAL_PROVIDERS.map(p=>[p,data.external?.[p]===true]));}
+  async providers(){const response=await this.fetcher(PROJECT+'/auth/v1/settings',{headers:{apikey:PUBLIC_KEY},cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(10000)});if(!response.ok)throw Error('Sign-in options could not be loaded.');const data=await response.json();if(!data?.external||typeof data.external!=='object'||Array.isArray(data.external)||SOCIAL_PROVIDERS.some(p=>Object.hasOwn(data.external,p)&&typeof data.external[p]!=='boolean'))throw Error('Sign-in options could not be loaded.');return Object.fromEntries(SOCIAL_PROVIDERS.map(p=>[p,data.external[p]===true]));}
   async request(path,body,token=null){
     const headers={apikey:PUBLIC_KEY,'Content-Type':'application/json'};
     if(token)headers.Authorization='Bearer '+token;
