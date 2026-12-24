@@ -24,8 +24,11 @@ jobs:
       # No checkout or code execution from the triggering workflow. The
       # recovery token cannot write contents, deploy Pages or read secrets.
       - name: Retry only an independently identified infrastructure failure
+        id: gate
         env:
           GH_TOKEN: ${{ github.token }}
+          SUR_V2_ENABLED: ${{ vars.SUR_CONTENT_V2_ENABLED }}
+          SUR_RECOVERY_ENABLED: ${{ vars.SUR_CONTENT_V2_RECOVERY_ENABLED }}
         shell: bash
         run: |
           python3 - <<'PY'
@@ -90,8 +93,79 @@ jobs:
           if (head != run['head_sha'] or latest['status'] != 'completed'
               or latest['run_attempt'] != run['run_attempt']):
               raise SystemExit('Superseded or already rerun; no action')
+          # With SUR v2 enabled, a targeted normal-release job rerun can
+          # reuse package artifacts from an older attempt. The signer MUST
+          # refuse that provenance. Dispatch one fresh run instead, after a
+          # durable reservation shared with bounded SUR timeout recovery.
+          if (run['name'] == 'Release qualification and Pages'
+              and os.environ.get('SUR_V2_ENABLED') == 'true'):
+              if os.environ.get('SUR_RECOVERY_ENABLED') != 'true':
+                  print('SUR v2 recovery is disabled; refuse partial release retry')
+                  raise SystemExit(0)
+              source = run['head_sha']
+              if (repo != 'marcusdhaynes/MeTABolic'
+                  or os.environ.get('GITHUB_REF') != 'refs/heads/main'
+                  or os.environ.get('GITHUB_REF_PROTECTED') != 'true'
+                  or os.environ.get('GITHUB_SHA') != source
+                  or not re.fullmatch('[a-f0-9]{40}', source)):
+                  raise SystemExit('Not exact protected main; no fresh dispatch')
+              normal = json.loads(api(f'{base}/actions/workflows/release.yml/runs?branch=main&per_page=1'))['workflow_runs']
+              if (len(normal) != 1 or normal[0]['id'] != run_id
+                  or normal[0]['run_attempt'] != run['run_attempt']
+                  or normal[0]['head_sha'] != source):
+                  raise SystemExit('Newer release exists; no fresh dispatch')
+              marker = f'sur-recovery-reserved-{source}'
+              reservations = json.loads(api(f'{base}/actions/artifacts?name={marker}&per_page=100'))
+              if reservations['total_count'] != 0 or reservations['artifacts']:
+                  print('Existing recovery reservation; do not dispatch again')
+                  raise SystemExit(0)
+              recovery = os.path.join(os.environ['RUNNER_TEMP'], 'sur-infra-recovery')
+              os.makedirs(recovery, exist_ok=True)
+              with open(os.path.join(recovery,'reservation.json'),'w') as receipt:
+                  json.dump({'source_sha':source,'origin_run':str(run_id),'origin_attempt':str(run['run_attempt']),'reserved':True,'reason':'normal-public-transport-timeout'},receipt)
+              with open(os.environ['GITHUB_OUTPUT'],'a') as outputs:
+                  outputs.write(f'fresh=true\nsource_sha={source}\norigin_id={run_id}\norigin_attempt={run["run_attempt"]}\n')
+              print('Qualified one fresh SUR release recovery; no targeted job rerun')
+              raise SystemExit(0)
           job_id = int(candidate['id'])
           print(f'Requesting targeted rerun of job {job_id}: {reason}; attempt {run["run_attempt"] + 1}/3', flush=True)
           api(f'{base}/actions/jobs/{job_id}/rerun', 'POST')
           print('Rerun requested; the original test must actually pass.')
           PY
+      - name: Persist one shared immutable SUR recovery reservation
+        if: steps.gate.outputs.fresh == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sur-recovery-reserved-${{ steps.gate.outputs.source_sha }}
+          path: ${{ runner.temp }}/sur-infra-recovery/reservation.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Dispatch one fresh normal release without reusing package artifacts
+        if: steps.gate.outputs.fresh == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ steps.gate.outputs.source_sha }}
+          ORIGIN_ID: ${{ steps.gate.outputs.origin_id }}
+          ORIGIN_ATTEMPT: ${{ steps.gate.outputs.origin_attempt }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = marcusdhaynes/MeTABolic
+          test "$GITHUB_REF" = refs/heads/main && test "$GITHUB_REF_PROTECTED" = true
+          [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ && "$ORIGIN_ID" =~ ^[0-9]+$ && "$ORIGIN_ATTEMPT" =~ ^[0-9]+$ ]]
+          test "$GITHUB_SHA" = "$SOURCE_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$SOURCE_SHA"
+          root="$RUNNER_TEMP/sur-infra-recovery"
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=main&per_page=1" --jq '.workflow_runs[0]' > "$root/latest.json"
+          test "$(jq -r .id "$root/latest.json")" = "$ORIGIN_ID"
+          test "$(jq -r .run_attempt "$root/latest.json")" = "$ORIGIN_ATTEMPT"
+          test "$(jq -r .head_sha "$root/latest.json")" = "$SOURCE_SHA"
+          test "$(jq -r .status "$root/latest.json")" = completed
+          marker="sur-recovery-reserved-$SOURCE_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" > "$root/reservation-list.json"
+          test "$(jq --arg marker "$marker" '[.artifacts[]|select(.name==$marker and .expired==false)]|length' "$root/reservation-list.json")" = 1
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$marker&per_page=100" > "$root/global-reservation-list.json"
+          test "$(jq .total_count "$root/global-reservation-list.json")" = 1
+          # Exactly one POST. Ambiguous response consumes reservation; no resend.
+          gh api --method POST --include "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/dispatches" -f ref=main > "$root/response.txt"
+          grep -Eq '^HTTP/[^ ]+ 204' "$root/response.txt" || { echo "Dispatch ambiguous; reservation consumed"; exit 1; }
+          echo "Fresh same-source normal release dispatch accepted; protected signer will independently qualify it"
