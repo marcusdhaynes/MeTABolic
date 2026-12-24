@@ -51,6 +51,10 @@ if [ "${#matches[@]}" -ne 1 ]; then
 export LD_LIBRARY_PATH="$APPDIR/usr/lib:$APPDIR/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 HOOK
   chmod 644 "$HOOKS/00-metabolic-exact-ld.sh"
+  # AppImage runtime extraction intentionally produces owner-only mode; normalize
+  # only this disposable AppDir for packaging by the official plugin.
+  chmod -R a+rX "$INSPECT/squashfs-root"
+  find "$INSPECT/squashfs-root" -type f -perm /6000 -exec chmod u-s,g-s {} +
   mapfile -t plugins < <(find "$HOME/.cache" -type f -name 'linuxdeploy-plugin-appimage*' 2>/dev/null)
   test "${#plugins[@]}" -ge 1
   PLUGIN="${plugins[0]}"
