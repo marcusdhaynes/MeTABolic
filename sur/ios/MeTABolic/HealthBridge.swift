@@ -35,9 +35,17 @@ final class HealthBridge: NSObject, WKScriptMessageHandler {
         return types
     }
 
+    private static func trusted(_ url: URL?) -> Bool {
+        guard let url = url else { return false }
+        return url.scheme == "sur" && url.host == "localhost" && url.port == nil &&
+            url.user == nil && url.password == nil
+    }
+
     func userContentController(_ controller: WKUserContentController,
                                didReceive message: WKScriptMessage) {
-        guard let body = message.body as? [String: Any],
+        guard message.frameInfo.isMainFrame, Self.trusted(message.frameInfo.request.url),
+              Self.trusted(webView?.url),
+              let body = message.body as? [String: Any],
               let id = body["id"] as? String,
               let method = body["method"] as? String else { return }
         let args = body["args"] as? [String: Any] ?? [:]
@@ -78,7 +86,8 @@ final class HealthBridge: NSObject, WKScriptMessageHandler {
             withJSONObject: [json])) ?? Data(), encoding: .utf8) ?? "\"\""
         let arg = String(quotedJson.dropFirst().dropLast())
         DispatchQueue.main.async { [weak self] in
-            self?.webView?.evaluateJavaScript(
+            guard let view = self?.webView, Self.trusted(view.url) else { return }
+            view.evaluateJavaScript(
                 "window.__surHealthResolve(\(quotedId),\(arg))", completionHandler: nil)
         }
     }
