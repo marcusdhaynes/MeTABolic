@@ -48,7 +48,8 @@ jobs:
           grep -Fq "name=\"metabolic-build\" content=\"$SOURCE_SHA\"" "$root/live.html"
           job_id="$(jq -r '[.[]|select(.name=="Publish qualified MeTABolic app-scoped v2 content" and .conclusion=="failure")]|if length==1 then .[0].id else empty end' "$root/jobs.json")"
           [[ "$job_id" =~ ^[0-9]+$ ]]
-          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job_id/logs" > "$root/publisher.log"
+          # GitHub CLI may reject ANSI escapes; capture strictly as data, never print.
+          gh api --allow-escape-sequences "repos/$GITHUB_REPOSITORY/actions/jobs/$job_id/logs" > "$root/publisher.log"
           # Require exact thrown error from the named failed wait step; never execute or print logs.
           grep -Fq 'Error: central pull signer result timed out; prior feed remains untouched' "$root/publisher.log"
           fetch_history() {
