@@ -1,0 +1,112 @@
+name: Independent immutable held MeTABolic 200435 APK audit
+on:
+  push:
+    branches: [verify/metabolic-audit-anatomy-200435]
+    paths: ['.github/workflows/audit-metabolic-anatomy-200435.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    if: github.repository == 'marcusdhaynes/MeTABolic' && github.ref == 'refs/heads/verify/metabolic-audit-anatomy-200435'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CANDIDATE: ffafa2227a498c533f08ea7e773bd9374e2a56d7
+      APK_SHA: 713f47417c134d05a778b7140615386fede4a357fde28717c9da0229479c726e
+      CERT_SHA: 324a91539cc282d682124b59cdb78e2a58e0be1552946a8d5ec2c073772db28e
+      PIN: MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXV8TJ1SgOPkgouYQIo69wVa5W88suuSOtl/JAbCqVMMJ3yrAzGnSF+K/ZuZAk4fWzHRdHD63zQ/jhatnwZpb+Q==
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ffafa2227a498c533f08ea7e773bd9374e2a56d7
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - name: Independently verify exact metadata and re-download immutable raw artifact ZIP
+        run: |
+          set -euo pipefail
+          mkdir -p held
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          base="repos/$GITHUB_REPOSITORY"
+          gh api "$base/actions/runs/51584363345" > held/run.json
+          gh api "$base/actions/jobs/159433971506" > held/job.json
+          gh api "$base/actions/artifacts/17767133943" > held/artifact.json
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 11275304 --header "Authorization: Bearer $GH_TOKEN" --header 'Accept: application/vnd.github+json' "https://api.github.com/$base/actions/artifacts/17767133943/zip" --output held/original.zip
+          python3 - <<'PY'
+          import os,pathlib,json,hashlib,zipfile,stat
+          p=pathlib.Path('held'); sha=lambda b:hashlib.sha256(b).hexdigest()
+          r=json.loads((p/'run.json').read_text());j=json.loads((p/'job.json').read_text());a=json.loads((p/'artifact.json').read_text());b=(p/'original.zip').read_bytes()
+          assert r['id']==51584363345 and r['head_sha']==os.environ['CANDIDATE'] and r['status']=='completed' and r['conclusion']=='success'
+          assert j['id']==159433971506 and j['run_id']==r['id'] and j['conclusion']=='success'
+          for n in ['Verify frozen native code and exact authenticated factory','Require exactly existing public app-specific content pin','Build exact candidate through existing permanent app signing route only','Verify every exact APK factory byte and monotonic existing identity']:
+              assert any(x['name']==n and x['conclusion']=='success' for x in j['steps'])
+          assert a['id']==17767133943 and a['name']=='MeTABolic-full-anatomy-authenticated-factory-UNQUALIFIED-held' and a['workflow_run']['id']==r['id'] and a['workflow_run']['head_sha']==os.environ['CANDIDATE'] and not a['expired']
+          assert a['size_in_bytes']==len(b)==11275304 and a['digest']=='sha256:'+sha(b)=='sha256:d2a423ce4bfca174dbf4608b39c995f32c5e30d81a4f9f94deb8e19d3e50d2cf'
+          with zipfile.ZipFile(p/'original.zip') as z:
+              xs=z.infolist();assert len(xs)==1 and xs[0].filename=='app-release.apk' and not xs[0].is_dir() and not stat.S_ISLNK(xs[0].external_attr>>16) and xs[0].file_size==11571318
+              apk=z.read(xs[0])
+          assert len(apk)==11571318 and sha(apk)==os.environ['APK_SHA']
+          (p/'app-release.apk').write_bytes(apk)
+          print('PASS immutable original ZIP / raw APK',len(b),sha(b),len(apk),sha(apk))
+          PY
+      - name: Independently verify exact APK permanent signer, Android identity, and compiled public pin
+        run: |
+          set -euo pipefail
+          bin="$ANDROID_HOME/build-tools/35.0.0"
+          test -x "$bin/apksigner" || "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
+          "$bin/apksigner" verify --verbose --print-certs held/app-release.apk > held/signers.txt
+          grep -F "Verified using v2 scheme (APK Signature Scheme v2): true" held/signers.txt
+          grep -F "Verified using v3 scheme (APK Signature Scheme v3): true" held/signers.txt
+          grep -iF "certificate SHA-256 digest: $CERT_SHA" held/signers.txt
+          "$bin/aapt" dump badging held/app-release.apk > held/badging.txt
+          grep -F "package: name='com.somniel.metabolic' versionCode='200435'" held/badging.txt
+          printf %s "$PIN" | base64 -d > held/pin.der
+          echo 'c89c840d0abe2292058531e725476758aae704fef5d182365213091e362483aa  held/pin.der' | sha256sum -c -
+          python3 - <<'PY'
+          import os,zipfile,re
+          with zipfile.ZipFile('held/app-release.apk') as z:
+              dex=[z.read(n) for n in z.namelist() if re.fullmatch(r'classes[0-9]*\.dex',n)]
+              assert dex and any(os.environ['PIN'].encode() in x for x in dex)
+              for v in ['metabolic-sur-2026-1','metabolic-565bfc102809e99e-1000376','https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.json']:
+                  assert any(v.encode() in x for x in dex),v
+          print('PASS exact APK DEX embeds existing app-content pin, authenticated factory identity and exact update endpoint')
+          PY
+      - name: Independently authenticate archived public factory manifest and all 51 embedded original objects
+        run: |
+          set -euo pipefail
+          url='https://marcusdhaynes.github.io/MeTABolic/sur-v2/releases/metabolic-565bfc102809e99e-1000376.json'
+          curl --fail --silent --show-error --proto '=https' --max-time 60 --max-filesize 262144 "$url" -o held/factory.json
+          echo '26ed9bd9551b7edda0e83e23be23021a0f04bea1d7677f9e2cbb75fd777cb610  held/factory.json' | sha256sum -c -
+          node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          import {verify,canonical} from './sur/shared/sur.mjs';
+          const raw=readFileSync('held/factory.json','utf8'),m=JSON.parse(raw);
+          if(canonical(m)!==raw||!verify(m,{'metabolic-sur-2026-1':process.env.PIN})||m.schemaVersion!==2||m.appId!=='metabolic'||m.releaseId!=='metabolic-565bfc102809e99e-1000376'||m.buildNumber!==1000376||m.blobBaseUrl!=='https://marcusdhaynes.github.io/MeTABolic/sur-v2/objects/'||m.entrypoint!=='index.html'||m.files.length!==51||m.totalSizeBytes!==34367436)throw Error('factory authentication or exact identity');
+          console.log('PASS exact public archived authenticated 1000376 ECDSA signature and canonical manifest');
+          JS
+          python3 - <<'PY'
+          import re,json,hashlib,zipfile
+          m=json.load(open('held/factory.json'));sha=lambda b:hashlib.sha256(b).hexdigest()
+          files={}; total=0
+          with zipfile.ZipFile('held/app-release.apk') as z:
+              names=[n for n in z.namelist() if n.startswith('assets/www/') and not n.endswith('/')]
+              expected={'assets/www/'+x['path'] for x in m['files']}
+              assert len(names)==len(set(names))==len(expected)==51 and set(names)==expected
+              for f in m['files']:
+                  n=f['path']; assert re.fullmatch(r'[A-Za-z0-9_. -]+(/[A-Za-z0-9_. -]+)*',n) and all(not (v.startswith('.') or v.endswith('.')) for v in n.split('/'))
+                  b=z.read('assets/www/'+n);assert len(b)==f['sizeBytes'] and sha(b)==f['sha256'],n
+                  files[n]=b;total+=len(b)
+          assert total==m['totalSizeBytes']==34367436
+          engine=[n for n in files if re.fullmatch(r'anatomy-engine-release-[a-f0-9]{16}\.mjs',n)]
+          ui=[n for n in files if re.fullmatch(r'fitness-ui-release-[a-f0-9]{16}\.mjs',n)]
+          assert len(engine)==len(ui)==1
+          assert len(files['anatomy-surface.glb'])==4357304 and sha(files['anatomy-surface.glb'])=='ce9859de013c2ee9713dbe3158275208b57be1b4ff31957eca87195b991c0ab1'
+          assert len(files[engine[0]])==577611 and sha(files[engine[0]])=='25af76c87d9174f9846ea385d7afabf447710e1e3ff1cebedf554134da1e4748'
+          assert engine[0].encode() in files[ui[0]]
+          assert {'anatomy-vocabulary.json','anatomy-licenses.txt'}.issubset(files)
+          assert b'name="metabolic-build" content="1dac8f72956843956ea64b76178ab972b80d4f36"' in files['index.html']
+          print('PASS all 51 exact expected signed public archived objects,',total,'B; original GLB/engine/vocabulary/license/coherent versioned imports/source marker')
+          PY
+          echo 'PASS independent immutable Android APK audit; no signing, rebuild, release, or catalog changes'
