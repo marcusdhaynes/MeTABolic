@@ -1,0 +1,61 @@
+name: Held macOS native architecture SUR package and runtime qualification
+on:
+  push:
+    branches: [verify/metabolic-desktop-v2-macos]
+permissions:
+  contents: read
+concurrency:
+  group: held-metabolic-macos-proof
+  cancel-in-progress: true
+jobs:
+  verified-input:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - run: |
+          node sur/desktop/prepare-v2-proof-bundle.mjs
+          tar -czf sur/dist/sur-bundle.tar.gz -C sur/dist/proof-bundle .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-signed-predecessor-factory
+          path: sur/dist/sur-bundle.tar.gz
+          if-no-files-found: error
+  native:
+    needs: verified-input
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            arch: arm64
+          - os: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - name: Require real native architecture
+        run: |
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          sw_vers; uname -m; sysctl -n hw.model
+      - uses: actions/download-artifact@v4
+        with: {name: macos-signed-predecessor-factory, path: sur/dist}
+      - name: Unsigned native app and single DMG build with exact extracted binary
+        shell: bash
+        run: bash sur/desktop/package-macos-proof.sh
+      - name: Verify pinned manifest/signature and local origin rules
+        shell: bash
+        run: cargo test --release --manifest-path sur/desktop-tauri/src-tauri/Cargo.toml
+      - name: Native bundle entry, offline and actual bounded signed update
+        shell: bash
+        run: bash sur/desktop/verify-v2-macos.sh
+      - name: Save held native DMG only, no release or notarization
+        uses: actions/upload-artifact@v4
+        with:
+          name: held-metabolic-macos-${{ matrix.arch }}-unsigned-dmg
+          path: ${{ runner.temp }}/metabolic-macos-output-${{ matrix.arch }}/MeTABolic-macos-${{ matrix.arch }}-unsigned.dmg
+          if-no-files-found: error
