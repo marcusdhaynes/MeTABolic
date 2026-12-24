@@ -30,7 +30,8 @@ jobs:
           assert call['permissions']=={'contents':'read','actions':'read'} and 'secrets' not in call
           assert set(call['with'])=={'fresh_id','fresh_attempt','source_sha','recovery_run_id','recovery_receipt_id'}
           assert w['permissions']=={'contents':'read','actions':'read'}
-          assert w['concurrency']['group']=='metabolic-signer-wakeup-${{ inputs.fresh_id || github.event.workflow_run.id }}-${{ inputs.fresh_attempt || github.event.workflow_run.run_attempt }}'
+          expected_group='metabolic-signer-wakeup-'+chr(36)+'{{ inputs.fresh_id || github.event.workflow_run.id }}-'+chr(36)+'{{ inputs.fresh_attempt || github.event.workflow_run.run_attempt }}'
+          assert w['concurrency']['group']==expected_group
           assert w['concurrency']['cancel-in-progress'] is False
           assert w['jobs']['wake']['environment']=='sur-dispatch-metabolic'
           assert 'environment' not in w['jobs']['wait-for-immutable-request']
