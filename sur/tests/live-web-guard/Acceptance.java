@@ -31,6 +31,7 @@ public final class Acceptance extends Instrumentation {
   File slot=new File(new File(new File(c.getFilesDir(),"sur-v2"),"slots"),id);ok(!slot.exists()&&slot.mkdirs(),"old synthetic profile not empty/slot failure");
   JSONArray files=m.getJSONArray("files");for(int i=0;i<files.length();i++){JSONObject f=files.getJSONObject(i);String rel=f.getString("path"),digest=f.getString("sha256");ok(!rel.startsWith("/")&&!rel.contains("\\")&&!Arrays.asList(rel.split("/")).contains(".."),"unsafe signed path");byte[] b=bytes("prior/objects/"+digest);ok(b.length==f.getInt("sizeBytes")&&sha(b).equals(digest),"old object digest");File out=new File(slot,rel);out.getParentFile().mkdirs();Files.write(out.toPath(),b);}
   Files.write(new File(slot,".sur-manifest.json").toPath(),manifest);
+  ok(new File(slot,".complete").createNewFile(),"fixture completeness marker");
   Class<?> u=Class.forName("com.somniel.sur.metabolic.SurUpdater");Object updater=u.getConstructor(Context.class).newInstance(c);java.lang.reflect.Method v=u.getDeclaredMethod("verifiedSlot",String.class);v.setAccessible(true);ok(v.invoke(updater,id)!=null,"native verified old slot refused");ok(!p.contains("provisional"),"unexpected old pending");ok(p.edit().putString("current",id).putInt("buildNumber",m.getInt("buildNumber")).putLong("lastCheck",System.currentTimeMillis()).commit(),"seed fixture old real signed archive");
   log("Baseline old archive exact public/history digest, all object hashes and actual retail native verifier PASS (fixture seed; not claimed network staging)");
  }
