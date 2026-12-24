@@ -19,9 +19,9 @@ jobs:
       - name: Verify shell parse and exact one-shot reservation
         run: |
           python3 - <<'PY'
-          import pathlib,textwrap,subprocess
+          import pathlib,subprocess,yaml
           p=pathlib.Path('.github/workflows/recover-infrastructure.yml')
-          shell=textwrap.dedent(p.read_text().split('      - name: Dispatch one fresh normal release without reusing package artifacts',1)[1].split('        run: |\n',1)[1])
+          d=yaml.safe_load(p.read_text()); shell=next(s['run'] for s in d['jobs']['recover']['steps'] if s.get('id')=='dispatch')
           subprocess.run(['bash','-n'],input=shell,text=True,check=True)
           assert shell.count('/actions/workflows/release.yml/dispatches')==1
           assert 'global-reservation-list.json' in shell and 'total_count' in shell
