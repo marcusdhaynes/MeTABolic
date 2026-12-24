@@ -1,0 +1,59 @@
+name: MeTABolic real catalog determinism qualification
+on:
+  push:
+    branches: [verify/metabolic-catalog-determinism]
+  pull_request:
+    branches: [main]
+    paths: ['scripts/global_foods.py', '.github/workflows/verify-metabolic-catalog-determinism.yml']
+permissions:
+  contents: read
+jobs:
+  catalog:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {persist-credentials: false}
+      - name: Two actual fresh production catalog generations with distinct Python hash seeds
+        run: |
+          set -euo pipefail
+          PYTHONHASHSEED=17 python3 scripts/catalog.py
+          cp public/catalog.json "$RUNNER_TEMP/catalog17.json"
+          cp public/exercises.json "$RUNNER_TEMP/exercises17.json"
+          PYTHONHASHSEED=83 python3 scripts/catalog.py
+          cmp "$RUNNER_TEMP/catalog17.json" public/catalog.json
+          cmp "$RUNNER_TEMP/exercises17.json" public/exercises.json
+          sha256sum "$RUNNER_TEMP/catalog17.json" public/catalog.json "$RUNNER_TEMP/exercises17.json" public/exercises.json
+      - name: Verify unchanged real signed data and exact prior delta accounting
+        run: |
+          python3 - <<'PY'
+          import urllib.request,hashlib,json,pathlib
+          base='https://marcusdhaynes.github.io/MeTABolic/sur-v2/'
+          def sha(b):return hashlib.sha256(b).hexdigest()
+          def download(url,expected,limit):
+              with urllib.request.urlopen(url,timeout=90) as response:
+                  assert response.status==200 and response.geturl()==url
+                  b=response.read(limit+1)
+              assert 0<len(b)<=limit and sha(b)==expected
+              return b
+          old=json.loads(download(base+'releases/metabolic-ee900ae2b9b72006-1000367.json','5dea64d8b0b5185a992b542d1230954fda5911120ac44c3e1fa3f4ae0af973f4',262144))
+          current=json.loads(download(base+'releases/metabolic-cfde8468df5918af-1000369.json','82199ad200d2e7c64c2b8389277aba07a032a0e8e26e80a4443999ef79f59841',262144))
+          assert old['appId']==current['appId']=='metabolic'
+          priorfiles={f['sha256'] for f in old['files']}
+          delta={f['sha256']:f for f in current['files'] if f['sha256'] not in priorfiles}
+          catalog=next(f for f in current['files'] if f['path']=='catalog.json')
+          historic=download(base+'objects/'+catalog['sha256'],catalog['sha256'],catalog['sizeBytes'])
+          fresh=pathlib.Path('public/catalog.json').read_bytes()
+          old_doc=json.loads(historic); new_doc=json.loads(fresh)
+          assert new_doc==old_doc, 'Actual provider or semantic data changed; cannot claim a serialization-only generation'
+          unchanged=hashlib.sha256(fresh).hexdigest()
+          assert len(new_doc['items'])==42136 and len(new_doc['taxonomy'])==14992
+          assert len(fresh)==catalog['sizeBytes']
+          print('PASS exact full new generation parsed equality with genuine signed 1000369',len(new_doc['items']),'items',len(new_doc['taxonomy']),'taxonomy; canonical deterministic SHA',unchanged)
+          # Both freshly generated files are byte-identical. No catalog object is
+          # missing between repeated generation when provider data stays equal.
+          assert sum(f['sizeBytes'] for f in delta.values())==25900419
+          otherbytes=sum(f['sizeBytes'] for f in delta.values() if f['path']!='catalog.json')
+          assert otherbytes==932699 and otherbytes<=2*1024*1024
+          print('Observed exact 1000367 to 1000369 prior delta 25,900,419 B; identical regenerated catalog removes 24,967,720 B, leaving observed equivalent shell delta estimate',otherbytes,'B. First deterministic catalog transition still new object; actual future updates depend on substantive provider changes.')
+          PY
