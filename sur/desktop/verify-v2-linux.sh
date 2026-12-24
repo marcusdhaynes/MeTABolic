@@ -3,7 +3,7 @@ set -euo pipefail
 export XDG_DATA_HOME="$RUNNER_TEMP/metabolic-unix-proof-data"
 export XDG_CACHE_HOME="$RUNNER_TEMP/metabolic-unix-proof-cache"
 export XDG_CONFIG_HOME="$RUNNER_TEMP/metabolic-unix-proof-config"
-export WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1 GDK_BACKEND=x11
+export WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1 GDK_BACKEND=x11 GTK_ACCESSIBILITY=1 NO_AT_BRIDGE=0
 ROOT="$XDG_DATA_HOME/com.somniel.metabolic/sur-v2-desktop"
 test ! -e "$ROOT"
 node sur/desktop/seed-v2-proof-cache.mjs "$ROOT"
@@ -27,6 +27,7 @@ launch(){ "$@" >/tmp/metabolic-v2-app.log 2>&1 & APP=$!
 }
 close(){ xdotool windowclose "$WID"; for i in $(seq 1 15); do if ! kill -0 "$APP" 2>/dev/null; then wait "$APP"; APP=''; return; fi; sleep 1; done; echo "App failed normal close"; exit 1; }
 launch "$EXE"
+/usr/bin/python3 sur/desktop/verify-v2-linux-preference.py seed
 for i in $(seq 1 150); do
   if [ -f "$ROOT/state.json" ] && jq -e --arg r "$RELEASE" '.pending.id==$r and .pending.booted==false' "$ROOT/state.json" >/dev/null; then break; fi
   if [ -f "$ROOT/check-outcome.json" ]; then cat "$ROOT/check-outcome.json"; echo; fi
@@ -39,8 +40,9 @@ printf '%s  %s\n' '22ea233e21bfa4e9a3925d20cf4a87b60d60dcbd81ffec58386dcb652563b
 close
 # Native app only, no external access: separate network namespace; same
 # runner UID and X11 socket. Never modifies the host runner network policy.
-offline(){ sudo --preserve-env=DISPLAY,XAUTHORITY,XDG_DATA_HOME,XDG_CACHE_HOME,XDG_CONFIG_HOME,WEBKIT_DISABLE_DMABUF_RENDERER,LIBGL_ALWAYS_SOFTWARE,GDK_BACKEND,DBUS_SESSION_BUS_ADDRESS unshare --net -- bash -c 'ip link set lo up; ip route; exec runuser -u "$1" -- "$2"' _ "$USER" "$EXE"; }
+offline(){ sudo --preserve-env=DISPLAY,XAUTHORITY,XDG_DATA_HOME,XDG_CACHE_HOME,XDG_CONFIG_HOME,WEBKIT_DISABLE_DMABUF_RENDERER,LIBGL_ALWAYS_SOFTWARE,GDK_BACKEND,DBUS_SESSION_BUS_ADDRESS,GTK_ACCESSIBILITY,NO_AT_BRIDGE unshare --net -- bash -c 'ip link set lo up; ip route; exec runuser -u "$1" -- "$2"' _ "$USER" "$EXE"; }
 launch offline
+/usr/bin/python3 sur/desktop/verify-v2-linux-preference.py retain
 for i in $(seq 1 60); do
  if jq -e --arg r "$RELEASE" '.current==$r and .pending==null' "$ROOT/state.json" >/dev/null; then break; fi
  sleep 1
@@ -48,6 +50,7 @@ done
 jq -e --arg r "$RELEASE" '.current==$r and .pending==null' "$ROOT/state.json"
 close
 launch offline
+/usr/bin/python3 sur/desktop/verify-v2-linux-preference.py retain
 jq -e --arg r "$RELEASE" '.current==$r and .pending==null' "$ROOT/state.json"
 close
-echo "PASS actual native Linux window, real signed live receipt plus missing object, offline first-render commit and repeat reopen. Cache seeded; not full cold-download or profile persistence proof."
+echo "PASS actual native Linux window, real signed live receipt plus missing object, offline first-render commit and repeat reopen. Cache seeded; not full cold-download proof. Actual native measurement preference restored twice offline."
