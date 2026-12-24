@@ -1,0 +1,30 @@
+name: MeTABolic legacy APK notice channel isolation
+on:
+  push:
+    branches: [verify/sur-legacy-update-toast-guard]
+permissions:
+  contents: read
+jobs:
+  source-guard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '22'
+      - name: Existing protected release workflow and unrelated source unchanged
+        run: |
+          set -euo pipefail
+          bad=$(git diff --name-only ec715eeb8db0674f5cb595d43c15011ed2f97e4d HEAD | grep -vE '^(public/updates\.mjs|tests/sur-legacy-updates\.test\.mjs|scripts/verify-sur-legacy-updates-browser\.mjs|\.github/workflows/verify-sur-legacy-update-toast-guard\.yml)$' || true)
+          test -z "$bad"
+          node --check public/updates.mjs
+          node --test tests/sur-legacy-updates.test.mjs
+      - name: Reproduce old banner then verify corrected actual Chromium DOM and request guard
+        run: |
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1
+          npx playwright install --with-deps chromium --only-shell
+          node scripts/verify-sur-legacy-updates-browser.mjs
