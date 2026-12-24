@@ -1,0 +1,71 @@
+name: Publish exact qualified transparent-status MeTABolic Android SUR APK
+on:
+  push:
+    branches: [verify/metabolic-publish-transparent-status-android]
+    paths: ['.github/workflows/sur-publish-transparent-status-android.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  publish:
+    if: github.repository == 'marcusdhaynes/MeTABolic' && github.ref == 'refs/heads/verify/metabolic-publish-transparent-status-android'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: android-sur-v2-200418
+      APK_SHA: 2aec67e33b03c4cfea7a32698650ffc9457155f8f5c7d612d6bb32997d373b9a
+      CERT_SHA: 324a91539cc282d682124b59cdb78e2a58e0be1552946a8d5ec2c073772db28e
+      SOURCE_SHA: 67ba597ecdc59e201d52899e90261e7dab795c9b
+      WEB_SOURCE_SHA: ec715eeb8db0674f5cb595d43c15011ed2f97e4d
+    steps:
+      - name: Verify exact immutable Android and automatic publication proofs
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51472033663" | jq -e '.head_sha=="2df4a6fb17430ebdcc1a804b68e8eceba6b343d6" and .conclusion=="success" and .status=="completed" and .event=="push"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51477360833" | jq -e --arg sha "$WEB_SOURCE_SHA" '.head_sha==$sha and .conclusion=="success" and .status=="completed" and .event=="push"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51477381964" | jq -e --arg sha "$WEB_SOURCE_SHA" '.head_sha==$sha and .conclusion=="success" and .status=="completed" and .event=="workflow_run"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51477381964/jobs?per_page=100" | jq -e '[.jobs[]|select(.name=="wake" and .conclusion=="success")]|length==1'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51495682861" | jq -e --arg sha "$SOURCE_SHA" '.head_sha==$sha and .conclusion=="success" and .status=="completed" and .event=="push"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/159141915196" | jq -e '.conclusion=="success" and ([.steps[]|select(.name=="Android 14 exact transparent status-bar APK layout and same-signer migration" and .conclusion=="success")]|length)==1 and ([.steps[]|select(.name=="Android 16 exact same APK transparent status-bar safe-area and same-signer migration" and .conclusion=="success")]|length)==1'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17731464102" | jq -e --arg sha "$SOURCE_SHA" '.name=="MeTABolic-transparent-status-v2-qualified-held" and .workflow_run.id==51495682861 and .workflow_run.head_sha==$sha and .size_in_bytes==5274049 and .expired==false and .digest=="sha256:4a912c87ddca3807211dbcf4d0842d1daff96c94700653dee4fa80f3baacb809"'
+      - uses: actions/download-artifact@v4
+        with:
+          name: MeTABolic-transparent-status-v2-qualified-held
+          run-id: 51495682861
+          github-token: ${{ github.token }}
+          path: held-apk
+      - name: Verify exact APK bytes existing publisher certificate and package
+        run: |
+          set -euo pipefail
+          echo "$APK_SHA  held-apk/app-release.apk" | sha256sum -c -
+          bin="$ANDROID_HOME/build-tools/35.0.0"
+          test -x "$bin/apksigner" || "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
+          "$bin/apksigner" verify --verbose --print-certs held-apk/app-release.apk > "$RUNNER_TEMP/apk-qualification.txt"
+          grep -F "Signer #1 certificate SHA-256 digest: $CERT_SHA" "$RUNNER_TEMP/apk-qualification.txt"
+          grep -F "Verified using v2 scheme (APK Signature Scheme v2): true" "$RUNNER_TEMP/apk-qualification.txt"
+          grep -F "Verified using v3 scheme (APK Signature Scheme v3): true" "$RUNNER_TEMP/apk-qualification.txt"
+          test "$(stat -c %s held-apk/app-release.apk)" = 5552811
+          "$bin/aapt" dump badging held-apk/app-release.apk > "$RUNNER_TEMP/package.txt"
+          grep -F "package: name='com.somniel.metabolic' versionCode='200418'" "$RUNNER_TEMP/package.txt"
+          mkdir -p dist
+          cp held-apk/app-release.apk dist/MeTABolic-Android-SUR.apk
+          echo "$APK_SHA  dist/MeTABolic-Android-SUR.apk" | sha256sum -c -
+      - name: Create separate verified draft and publish exact APK without changing native fallback
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Tag already has a release; refuse replacement"; exit 1; fi
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then echo "Tag already exists; refuse replacement"; exit 1; fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --draft --latest=false --title "MeTABolic Android SUR v2 (200418)" --notes "Permanent publisher-signed Android container; package com.somniel.metabolic, versionCode 200418. Transparent adaptive Android status bar continues the app theme background with readable system indicators, titleless controls remain safely inset. Light, Forest and Calm screenshot and same-signer in-place upgrade from public 200408 passed on Android 14 and 16, preserving diary, preferences, original installation, authentic signed offline content and automatic content updates. Signed content updates remain automatic. Prior releases remain available. SHA-256: $APK_SHA" dist/MeTABolic-Android-SUR.apk
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,assets | jq -e '.isDraft and ([.assets[]|select(.name=="MeTABolic-Android-SUR.apk" and .size==5552811)]|length)==1'
+          mkdir -p verify
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern MeTABolic-Android-SUR.apk --dir verify
+          echo "$APK_SHA  verify/MeTABolic-Android-SUR.apk" | sha256sum -c -
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets | jq -e '(.isDraft==false) and (.isPrerelease==false) and ([.assets[]|select(.name=="MeTABolic-Android-SUR.apk" and .size==5552811)]|length)==1'
+          curl --fail --location --retry 3 --silent --show-error "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/MeTABolic-Android-SUR.apk" -o "$RUNNER_TEMP/verified-public.apk"
+          echo "$APK_SHA  $RUNNER_TEMP/verified-public.apk" | sha256sum -c -
+          echo "Exact qualified permanently signed APK is now public"
