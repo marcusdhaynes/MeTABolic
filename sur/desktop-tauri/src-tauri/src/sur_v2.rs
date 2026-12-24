@@ -120,6 +120,7 @@ impl Store{
   if !safe_id(&state.install_id)||state.current.as_deref().is_some_and(|s|!safe_id(s))||state.previous.as_deref().is_some_and(|s|!safe_id(s))||state.pending.as_ref().is_some_and(|x|!safe_id(&x.id)){return Err("state-policy".into())}
   let mut s=Self{root,factory,factory_id,factory_files,state,_lock:lock};if !p.exists(){s.save()?}Ok(s)
  }
+ pub fn cancelled_retry(&mut self){self.state.last_check=now().saturating_sub(SIX_HOURS-60_000);let _=self.save();}
  pub fn diagnostic(&self,outcome:&str,budget:u64){let _=atomic(&self.root.join("check-outcome.json"),&serde_json::to_vec(&json!({"result":outcome,"budget":budget})).unwrap_or_default());}
  fn save(&mut self)->R<()>{atomic(&self.root.join("state.json"),&serde_json::to_vec(&self.state).map_err(err)?)}
  pub fn begin_boot(&mut self)->R<Boot>{
