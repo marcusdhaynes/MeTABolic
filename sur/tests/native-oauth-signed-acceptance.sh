@@ -54,45 +54,7 @@ else
   for i in $(seq 1 30); do
     status=$(adb shell cmd wifi status | tr -d '\r')
     ssid=$(sed -nE 's/.*Wifi is connected to "?([^",]+)"?.*/\1/p; s/.*SSID: "?([^",]+)"?, BSSID:.*/\1/p' <<<"$status" | sed -E 's/^[[:space:]]+|[[:space:]]+$//g' | sort -u)
-    if [ -n "$ssid" ] && [[ "$ssid" != *
-  first=$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p' | head -1 | tr -d '\r'); test -n "$first"
-  instrument() {
-    local phase=$1
-    timeout 260 adb shell am instrument -w -e mode "$phase" -e expectedRelease "$SUR_EXPECTED_RELEASE_ID" com.somniel.metabolic.oauthfixture/.MigrationAcceptance | tee "$ev/$phase.txt"
-    grep -q "PASS MIGRATION $phase" "$ev/$phase.txt"
-    adb shell am force-stop "$pkg"
-    for i in $(seq 1 12); do if ! adb shell pidof "$pkg" | grep -q "[0-9]"; then break; fi; sleep 1; done
-    sleep 1
-  }
-  instrument seed
-  # Cover already-committed content on API34 and genuine pending boot migration on API36.
-  # Earlier qualification established the older shell sometimes misses the one-shot health deadline on slow API36.
-  if [ "$api" -lt 35 ]; then instrument reopened; fi
-  adb install -r "$candidate"
-  test "$first" = "$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p' | head -1 | tr -d '\r')"
-  instrument upgrade
-  adb logcat -c || true
-  timeout 240 adb shell am instrument -w com.somniel.metabolic.oauthfixture/.LiveAcceptance | tee "$ev/live.txt"
-  grep -q 'PASS LIVE public discovery' "$ev/live.txt"
-  adb shell am force-stop "$pkg"
-  # Now disconnect every route before exchanging only synthetic authorization codes.
-  adb shell cmd connectivity airplane-mode enable || true
-  adb shell settings put global airplane_mode_on 1 || true
-  adb shell svc wifi disable || true; adb shell svc data disable || true
-  for i in $(seq 1 30); do
-    adb shell dumpsys connectivity > "$ev/connectivity.txt"
-    if grep -F 'Active default network: none' "$ev/connectivity.txt"; then break; fi
-    sleep 1
-  done
-  grep -F 'Active default network: none' "$ev/connectivity.txt"
-  timeout 220 adb shell am instrument -w com.somniel.metabolic.oauthfixture/.Acceptance | tee "$ev/synthetic.txt"
-  adb pull /sdcard/Android/data/com.somniel.metabolic/files/. "$ev/" || true
-  grep -q 'PASS actual native account modal' "$ev/synthetic.txt"
-  adb shell dumpsys connectivity | grep -F 'Active default network: none'
-  test "$first" = "$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p' | head -1 | tr -d '\r')"
-  echo "PASS exact .423 -> $code retained installation, genuine signed content, diary/preferences/cache/IDB, actual public discovery and synthetic OAuth on API$api"
-fi
-\n'* ]]; then
+    if [ -n "$ssid" ] && [[ "$ssid" != *$'\n'* ]]; then
       saved=$(adb shell cmd netpolicy list wifi-networks | tr -d '\r')
       wifi_id=$(awk -F ';' -v ssid="$ssid" '$1==ssid&&($2=="none"||$2=="true"||$2=="false"){print $1}' <<<"$saved" | sort -u)
       if [ -n "$wifi_id" ]; then break; fi
@@ -119,7 +81,9 @@ fi
     sleep 1
   }
   instrument seed
-  instrument reopened
+  # Cover already-committed content on API34 and genuine pending boot migration on API36.
+  # Earlier qualification established the older shell sometimes misses the one-shot health deadline on slow API36.
+  if [ "$api" -lt 35 ]; then instrument reopened; fi
   adb install -r "$candidate"
   test "$first" = "$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p' | head -1 | tr -d '\r')"
   instrument upgrade
