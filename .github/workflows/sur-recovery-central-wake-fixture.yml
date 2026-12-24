@@ -1,0 +1,61 @@
+name: MeTABolic held recovery central wake policy fixtures
+on:
+  push:
+    branches: [verify/metabolic-recovery-central-wake]
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with: {node-version: '24'}
+      - name: Pure recovery and existing wake policy regression tests, no API
+        run: |
+          node --test sur/tools/recovery-wake-policy.test.mjs sur/tools/signer-wake-policy.test.mjs
+          python3 sur/fixtures/infrastructure-recovery-fixture.py
+      - name: Parse and verify narrow workflow authority, no secrets or dispatch
+        run: |
+          python3 - <<'PY'
+          import pathlib,yaml,subprocess
+          root=pathlib.Path('.github/workflows')
+          a=root/'recover-infrastructure.yml'; b=root/'sur-content-v2-event-wake.yml'
+          at=a.read_text();bt=b.read_text();r=yaml.safe_load(at);w=yaml.safe_load(bt)
+          onw=w.get('on',w.get(True)); assert set(onw)=={'workflow_run','workflow_call'}
+          assert onw['workflow_run']=={'workflows':['Release qualification and Pages'],'types':['in_progress'],'branches':['main']}
+          call=r['jobs']['wake-recovered-release']; assert call['uses']=='./.github/workflows/sur-content-v2-event-wake.yml'
+          assert call['permissions']=={'contents':'read','actions':'read'} and 'secrets' not in call
+          assert set(call['with'])=={'fresh_id','fresh_attempt','source_sha','recovery_run_id','recovery_receipt_id'}
+          assert w['permissions']=={'contents':'read','actions':'read'}
+          assert w['concurrency']['group']=='metabolic-signer-wakeup-${{ inputs.fresh_id || github.event.workflow_run.id }}-${{ inputs.fresh_attempt || github.event.workflow_run.run_attempt }}'
+          assert w['concurrency']['cancel-in-progress'] is False
+          assert w['jobs']['wake']['environment']=='sur-dispatch-metabolic'
+          assert 'environment' not in w['jobs']['wait-for-immutable-request']
+          assert bt.count('SUR_WAKE_APP_PRIVATE_KEY')==1
+          assert bt.count('repos/marcusdhaynes/Somniel-SUR-Signer/actions/workflows/sur-sign.yml/dispatches')==1
+          assert 'permission-actions: write' in bt and 'permission-contents:' not in bt
+          assert bt.count('wakeDecision(')==2 and 'global-reservation-list.json' in bt
+          assert bt.count('bash sur/tools/verify-recovery-wake-receipt.sh')==2
+          s=next(s['run'] for s in r['jobs']['recover']['steps'] if s.get('id')=='dispatch')
+          assert s.count('/actions/workflows/release.yml/dispatches')==1
+          assert 'observed_fresh' in s and 'global-reservation-list.json' in s
+          assert at.count('SUR_WAKE_APP_PRIVATE_KEY')==0 and 'sur-sign.yml/dispatches' not in at
+          helper=pathlib.Path('sur/tools/verify-recovery-wake-receipt.sh').read_text()
+          assert '--method POST' not in helper and 'create-github-app-token' not in helper
+          for wf in [r,w]:
+            for job in wf['jobs'].values():
+              for step in job.get('steps',[]):
+                if 'run' in step: subprocess.run(['bash','-n'],input=step['run'],text=True,check=True)
+          subprocess.run(['bash','-n','sur/tools/verify-recovery-wake-receipt.sh'],check=True)
+          expected='bcdc4fca0b9a685720328566f1d02af5899ec823'
+          got=subprocess.check_output(['git','hash-object','.github/workflows/release.yml'],text=True).strip()
+          assert got==expected,(got,expected)
+          print('PASS exact release.yml blob unchanged, one reusable wake, existing scoped token and reservation, shell grammar')
+          PY
+      - name: Official workflow schema/expressions lint (no execution)
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+          "$(go env GOPATH)/bin/actionlint" -color -shellcheck='' .github/workflows/recover-infrastructure.yml .github/workflows/sur-content-v2-event-wake.yml
