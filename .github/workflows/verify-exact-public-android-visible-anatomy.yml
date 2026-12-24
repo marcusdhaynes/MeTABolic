@@ -7,12 +7,17 @@ permissions:
 jobs:
   real-screen:
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 22
     strategy:
       fail-fast: false
       matrix:
-        api: [34, 36]
-        mode: [fresh]
+        include:
+          - api: 34
+            mode: fresh
+            gpu: swangle
+          - api: 36
+            mode: fresh
+            gpu: lavapipe
     steps:
       - name: Download and verify exact public artifacts, no keys or account
         run: |
@@ -33,7 +38,7 @@ jobs:
           def adb(*args, timeout=18):
               return subprocess.check_output(['adb',*args],timeout=timeout)
           def shot(n):
-              b=adb('exec-out','screencap','-p')
+              b=adb('exec-out','screencap','-p',timeout=35)
               assert b.startswith(b'\x89PNG'), 'native screen capture unavailable'
               open('proof/'+n+'.png','wb').write(b)
           def xml(name):
@@ -74,8 +79,12 @@ jobs:
           else:
               # Coordinate observed for the exact same APK, at the same dp layout.
               adb('shell','input','tap','125','310')
-          time.sleep(3)
-          shot('exercise-open')
+          time.sleep(5)
+          try:
+              shot('exercise-open')
+          except subprocess.TimeoutExpired:
+              time.sleep(15)
+              shot('exercise-open-retry')
           time.sleep(5)
           shot('exercise-settled')
           for i in range(5):
@@ -118,11 +127,11 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 4096 -cores 4 -no-snapshot
+          emulator-options: -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim -camera-back none -memory 4096 -cores 4 -no-snapshot
           script: bash run-screen.sh ${{ matrix.mode }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: actual-mobile-ui-${{ matrix.api }}-${{ matrix.mode }}
+          name: actual-mobile-ui-${{ matrix.api }}-${{ matrix.gpu }}-${{ matrix.mode }}
           path: proof/
           if-no-files-found: error
