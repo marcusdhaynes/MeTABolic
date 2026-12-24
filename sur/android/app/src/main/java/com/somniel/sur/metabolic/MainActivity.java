@@ -8,7 +8,7 @@ import java.io.*; import java.util.*;
 import androidx.webkit.WebViewCompat; import androidx.webkit.WebViewFeature;
 import org.json.JSONObject;
 public class MainActivity extends Activity {
-  private WebView web; private SurUpdater sur; private final Handler h=new Handler(Looper.getMainLooper());
+  private WebView web; private StatusSurface statusSurface; private SurUpdater sur; private final Handler h=new Handler(Looper.getMainLooper());
   private ValueCallback<Uri[]> picker; private HealthBridge health; private String shim;
   // Capacitor's previous default web origin was https://localhost. Keep that origin
   // and WebView profile to preserve existing diary data and offline preferences.
@@ -37,13 +37,18 @@ public class MainActivity extends Activity {
     getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
     if(Build.VERSION.SDK_INT>=30){
       getWindow().setDecorFitsSystemWindows(false);
-      FrameLayout root=new FrameLayout(this);
-      root.setBackgroundColor(android.graphics.Color.BLACK);
+      getWindow().addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+      getWindow().clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
+      getWindow().setStatusBarColor(android.graphics.Color.TRANSPARENT);
+      getWindow().setStatusBarContrastEnforced(false);
+      StatusSurface root=new StatusSurface(this);
+      statusSurface=root;
       root.addView(web,new FrameLayout.LayoutParams(-1,-1));
       root.setOnApplyWindowInsetsListener((view,insets)->{
         android.graphics.Insets safe=insets.getInsets(WindowInsets.Type.systemBars()|
           WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
         view.setPadding(safe.left,safe.top,safe.right,safe.bottom);
+        root.insetTop(safe.top);
         return WindowInsets.CONSUMED;
       });
       setContentView(root);
@@ -65,6 +70,11 @@ public class MainActivity extends Activity {
             JSONObject request=new JSONObject(raw);
             health.call(request.getString("id"),request.getString("method"),request.getString("args"));
           }catch(Exception ignored){}
+        });
+      if(statusSurface!=null)WebViewCompat.addWebMessageListener(web,"SurChromeMessage",Collections.singleton(ORIGIN),
+        (view,message,sourceOrigin,isMainFrame,replyProxy)->{
+          if(!isMainFrame||!trusted(sourceOrigin)||view.getUrl()==null||!appEntry(Uri.parse(view.getUrl())))return;
+          statusSurface.submit(message.getData());
         });
     }
     try{ shim=new String(getAssets().open("sur-health-shim.js").readAllBytes(),java.nio.charset.StandardCharsets.UTF_8); }
@@ -132,7 +142,7 @@ public class MainActivity extends Activity {
           if(path.endsWith("/index.html")){
             String html=new String(in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8);
             String marker="document.documentElement.dataset.surReleaseId="+JSONObject.quote(boot.id)+";";
-            String tag="<script>"+marker+(shim==null?"":shim)+"</script>";
+            String tag="<script>"+marker+(shim==null?"":shim)+(statusSurface==null?"":StatusSurface.SCRIPT)+"</script>";
             int i=html.indexOf("</head>");
             html=(i>=0)?html.substring(0,i)+tag+html.substring(i):tag+html;
             return resp("text/html",new ByteArrayInputStream(html.getBytes(java.nio.charset.StandardCharsets.UTF_8))); }
@@ -176,9 +186,9 @@ public class MainActivity extends Activity {
         recreate();
       }),Math.max(500,Math.min(sur.healthTimeoutMs(),8000)));
   }
-  @Override protected void onResume(){ super.onResume(); if(sur!=null){sur.foreground(true);sur.checkAsync();} }
-  @Override protected void onPause(){if(sur!=null)sur.foreground(false);super.onPause();}
-  @Override protected void onDestroy(){ if(sur!=null)sur.foreground(false);h.removeCallbacksAndMessages(null); super.onDestroy(); }
+  @Override protected void onResume(){ super.onResume(); if(statusSurface!=null)statusSurface.foreground(true); if(sur!=null){sur.foreground(true);sur.checkAsync();} }
+  @Override protected void onPause(){if(statusSurface!=null)statusSurface.foreground(false);if(sur!=null)sur.foreground(false);super.onPause();}
+  @Override protected void onDestroy(){ if(statusSurface!=null)statusSurface.foreground(false); if(sur!=null)sur.foreground(false);h.removeCallbacksAndMessages(null); super.onDestroy(); }
   private WebResourceResponse migrationPage(Uri source){
     String target=ORIGIN+routePrefix+"index.html"+("1".equals(source.getQueryParameter("sur-tv"))?"?sur-tv=1":"");
     // Retire only this app's old root SW if its worker script is /sw.js.
