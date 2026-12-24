@@ -1,0 +1,44 @@
+name: Held exact AppImage realistic Ubuntu graphics runtime qualification
+on:
+  push:
+    branches: [verify/metabolic-desktop-v2-appimage-runtime]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  actual-ubuntu-desktop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - uses: actions/download-artifact@v4
+        with:
+          name: held-metabolic-linux-x86_64-appimage-package
+          run-id: 51497005057
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/metabolic-appimage-only
+      - name: Verify exact candidate and standard host Linux graphics dependencies only
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb openbox xdotool jq iproute2 dbus-x11 x11-utils python3-pyatspi at-spi2-core libfuse2t64 libegl1 libgl1 libegl-mesa0 libgl1-mesa-dri libgbm1 libdrm2 libglvnd0 libglx0 libglx-mesa0 libopengl0 libxkbcommon0 libwayland-client0
+          IMG="$RUNNER_TEMP/metabolic-appimage-only/MeTABolic-linux-x86_64-unsigned.AppImage"
+          chmod +x "$IMG"; printf '%s  %s\n' 1a432a8e835551f007b6300ee73d86810fa11b97ebd8ce17b83ffbccf757ccac "$IMG" | sha256sum -c -
+          test "$(find "$(dirname "$IMG")" -maxdepth 1 -type f | wc -l)" -eq 1
+          file "$IMG"; stat -c 'AppImage bytes: %s' "$IMG"; uname -m; getconf GNU_LIBC_VERSION
+          cat /etc/os-release | grep -E '^(NAME|VERSION_ID)='
+          if dpkg-query -W libwebkit2gtk-4.1-0; then echo 'Unexpected system WebKitGTK installed'; exit 1; fi
+          INSPECT="$RUNNER_TEMP/metabolic-runtime-preflight"
+          mkdir -p "$INSPECT"; (cd "$INSPECT"; "$IMG" --appimage-extract >/dev/null)
+          APPDIR="$INSPECT/squashfs-root"
+          printf '%s  %s\n' f307c156e56c7a675478ac40b3d081cd33fef8360d58b403affd85bd6fb738d1 "$APPDIR/usr/bin/metabolic-sur" | sha256sum -c -
+          LD_LIBRARY_PATH="$APPDIR/usr/lib:$APPDIR/usr/lib/x86_64-linux-gnu" ldd "$APPDIR/usr/bin/metabolic-sur" | tee "$INSPECT/ldd.txt"
+          if grep 'not found' "$INSPECT/ldd.txt"; then echo 'Required host graphics/system library unresolved'; exit 1; fi
+          rm -rf "$INSPECT"
+          echo "APPIMAGE_PATH=$IMG" >> "$GITHUB_ENV"
+          if [ -c /dev/fuse ] && [ -w /dev/fuse ]; then echo 'FUSE device exposed; direct launch'; else echo 'FUSE device unavailable; documented automatic extract-and-run'; echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"; fi
+      - name: Actual direct AppImage offline factory UI, bundled runtime and clean exit
+        run: dbus-run-session -- xvfb-run -a bash sur/desktop/verify-appimage-offline-factory.sh
+      - name: Actual signed cached update with UI preference and two offline reopens
+        run: dbus-run-session -- xvfb-run -a bash sur/desktop/verify-v2-linux.sh
