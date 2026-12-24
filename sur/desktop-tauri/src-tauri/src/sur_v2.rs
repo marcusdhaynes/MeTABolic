@@ -97,7 +97,7 @@ fn atomic(p:&Path,bytes:&[u8])->R<()>{
 fn checked_slot(root:&Path,id:&str)->R<(PathBuf,Manifest)>{
  if !safe_id(id){return Err("slot-id".into())}let dir=root.join("slots").join(id);
  if !dir.join(".complete").is_file(){return Err("incomplete".into())}
- let raw=fs::read(dir.join(".sur-manifest.json")).map_err(err)?;let m=manifest(&raw,PIN,KEY)?;
+ let raw=read_bounded(fs::File::open(dir.join(".sur-manifest.json")).map_err(err)?,MAX_MANIFEST,&||Ok(()))?;let m=manifest(&raw,PIN,KEY)?;
  if m.release_id!=id{return Err("slot-id-mismatch".into())}
  let canon=dir.canonicalize().map_err(err)?;
  for f in &m.files{let p=dir.join(&f.path);if !p.canonicalize().map_err(err)?.starts_with(&canon){return Err("slot-escape".into())}read_verified(&p,f)?;}
@@ -116,7 +116,7 @@ impl Store{
   let factory_meta:Value=serde_json::from_slice(&fs::read(factory.join("bundled-release.json")).map_err(err)?).map_err(err)?;
   let factory_id=factory_meta["releaseId"].as_str().filter(|s|safe_id(s)).ok_or("factory-id")?.to_string();
   let floor=factory_meta["buildNumber"].as_u64().unwrap_or(0);
-  let state=if p.exists(){serde_json::from_slice::<State>(&fs::read(&p).map_err(err)?).map_err(err)?}else{State{current:None,previous:None,floor,pending:None,last_check:0,etag:None,install_id:nonce()?,quarantine:BTreeSet::new()}};
+  let state=if p.exists(){serde_json::from_slice::<State>(&read_bounded(fs::File::open(&p).map_err(err)?,MAX_MANIFEST,&||Ok(()))?).map_err(err)?}else{State{current:None,previous:None,floor,pending:None,last_check:0,etag:None,install_id:nonce()?,quarantine:BTreeSet::new()}};
   if !safe_id(&state.install_id)||state.current.as_deref().is_some_and(|s|!safe_id(s))||state.previous.as_deref().is_some_and(|s|!safe_id(s))||state.pending.as_ref().is_some_and(|x|!safe_id(&x.id)){return Err("state-policy".into())}
   let mut s=Self{root,factory,factory_id,factory_files,state,_lock:lock};if !p.exists(){s.save()?}Ok(s)
  }
@@ -155,7 +155,7 @@ impl Store{
   let bucket=Sha256::digest(format!("{}:{}",self.state.install_id,m.release_id).as_bytes());
   if u32::from_be_bytes(bucket[..4].try_into().unwrap())%100>=m.rollout.percent as u32{return Ok("rollout")}
   if self.state.quarantine.contains(&m.release_id){return Ok("quarantined")}
-  if self.state.current.as_deref()==Some(&m.release_id){self.state.etag=etag;self.save()?;return Ok("current")}
+  if self.state.current.as_deref()==Some(&m.release_id)||self.state.current.is_none()&&m.release_id==self.factory_id{self.state.etag=etag;self.save()?;return Ok("current")}
   // Check immutable identities and seed reusable verified bytes from the
   // local factory/committed slot. Never trust cache presence or a name alone.
   let mut missing=Vec::new();let mut seen=BTreeSet::new();let mut delta=0u64;
