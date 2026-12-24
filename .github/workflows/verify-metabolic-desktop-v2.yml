@@ -1,9 +1,9 @@
-name: Held desktop v2 runtime qualification
+name: Held Unix desktop v2 runtime qualification
 on:
   push:
-    branches: [verify/metabolic-desktop-v2-runtime]
+    branches: [verify/metabolic-desktop-v2-unix]
 concurrency:
-  group: held-metabolic-desktop-v2-qualification
+  group: held-metabolic-desktop-v2-unix-qualification
   cancel-in-progress: true
 permissions:
   contents: read
@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, ubuntu-24.04, macos-14]
+        os: [ubuntu-24.04, macos-14]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -45,10 +45,12 @@ jobs:
       - name: Record exact executable checksum
         shell: bash
         run: python -c "import hashlib,pathlib;[(print(p.name, p.stat().st_size, hashlib.sha256(p.read_bytes()).hexdigest())) for p in pathlib.Path('sur/desktop/dist').glob('*')]"
-      - name: Actual Windows native update and offline restart proof
-        if: matrix.os == 'windows-2022'
-        shell: pwsh
-        run: ./sur/desktop/verify-v2-windows.ps1
+      - name: Actual Linux native signed update and offline restart proof (bounded cache)
+        if: matrix.os == 'ubuntu-24.04'
+        shell: bash
+        run: |
+          sudo apt-get install -y xvfb openbox xdotool jq iproute2
+          xvfb-run -a bash sur/desktop/verify-v2-linux.sh
       - name: Held build evidence, not qualified or released
         uses: actions/upload-artifact@v4
         with:
