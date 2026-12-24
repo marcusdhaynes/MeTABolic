@@ -50,7 +50,7 @@ jq -e --argjson b "$(jq .priorBuild "$E")" '.current==null and .floor==$b' "$ROO
 python3 - "$ROOT" "$E" <<'PY'
 import sys,pathlib,json,hashlib
 root=pathlib.Path(sys.argv[1]);e=json.load(open(sys.argv[2]));sha=lambda b:hashlib.sha256(b).hexdigest()
-f=list(root.glob('factory-*'));assert len(f)==1 and f[0].is_dir()
+f=[x for x in root.glob('factory-*') if x.is_dir()];assert len(f)==1,'expected one factory directory, lock file excluded'
 assert sha((f[0]/'bundled-release.json').read_bytes())==e['priorRawSha']
 for x in e['priorFiles']:
  b=(f[0]/x['path']).read_bytes();assert len(b)==x['sizeBytes'] and sha(b)==x['sha256']
