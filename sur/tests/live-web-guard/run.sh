@@ -30,7 +30,7 @@ newid="";newhash=""
 probe(){
  adb shell am force-stop --user 0 "$pkg"
  adb shell am force-stop --user 0 com.somniel.metabolic.surwebguard
- adb shell am instrument --user 0 -w -r -e mode "$1" -e oldId "$oldid" -e oldHash "$oldhash" -e newId "$newid" -e newHash "$newhash" "$runner" | tee "$fixture/$1.log"
+ adb shell am instrument --user 0 -w -r -e mode "$1" -e oldId "$oldid" -e oldHash "$oldhash" -e newId "${newid:-none}" -e newHash "${newhash:-none}" "$runner" | tee "$fixture/$1.log"
  grep -Fq "PASS WEB GUARD $1" "$fixture/$1.log"
  grep -Fq 'INSTRUMENTATION_CODE: -1' "$fixture/$1.log"
  ! grep -Fq 'FAIL WEB GUARD' "$fixture/$1.log"
