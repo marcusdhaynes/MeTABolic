@@ -1,0 +1,207 @@
+// Desktop v2 content updater. Native factory, legacy SUR and WebView profile
+// are deliberately independent. Only a pinned, canonical app-specific manifest
+// can select an immutable slot. No native executable is downloaded or run.
+use base64::{engine::general_purpose::STANDARD, Engine};
+use p256::{ecdsa::{signature::Verifier, Signature, VerifyingKey},pkcs8::DecodePublicKey};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value,json};
+use sha2::{Sha256,Digest};
+use std::{collections::{BTreeMap,BTreeSet},fs,io::{Read,Write},path::{Path,PathBuf},sync::atomic::{AtomicU64,Ordering},time::{SystemTime,UNIX_EPOCH,Duration}};
+pub const FEED:&str="https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.json";
+const OBJECTS:&str="https://marcusdhaynes.github.io/MeTABolic/sur-v2/objects/";
+pub const PIN:&str="MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXV8TJ1SgOPkgouYQIo69wVa5W88suuSOtl/JAbCqVMMJ3yrAzGnSF+K/ZuZAk4fWzHRdHD63zQ/jhatnwZpb+Q==";
+const KEY:&str="metabolic-sur-2026-1";
+const MAX_OBJECT:u64=25<<20; const MAX_TOTAL:u64=128<<20;
+const MAX_MANIFEST:u64=256<<10; const SIX_HOURS:u64=6*3600*1000;
+type R<T>=Result<T,String>;
+fn err(e:impl std::fmt::Display)->String{e.to_string()}
+fn now()->u64{SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64}
+pub fn digest(b:&[u8])->String{Sha256::digest(b).iter().map(|b|format!("{b:02x}")).collect()}
+pub fn nonce()->R<String>{let mut b=[0u8;32];getrandom::getrandom(&mut b).map_err(err)?;Ok(b.iter().map(|x|format!("{x:02x}")).collect())}
+fn canonical(v:&Value)->R<String>{Ok(match v{
+ Value::Null=>"null".into(),Value::Bool(b)=>b.to_string(),
+ Value::Number(n)=>{let n=n.as_i64().ok_or("noninteger")?;if n.unsigned_abs()>9_007_199_254_740_991{return Err("unsafe integer".into())}n.to_string()},
+ Value::String(s)=>serde_json::to_string(s).map_err(err)?,
+ Value::Array(a)=>format!("[{}]",a.iter().map(canonical).collect::<R<Vec<_>>>()?.join(",")),
+ Value::Object(m)=>{let mut keys:Vec<_>=m.keys().collect();keys.sort_by(|a,b|a.encode_utf16().cmp(b.encode_utf16()));
+ format!("{{{}}}",keys.into_iter().map(|k|Ok(format!("{}:{}",serde_json::to_string(k).map_err(err)?,canonical(&m[k])?))).collect::<R<Vec<_>>>()?.join(","))}
+})}
+fn safe_id(id:&str)->bool{!id.is_empty()&&id.len()<=128&&id.as_bytes()[0].is_ascii_alphanumeric()&&!id.contains("..")&&id.bytes().all(|b|b.is_ascii_alphanumeric()||b"._-".contains(&b))}
+pub fn safe_path(s:&str)->bool{
+ if s.is_empty()||s.len()>512||s.starts_with('/')||s.ends_with('/')||s=="bundled-release.json"||s=="sw.js"||s.starts_with("__sur_"){return false}
+ s.split('/').all(|x|{let stem=x.split('.').next().unwrap_or("").to_ascii_uppercase();
+ !x.is_empty()&&!x.starts_with('.')&&!x.ends_with('.')&&!x.ends_with(' ')&&x.bytes().all(|b|b.is_ascii_alphanumeric()||b" ._-".contains(&b))&&
+ !matches!(stem.as_str(),"CON"|"PRN"|"AUX"|"NUL"|"COM1"|"COM2"|"COM3"|"COM4"|"COM5"|"COM6"|"COM7"|"COM8"|"COM9"|"LPT1"|"LPT2"|"LPT3"|"LPT4"|"LPT5"|"LPT6"|"LPT7"|"LPT8"|"LPT9")})
+}
+fn semver(s:&str)->Option<[u64;3]>{let v=s.split('.').map(str::parse::<u64>).collect::<Result<Vec<_>,_>>().ok()?;v.try_into().ok()}
+fn utc(s:&str)->R<i64>{if s.len()!=20||!s.ends_with('Z'){return Err("timestamp".into())} Ok(chrono::DateTime::parse_from_rfc3339(s).map_err(err)?.timestamp_millis())}
+#[derive(Clone,Serialize,Deserialize,Debug)]#[serde(deny_unknown_fields,rename_all="camelCase")]
+struct FileSpec{path:String,kind:String,sha256:String,size_bytes:u64}
+#[derive(Clone,Deserialize,Debug)]#[serde(deny_unknown_fields)]
+struct Bridge{min:u64,max:u64}
+#[derive(Clone,Deserialize,Debug)]#[serde(deny_unknown_fields)]
+struct Rollout{percent:u64}
+#[derive(Clone,Deserialize,Debug)]#[serde(deny_unknown_fields,rename_all="camelCase")]
+struct Health{timeout_ms:u64,required_checks:Vec<String>}
+#[derive(Clone,Deserialize,Debug)]#[serde(deny_unknown_fields,rename_all="camelCase")]
+struct Sig{algorithm:String,key_id:String,value:String}
+#[derive(Clone,Deserialize,Debug)]#[serde(deny_unknown_fields,rename_all="camelCase")]
+struct Manifest{schema_version:u32,app_id:String,channel:String,release_id:String,version:String,build_number:u64,created_at:String,expires_at:Option<String>,min_native_version:String,min_sur_version:String,bridge:Bridge,entrypoint:String,blob_base_url:String,files:Vec<FileSpec>,total_size_bytes:u64,rollout:Rollout,health:Health,signature:Sig}
+fn manifest(raw:&[u8],pin:&str,key_id:&str)->R<Manifest>{
+ if raw.len() as u64>MAX_MANIFEST{return Err("manifest-size".into())}
+ let mut v:Value=serde_json::from_slice(raw).map_err(err)?;
+ // Exact canonical encoding also rejects duplicate JSON keys before trust.
+ if canonical(&v)?.as_bytes()!=raw{return Err("noncanonical-manifest".into())}
+ let m:Manifest=serde_json::from_value(v.clone()).map_err(err)?;
+ if m.signature.algorithm!="ecdsa-p256-sha256"||m.signature.key_id!=key_id{return Err("wrong-key".into())}
+ let der=STANDARD.decode(&m.signature.value).map_err(err)?;
+ let sig=Signature::from_der(&der).map_err(err)?;
+ if sig.to_der().as_bytes()!=der{return Err("noncanonical-signature".into())}
+ let vk=VerifyingKey::from_public_key_der(&STANDARD.decode(pin).map_err(err)?).map_err(err)?;
+ v.as_object_mut().ok_or("manifest-object")?.remove("signature");
+ vk.verify(canonical(&v)?.as_bytes(),&sig).map_err(|_|"signature".to_string())?;
+ if m.schema_version!=2||m.app_id!="metabolic"||m.channel!="stable"||m.blob_base_url!=OBJECTS||m.entrypoint!="index.html"||!safe_id(&m.release_id)||m.build_number>9_007_199_254_740_991||semver(&m.version).is_none()||semver(&m.min_native_version).ok_or("native-version")?>[1,0,0]||semver(&m.min_sur_version).ok_or("sur-version")?>[0,1,0]||m.bridge.min>1||m.bridge.max<1||m.rollout.percent>100||m.health.timeout_ms<1000||m.health.timeout_ms>30000||m.health.required_checks!=["booted","first-render"]||m.files.is_empty()||m.files.len()>4096{return Err("manifest-policy".into())}
+ utc(&m.created_at)?;if let Some(s)=&m.expires_at{utc(s)?;}
+ let mut paths=BTreeSet::new();let mut hashes=BTreeMap::new();let mut total=0u64;
+ for f in &m.files{
+  if !safe_path(&f.path)||!paths.insert(f.path.to_ascii_lowercase())||!matches!(f.kind.as_str(),"interface"|"assets"|"logic"|"content")||f.sha256.len()!=64||!f.sha256.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))||f.size_bytes>MAX_OBJECT{return Err("file-policy".into())}
+  if let Some(old)=hashes.insert(&f.sha256,f.size_bytes){if old!=f.size_bytes{return Err("hash-size-conflict".into())}}
+  total=total.checked_add(f.size_bytes).ok_or("overflow")?;
+ }
+ for p in &paths{let mut prefix=String::new();let parts:Vec<_>=p.split('/').collect();for x in parts.iter().take(parts.len()-1){if !prefix.is_empty(){prefix.push('/')}prefix.push_str(x);if paths.contains(&prefix){return Err("file-directory-conflict".into())}}}
+ if total!=m.total_size_bytes||total>MAX_TOTAL||!paths.contains("index.html"){return Err("total/entry".into())}
+ Ok(m)
+}
+#[derive(Clone,Deserialize,Serialize,Debug)]
+struct Pending{id:String,build:u64,booted:bool}
+#[derive(Clone,Deserialize,Serialize,Debug)]
+struct State{current:Option<String>,previous:Option<String>,floor:u64,pending:Option<Pending>,last_check:u64,etag:Option<String>,install_id:String,quarantine:BTreeSet<String>}
+pub struct Boot{pub root:PathBuf,pub id:String,pub provisional:bool,pub timeout:u64,files:Option<BTreeMap<String,FileSpec>>}
+impl Boot{
+ pub fn asset(&self,path:&str)->Option<Vec<u8>>{
+  let root=self.root.canonicalize().ok()?;let child=self.root.join(path).canonicalize().ok()?;
+  if !child.starts_with(&root)||!child.is_file(){return None}
+  if let Some(files)=&self.files{
+   let spec=files.get(path)?; read_verified(&child,spec).ok()
+  }else{fs::read(child).ok()}
+ }
+}
+fn read_verified(p:&Path,s:&FileSpec)->R<Vec<u8>>{let meta=fs::symlink_metadata(p).map_err(err)?;if !meta.file_type().is_file()||meta.len()!=s.size_bytes{return Err("object-shape".into())}
+ let mut b=Vec::with_capacity(s.size_bytes as usize);fs::File::open(p).map_err(err)?.take(s.size_bytes+1).read_to_end(&mut b).map_err(err)?;
+ if b.len() as u64!=s.size_bytes||digest(&b)!=s.sha256{return Err("object-hash".into())}Ok(b)
+}
+fn atomic(p:&Path,bytes:&[u8])->R<()>{
+ let t=p.with_file_name(format!(".incoming-{}",nonce()?));let mut f=fs::OpenOptions::new().write(true).create_new(true).open(&t).map_err(err)?;
+ let result=(||{f.write_all(bytes).map_err(err)?;f.sync_all().map_err(err)?;drop(f);fs::rename(&t,p).map_err(err)})();if result.is_err(){let _=fs::remove_file(t);}result
+}
+fn checked_slot(root:&Path,id:&str)->R<(PathBuf,Manifest)>{
+ if !safe_id(id){return Err("slot-id".into())}let dir=root.join("slots").join(id);
+ if !dir.join(".complete").is_file(){return Err("incomplete".into())}
+ let raw=fs::read(dir.join(".sur-manifest.json")).map_err(err)?;let m=manifest(&raw,PIN,KEY)?;
+ if m.release_id!=id{return Err("slot-id-mismatch".into())}
+ let canon=dir.canonicalize().map_err(err)?;
+ for f in &m.files{let p=dir.join(&f.path);if !p.canonicalize().map_err(err)?.starts_with(&canon){return Err("slot-escape".into())}read_verified(&p,f)?;}
+ Ok((dir,m))
+}
+fn boot(dir:PathBuf,m:Manifest,provisional:bool)->Boot{Boot{root:dir,id:m.release_id,provisional,timeout:m.health.timeout_ms,files:Some(m.files.into_iter().map(|f|(f.path.clone(),f)).collect())}}
+pub struct Store{root:PathBuf,factory:PathBuf,factory_id:String,state:State,_lock:fs::File}
+impl Store{
+ pub fn open(root:PathBuf,factory:PathBuf)->R<Self>{
+  fs::create_dir_all(root.join("slots")).map_err(err)?;fs::create_dir_all(root.join("objects")).map_err(err)?;
+  let lock=fs::OpenOptions::new().read(true).write(true).create(true).open(root.join("lock")).map_err(err)?;
+  fs2::FileExt::try_lock_exclusive(&lock).map_err(|_|"another desktop instance is open".to_string())?;
+  let p=root.join("state.json");
+  let factory_meta:Value=serde_json::from_slice(&fs::read(factory.join("bundled-release.json")).map_err(err)?).map_err(err)?;
+  let factory_id=factory_meta["releaseId"].as_str().filter(|s|safe_id(s)).ok_or("factory-id")?.to_string();
+  let floor=factory_meta["buildNumber"].as_u64().unwrap_or(0);
+  let state=if p.exists(){serde_json::from_slice::<State>(&fs::read(&p).map_err(err)?).map_err(err)?}else{State{current:None,previous:None,floor,pending:None,last_check:0,etag:None,install_id:nonce()?,quarantine:BTreeSet::new()}};
+  if !safe_id(&state.install_id)||state.current.as_deref().is_some_and(|s|!safe_id(s))||state.previous.as_deref().is_some_and(|s|!safe_id(s))||state.pending.as_ref().is_some_and(|x|!safe_id(&x.id)){return Err("state-policy".into())}
+  let mut s=Self{root,factory,factory_id,state,_lock:lock};if !p.exists(){s.save()?}Ok(s)
+ }
+ fn save(&mut self)->R<()>{atomic(&self.root.join("state.json"),&serde_json::to_vec(&self.state).map_err(err)?)}
+ pub fn begin_boot(&mut self)->R<Boot>{
+  if let Some(p)=self.state.pending.clone(){
+   if !p.booted{if let Ok((dir,m))=checked_slot(&self.root,&p.id){if m.build_number==p.build&&m.build_number>=self.state.floor{
+     self.state.pending.as_mut().unwrap().booted=true;self.save()?;return Ok(boot(dir,m,true))
+   }}}
+   self.rollback(&p.id)?;
+  }
+  if let Some(id)=self.state.current.clone(){if let Ok((dir,m))=checked_slot(&self.root,&id){return Ok(boot(dir,m,false))}}
+  if let Some(id)=self.state.previous.clone(){if let Ok((dir,m))=checked_slot(&self.root,&id){self.state.current=Some(id);self.state.etag=None;self.save()?;return Ok(boot(dir,m,false))}}
+  Ok(Boot{root:self.factory.clone(),id:self.factory_id.clone(),provisional:false,timeout:8000,files:None})
+ }
+ pub fn commit(&mut self,id:&str)->R<()>{
+  let p=self.state.pending.clone().filter(|p|p.booted&&p.id==id).ok_or("wrong-boot")?;
+  let (_,m)=checked_slot(&self.root,id)?;if m.build_number!=p.build{return Err("wrong-build".into())}
+  self.state.previous=self.state.current.take();self.state.current=Some(p.id);self.state.floor=self.state.floor.max(p.build);self.state.pending=None;self.save()
+ }
+ pub fn rollback(&mut self,id:&str)->R<()>{
+  if self.state.pending.as_ref().is_some_and(|p|p.id==id){self.state.quarantine.insert(id.into());self.state.pending=None;self.state.etag=None;self.save()?}Ok(())
+ }
+ pub fn check(&mut self,generation:&AtomicU64,ticket:u64)->R<&'static str>{
+  let active=||{if generation.load(Ordering::Acquire)!=ticket||ticket%2==0{Err("background-cancelled".to_string())}else{Ok(())}};
+  active()?; if self.state.pending.is_some(){return Ok("pending-boot")}
+  let t=now();if t.saturating_sub(self.state.last_check)<SIX_HOURS{return Ok("throttled")}
+  self.state.last_check=t;self.save()?; // Persist prior to all network/error outcomes.
+  let agent=ureq::AgentBuilder::new().redirects(0).timeout_connect(Duration::from_secs(8)).timeout_read(Duration::from_secs(12)).timeout_write(Duration::from_secs(8)).build();
+  let mut req=agent.get(FEED);if let Some(etag)=&self.state.etag{req=req.set("If-None-Match",etag)}
+  let r=match req.call(){Ok(r)=>r,Err(ureq::Error::Status(304,_))=>return Ok("304"),Err(e)=>return Err(err(e))};
+  if r.status()!=200{return Err("manifest-http".into())}let etag=r.header("etag").filter(|x|x.len()<=256).map(str::to_string);
+  let raw=read_bounded(r.into_reader(),MAX_MANIFEST,&active)?;
+  let m=manifest(&raw,PIN,KEY)?;
+  if m.expires_at.as_ref().is_some_and(|s|utc(s).unwrap_or(0)<=t as i64)||m.build_number<self.state.floor{return Ok("gated")}
+  let bucket=Sha256::digest(format!("{}:{}",self.state.install_id,m.release_id).as_bytes());
+  if u32::from_be_bytes(bucket[..4].try_into().unwrap())%100>=m.rollout.percent as u32{return Ok("rollout")}
+  if self.state.quarantine.contains(&m.release_id){return Ok("quarantined")}
+  if self.state.current.as_deref()==Some(&m.release_id){self.state.etag=etag;self.save()?;return Ok("current")}
+  // Check immutable identities and seed reusable verified bytes from the
+  // local factory/committed slot. Never trust cache presence or a name alone.
+  let mut missing=Vec::new();let mut seen=BTreeSet::new();let mut delta=0u64;
+  let prior=self.state.current.as_deref().and_then(|id|checked_slot(&self.root,id).ok());
+  let mut candidates:BTreeMap<String,PathBuf>=BTreeMap::new();
+  for root in std::iter::once(&self.factory).chain(prior.as_ref().map(|p|&p.0)){
+   scan_factory(root,root,&mut candidates)?;
+  }
+  for f in &m.files{if !seen.insert(f.sha256.clone()){continue}active()?;let path=self.root.join("objects").join(&f.sha256);
+   if read_verified(&path,f).is_ok(){continue}
+   if let Some(p)=candidates.get(&f.sha256){if let Ok(b)=read_verified(p,f){atomic(&path,&b)?;continue}}
+   delta+=f.size_bytes; missing.push(f);
+  }
+  let budget=crate::desktop_network_budget();if delta>budget{return Ok("deferred-network-policy")}
+  for f in missing{active()?; if delta>crate::desktop_network_budget(){return Ok("deferred-network-policy")}
+   let r=agent.get(&format!("{OBJECTS}{}",f.sha256)).call().map_err(err)?;if r.status()!=200{return Err("object-http".into())}
+   let b=read_bounded(r.into_reader(),f.size_bytes,&active)?;
+   if b.len() as u64!=f.size_bytes||digest(&b)!=f.sha256{return Err("object-hash".into())}
+   active()?;atomic(&self.root.join("objects").join(&f.sha256),&b)?;
+  }
+  active()?;
+  let dir=self.root.join("slots").join(&m.release_id);
+  if dir.exists(){let (_,old)=checked_slot(&self.root,&m.release_id)?;if old.build_number!=m.build_number||fs::read(dir.join(".sur-manifest.json")).map_err(err)?!=raw{return Err("release-id-collision".into())}}
+  else{
+   let fresh=self.root.join("slots").join(format!(".incoming-{}",nonce()?));fs::create_dir(&fresh).map_err(err)?;
+   let result=(||{for f in &m.files{active()?;let b=read_verified(&self.root.join("objects").join(&f.sha256),f)?;let dst=fresh.join(&f.path);fs::create_dir_all(dst.parent().ok_or("parent")?).map_err(err)?;atomic(&dst,&b)?;}
+    atomic(&fresh.join(".sur-manifest.json"),&raw)?;atomic(&fresh.join(".complete"),b"complete")?;active()?;fs::rename(&fresh,&dir).map_err(err)})();
+   if result.is_err(){let _=fs::remove_dir_all(fresh);}result?;
+  }
+  checked_slot(&self.root,&m.release_id)?;active()?;
+  self.state.pending=Some(Pending{id:m.release_id,build:m.build_number,booted:false});self.state.etag=etag;self.save()?;Ok("staged")
+ }
+}
+fn scan_factory(root:&Path,dir:&Path,out:&mut BTreeMap<String,PathBuf>)->R<()>{
+ let canon=root.canonicalize().map_err(err)?;
+ for ent in fs::read_dir(dir).map_err(err)?{let ent=ent.map_err(err)?;let p=ent.path();let typ=ent.file_type().map_err(err)?;
+  if typ.is_symlink(){continue}if typ.is_dir(){scan_factory(root,&p,out)?;}else if typ.is_file()&&p.canonicalize().map_err(err)?.starts_with(&canon){
+   let size=ent.metadata().map_err(err)?.len();if size<=MAX_OBJECT{let b=fs::read(&p).map_err(err)?;out.insert(digest(&b),p);}
+  }
+ }Ok(())
+}
+fn read_bounded(mut r:impl Read,max:u64,active:&impl Fn()->R<()>)->R<Vec<u8>>{
+ let mut buf=[0u8;8192];let mut out=Vec::new();loop{active()?;let n=r.read(&mut buf).map_err(err)?;if n==0{return Ok(out)}if out.len() as u64+n as u64>max{return Err("response-too-large".into())}out.extend_from_slice(&buf[..n]);}
+}
+#[cfg(test)]
+mod tests{
+ use super::*;
+ #[test]fn paths(){for x in ["index.html","media/foo-1.jpg"]{assert!(safe_path(x),"{x}")}for x in ["../x","C:/x","foo/CON.txt","foo\\bar","foo/.complete","foo/a.","foo/%2e","sw.js","__sur_health/x","foo//x"]{assert!(!safe_path(x),"{x}")}}
+ #[test]fn canonical_and_limit(){assert_eq!(canonical(&json!({"z":0,"a":[true,"x"]})).unwrap(),r#"{"a":[true,"x"],"z":0}"#);assert!(canonical(&json!(1.2)).is_err());assert!(read_bounded(&b"1234"[..],3,&||Ok(())).is_err());assert!(read_bounded(&b"123"[..],3,&||Err("cancel".into())).is_err());}
+ #[test]fn authentic_live_manifest(){let raw=include_bytes!("../fixtures/production-current.json");let m=manifest(raw,PIN,KEY).unwrap();assert_eq!(m.build_number,1000352); let mut v:Value=serde_json::from_slice(raw).unwrap();v["buildNumber"]=json!(1000353);assert!(manifest(canonical(&v).unwrap().as_bytes(),PIN,KEY).is_err());assert!(manifest(raw,PIN,"somniel-sur-2026-1").is_err());}
+}
