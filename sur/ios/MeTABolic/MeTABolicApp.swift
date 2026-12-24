@@ -7,17 +7,30 @@ import WebKit
 //     reference, see project.yml) — the whole app ships in the binary, as
 //     Apple 2.5.2 requires;
 //   - /sw.js as a no-op (a service worker must not outrank the native shell).
-// Downloaded SUR slots are deliberately NOT served here: SurUpdater
-// contentOnly stays true, so no interface/logic code is downloaded on iOS
-// until Marcus approves an App Store review strategy. Unsigned CI build
-// only; TestFlight/App Store need Apple $99/yr + signing.
+// Executable interface remains bundled; only authenticated exercise data may be served.
 @main struct MeTABolicApp: App {
     var body: some Scene { WindowGroup { WebView() } }
 }
 
 struct WebView: UIViewRepresentable {
     // Retains the scheme handler for the web view's lifetime.
-    final class Coordinator { let handler = SurSchemeHandler(); let health = HealthBridge() }
+    @Environment(\.scenePhase) private var phase
+    final class Coordinator {
+        let handler: SurSchemeHandler
+        let health = HealthBridge()
+        let client: SurContentClient?
+        var worker: Task<Void,Never>?
+        init() {
+            let store = SurContentStore.installed()
+            handler = SurSchemeHandler(exercise: store?.selected()?.0.object)
+            client = store.map { SurContentClient(store: $0) }
+        }
+        func setActive(_ active: Bool) {
+            if !active { worker?.cancel(); worker = nil; return }
+            guard worker == nil, let client = client else { return }
+            worker = Task { await client.check() }
+        }
+    }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -33,20 +46,29 @@ struct WebView: UIViewRepresentable {
         config.userContentController.add(context.coordinator.health, name: "surHealth")
         let view = WKWebView(frame: .zero, configuration: config)
         context.coordinator.health.webView = view
+        view.accessibilityIdentifier = "metabolic-factory-webview"
         view.allowsBackForwardNavigationGestures = true
         view.load(URLRequest(url: URL(string: "sur://localhost/index.html")!))
         return view
     }
-    func updateUIView(_ view: WKWebView, context: Context) {}
+    func updateUIView(_ view: WKWebView, context: Context) {
+        context.coordinator.setActive(phase == .active)
+    }
+    static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
+        coordinator.setActive(false)
+        view.configuration.userContentController.removeScriptMessageHandler(forName: "surHealth")
+    }
 }
 
 // All handler state is touched on the main queue only: WebKit calls
 // start/stop there,.
 final class SurSchemeHandler: NSObject, WKURLSchemeHandler {
     private var stopped = Set<ObjectIdentifier>()
+    private let exercise: Data?
+    init(exercise: Data? = nil) { self.exercise = exercise; super.init() }
 
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
-        guard let url = task.request.url, url.host == "localhost" else {
+        guard let url = task.request.url, url.scheme == "sur", url.host == "localhost", url.port == nil, url.user == nil, url.password == nil else {
             let fallback = task.request.url ?? URL(string: "sur://localhost/")!
             return send(task, url: fallback, status: 404,
                         mime: "text/plain; charset=utf-8", data: Data("not found".utf8))
@@ -68,6 +90,9 @@ final class SurSchemeHandler: NSObject, WKURLSchemeHandler {
                   && !$0.contains("\\") && !$0.contains("\0") })
         else { return notFound(task, url) }
 
+        if parts == ["exercises.json"], let exercise = exercise {
+            return send(task, url: url, status: 200, mime: "application/json; charset=utf-8", data: exercise, dataOnly: true)
+        }
         if parts == ["sw.js"] {
             // app.js registers ./sw.js because the host is localhost; an
             // empty worker with no fetch handler changes nothing.
@@ -89,7 +114,7 @@ final class SurSchemeHandler: NSObject, WKURLSchemeHandler {
         let root = resources.appendingPathComponent("www", isDirectory: true).standardizedFileURL
         var file = root
         for part in parts { file = file.appendingPathComponent(part) }
-        file = file.standardizedFileURL
+        file = file.resolvingSymlinksInPath().standardizedFileURL
         // Belt and braces on top of the component check (symlinks etc.).
         guard file.path.hasPrefix(root.path + "/") else { return notFound(task, url) }
         var isDirectory: ObjCBool = false
@@ -106,17 +131,18 @@ final class SurSchemeHandler: NSObject, WKURLSchemeHandler {
              data: Data("not found".utf8))
     }
 
-    private func send(_ task: WKURLSchemeTask, url: URL, status: Int, mime: String, data: Data) {
+    private func send(_ task: WKURLSchemeTask, url: URL, status: Int, mime: String, data: Data, dataOnly: Bool = false) {
         // Calling a task WebKit has stopped throws; never touch it again.
         guard !stopped.contains(ObjectIdentifier(task as AnyObject)) else { return }
-        let headers = ["Content-Type": mime,
+        var headers = ["Content-Type": mime,
                        "Content-Length": String(data.count),
                        "Cache-Control": "no-store"]
+        if dataOnly { headers["X-Content-Type-Options"] = "nosniff"; headers["Content-Security-Policy"] = "default-src 'none'" }
         guard let response = HTTPURLResponse(url: url, statusCode: status,
                                              httpVersion: "HTTP/1.1", headerFields: headers)
         else { return task.didFailWithError(URLError(.badServerResponse)) }
         task.didReceive(response)
-        task.didReceive(data)
+        if task.request.httpMethod != "HEAD" { task.didReceive(data) }
         task.didFinish()
     }
 
