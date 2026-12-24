@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   wait-for-immutable-request:
-    if: github.repository == 'marcusdhaynes/MeTABolic' && github.ref == 'refs/heads/main' && github.ref_protected && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository && vars.SUR_CONTENT_V2_ENABLED == 'true' && vars.SUR_CONTENT_V2_EVENT_WAKE_ENABLED == 'true'
+    if: github.repository == 'marcusdhaynes/MeTABolic' && github.ref == 'refs/heads/main' && github.ref_protected && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository && vars.SUR_CONTENT_V2_ENABLED == 'true' && vars.SUR_CONTENT_V2_EVENT_WAKE_ENABLED == 'true' && (inputs.recovery_receipt_id == '' || vars.SUR_CONTENT_V2_RECOVERY_ENABLED == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
@@ -79,7 +79,7 @@ jobs:
           if-no-files-found: error
   wake:
     needs: wait-for-immutable-request
-    if: needs.wait-for-immutable-request.outputs.ready == 'true' && github.repository == 'marcusdhaynes/MeTABolic' && github.ref == 'refs/heads/main' && github.ref_protected && vars.SUR_CONTENT_V2_EVENT_WAKE_ENABLED == 'true'
+    if: needs.wait-for-immutable-request.outputs.ready == 'true' && github.repository == 'marcusdhaynes/MeTABolic' && github.ref == 'refs/heads/main' && github.ref_protected && vars.SUR_CONTENT_V2_ENABLED == 'true' && vars.SUR_CONTENT_V2_EVENT_WAKE_ENABLED == 'true' && (inputs.recovery_receipt_id == '' || vars.SUR_CONTENT_V2_RECOVERY_ENABLED == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     environment: sur-dispatch-metabolic
