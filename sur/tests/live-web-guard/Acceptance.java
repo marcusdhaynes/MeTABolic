@@ -62,7 +62,7 @@ public final class Acceptance extends Instrumentation {
    }else if("old-render".equals(mode)){
     waitJS(w,"document.documentElement.dataset.surReleaseId==="+JSONObject.quote(args.getString("oldId")),"verified old signed release rendered");verifyData(w);
     // Network enabled only for public metadata in the disposable emulator.
-    boolean seen=false;for(int n=0;n<25;n++){if("true".equals(js(w,"document.getElementById('somniel-update-ribbon')?.textContent?.includes('Update available · v0.1.360')===true")){seen=true;break;}Thread.sleep(1000);}
+    boolean seen=false;for(int n=0;n<25;n++){if("true".equals(js(w,"document.getElementById('somniel-update-ribbon')?.textContent?.includes('Update available · v0.1.360')===true"))){seen=true;break;}Thread.sleep(1000);}
     log(seen?"REPRODUCED old exact 200418 stale legacy banner on genuine prior signed slot":"Prior genuine slot retained; public legacy notice not observed (network/API may defer). Chromium exact old module reproduction separately PASS.");
     ok(!p.contains("provisional"),"unexpected staged new content during baseline");
    }else if("stage-next".equals(mode)){
