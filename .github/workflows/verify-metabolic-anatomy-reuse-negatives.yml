@@ -72,6 +72,25 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Write one Bash acceptance script for Android runner
+        run: |
+          cat > "$RUNNER_TEMP/run-factory-negative.sh" <<'BASH'
+          set -euo pipefail
+          adb install "$RUNNER_TEMP/candidate/app-release.apk"
+          adb install "$RUNNER_TEMP/negative-fixture.apk"
+          # Real metered classification on this separate disposable Android only.
+          adb shell cmd connectivity airplane-mode disable || true
+          adb shell svc wifi enable
+          sleep 8
+          adb shell cmd netpolicy list wifi-networks | tee /tmp/wifi-networks.txt
+          while IFS= read -r row; do id="${row%%;*}"; id="${id%; if [ -n "$id" ]; then adb shell cmd netpolicy set metered-network "$id" true || true; fi; done < /tmp/wifi-networks.txt
+          sleep 3
+          timeout 180 adb shell am instrument -w com.somniel.metabolic.oauthfixture/.FactoryReuseAcceptance | tee /tmp/reuse-negative.txt
+          grep -q 'PASS actual factory verified exact GLB reuse' /tmp/reuse-negative.txt\r'}"; if [ -n "$id" ]; then adb shell cmd netpolicy set metered-network "$id" true || true; fi; done < /tmp/wifi-networks.txt
+          sleep 3
+          timeout 180 adb shell am instrument -w com.somniel.metabolic.oauthfixture/.FactoryReuseAcceptance | tee /tmp/reuse-negative.txt
+          grep -q 'PASS actual factory verified exact GLB reuse' /tmp/reuse-negative.txt
+          BASH
       - name: Actual Android14 factory negative and metered policy tests (separate disposable instance)
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
@@ -82,18 +101,4 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           emulator-boot-timeout: 600
-          script: |
-            bash <<'BASH'
-            set -euo pipefail
-            adb install "$RUNNER_TEMP/candidate/app-release.apk"
-            adb install "$RUNNER_TEMP/negative-fixture.apk"
-            # Real metered classification on this separate disposable Android only.
-            adb shell cmd connectivity airplane-mode disable || true
-            adb shell svc wifi enable
-            sleep 8
-            adb shell cmd netpolicy list wifi-networks | tee /tmp/wifi-networks.txt
-            while IFS= read -r row; do id="${row%%;*}"; if [ -n "$id" ]; then adb shell cmd netpolicy set metered-network "$id" true || true; fi; done < /tmp/wifi-networks.txt
-            sleep 3
-            timeout 180 adb shell am instrument -w com.somniel.metabolic.oauthfixture/.FactoryReuseAcceptance | tee /tmp/reuse-negative.txt
-            grep -q 'PASS actual factory verified exact GLB reuse' /tmp/reuse-negative.txt
-            BASH
+          script: bash "$RUNNER_TEMP/run-factory-negative.sh"
