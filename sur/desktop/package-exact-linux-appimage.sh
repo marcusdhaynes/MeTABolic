@@ -7,7 +7,7 @@ printf '%s  %s\n' "$EXPECTED" "$EXACT" | sha256sum -c -
 # than compiling again. The official Tauri bundler gathers WebKit/GTK runtime
 # dependencies. All app content already lives in the embedded factory tar.
 sudo apt-get update
-sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf libfuse2t64 squashfs-tools desktop-file-utils
+sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf libfuse2t64 squashfs-tools desktop-file-utils gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-gl
 mkdir -p sur/desktop-tauri/src-tauri/target/release sur/desktop-tauri/bundled
 cp "$EXACT" sur/desktop-tauri/src-tauri/target/release/metabolic-sur
 chmod +x sur/desktop-tauri/src-tauri/target/release/metabolic-sur
@@ -16,7 +16,7 @@ cd sur/desktop-tauri
 npm install --no-audit --no-fund --save-exact @tauri-apps/cli@2.12.0
 npx tauri icon src-tauri/icons/icon.png
 npx tauri bundle --help
-APPIMAGE_EXTRACT_AND_RUN=1 NO_STRIP=1 npx tauri bundle --bundles appimage --no-binary-patching --config '{"bundle":{"resources":[]}}'
+APPIMAGE_EXTRACT_AND_RUN=1 NO_STRIP=1 npx tauri bundle --bundles appimage --no-binary-patching --config '{"bundle":{"resources":[],"linux":{"appimage":{"bundleMediaFramework":true}}}}'
 cd ../..
 OUT="$RUNNER_TEMP/metabolic-appimage-only"
 mkdir -p "$OUT"
@@ -74,6 +74,8 @@ file "${matches[0]}"
 readelf --version-info "${matches[0]}" | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -1
 echo 'Packaged WebKit GTK libraries:'
 find "$INSPECT/squashfs-root" -name 'libwebkit2gtk-4.1.so*' -o -name 'libjavascriptcoregtk-4.1.so*' -o -name 'libgtk-3.so*'
+echo "Bundled GStreamer appsink:"
+find "$INSPECT/squashfs-root" -name "libgstapp.so" -print | grep .
 rm -rf "$INSPECT"
 test "$(find "$OUT" -maxdepth 1 -type f | wc -l)" -eq 1
 echo "APPIMAGE_PATH=$IMG" >> "$GITHUB_ENV"
