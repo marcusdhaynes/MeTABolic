@@ -45,10 +45,10 @@ else
   mkdir -p "$RUNNER_TEMP/oauth-proof"
   api=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
   test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 || test "$(adb shell getprop ro.boot.qemu | tr -d '\r')" = 1
-  adb shell settings put global airplane_mode_on 1
-  adb shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true
-  adb shell svc wifi disable
-  adb shell svc data disable
+  adb shell cmd connectivity airplane-mode enable || true
+  adb shell settings put global airplane_mode_on 1 || true
+  adb shell svc wifi disable || true
+  adb shell svc data disable || true
   for i in $(seq 1 30); do
     adb shell dumpsys connectivity > "$RUNNER_TEMP/oauth-proof/connectivity-$api.txt"
     if grep -F 'Active default network: none' "$RUNNER_TEMP/oauth-proof/connectivity-$api.txt"; then break; fi
