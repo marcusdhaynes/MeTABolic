@@ -36,7 +36,7 @@ pub fn safe_path(s:&str)->bool{
 fn semver(s:&str)->Option<[u64;3]>{let v=s.split('.').map(str::parse::<u64>).collect::<Result<Vec<_>,_>>().ok()?;v.try_into().ok()}
 fn utc(s:&str)->R<i64>{if s.len()!=20||!s.ends_with('Z'){return Err("timestamp".into())} Ok(chrono::DateTime::parse_from_rfc3339(s).map_err(err)?.timestamp_millis())}
 #[derive(Clone,Serialize,Deserialize,Debug)]#[serde(deny_unknown_fields,rename_all="camelCase")]
-struct FileSpec{path:String,kind:String,sha256:String,size_bytes:u64}
+pub struct FileSpec{path:String,kind:String,sha256:String,size_bytes:u64}
 #[derive(Clone,Deserialize,Debug)]#[serde(deny_unknown_fields)]
 struct Bridge{min:u64,max:u64}
 #[derive(Clone,Deserialize,Debug)]#[serde(deny_unknown_fields)]
@@ -104,9 +104,11 @@ fn checked_slot(root:&Path,id:&str)->R<(PathBuf,Manifest)>{
  Ok((dir,m))
 }
 fn boot(dir:PathBuf,m:Manifest,provisional:bool)->Boot{Boot{root:dir,id:m.release_id,provisional,timeout:m.health.timeout_ms,files:Some(m.files.into_iter().map(|f|(f.path.clone(),f)).collect())}}
-pub struct Store{root:PathBuf,factory:PathBuf,factory_id:String,state:State,_lock:fs::File}
+pub struct Store{root:PathBuf,factory:PathBuf,factory_id:String,factory_files:BTreeMap<String,FileSpec>,state:State,_lock:fs::File}
+pub fn factory_spec(path:String,b:&[u8])->FileSpec{FileSpec{path,kind:"interface".into(),sha256:digest(b),size_bytes:b.len() as u64}}
+pub fn factory_file_matches(path:&Path,s:&FileSpec)->bool{read_verified(path,s).is_ok()}
 impl Store{
- pub fn open(root:PathBuf,factory:PathBuf)->R<Self>{
+ pub fn open(root:PathBuf,factory:PathBuf,factory_files:BTreeMap<String,FileSpec>)->R<Self>{
   fs::create_dir_all(root.join("slots")).map_err(err)?;fs::create_dir_all(root.join("objects")).map_err(err)?;
   let lock=fs::OpenOptions::new().read(true).write(true).create(true).open(root.join("lock")).map_err(err)?;
   fs2::FileExt::try_lock_exclusive(&lock).map_err(|_|"another desktop instance is open".to_string())?;
@@ -116,7 +118,7 @@ impl Store{
   let floor=factory_meta["buildNumber"].as_u64().unwrap_or(0);
   let state=if p.exists(){serde_json::from_slice::<State>(&fs::read(&p).map_err(err)?).map_err(err)?}else{State{current:None,previous:None,floor,pending:None,last_check:0,etag:None,install_id:nonce()?,quarantine:BTreeSet::new()}};
   if !safe_id(&state.install_id)||state.current.as_deref().is_some_and(|s|!safe_id(s))||state.previous.as_deref().is_some_and(|s|!safe_id(s))||state.pending.as_ref().is_some_and(|x|!safe_id(&x.id)){return Err("state-policy".into())}
-  let mut s=Self{root,factory,factory_id,state,_lock:lock};if !p.exists(){s.save()?}Ok(s)
+  let mut s=Self{root,factory,factory_id,factory_files,state,_lock:lock};if !p.exists(){s.save()?}Ok(s)
  }
  fn save(&mut self)->R<()>{atomic(&self.root.join("state.json"),&serde_json::to_vec(&self.state).map_err(err)?)}
  pub fn begin_boot(&mut self)->R<Boot>{
@@ -128,7 +130,7 @@ impl Store{
   }
   if let Some(id)=self.state.current.clone(){if let Ok((dir,m))=checked_slot(&self.root,&id){return Ok(boot(dir,m,false))}}
   if let Some(id)=self.state.previous.clone(){if let Ok((dir,m))=checked_slot(&self.root,&id){self.state.current=Some(id);self.state.etag=None;self.save()?;return Ok(boot(dir,m,false))}}
-  Ok(Boot{root:self.factory.clone(),id:self.factory_id.clone(),provisional:false,timeout:8000,files:None})
+  Ok(Boot{root:self.factory.clone(),id:self.factory_id.clone(),provisional:false,timeout:8000,files:Some(self.factory_files.clone())})
  }
  pub fn commit(&mut self,id:&str)->R<()>{
   let p=self.state.pending.clone().filter(|p|p.booted&&p.id==id).ok_or("wrong-boot")?;
