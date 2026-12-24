@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+set -euo pipefail
+mode="$1"; candidate=$(realpath "$2"); prior=$(realpath "$3"); fixture=$(realpath -m "$4")
+sdk="${ANDROID_HOME:?}"; tools=$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)
+expected=324a91539cc282d682124b59cdb78e2a58e0be1552946a8d5ec2c073772db28e
+echo "2eecb1d3fb187c1ac13ac94564ee63a6f5415829c6c0b1c7a300cf3ba04e0209  $prior" | sha256sum -c -
+for apk in "$candidate" "$prior"; do
+  "$tools/zipalign" -c -p 4 "$apk"
+  info=$("$tools/apksigner" verify --verbose --print-certs "$apk")
+  grep -qi "certificate SHA-256 digest: $expected" <<<"$info"
+  grep -Fq 'Verified using v2 scheme (APK Signature Scheme v2): true' <<<"$info"
+  grep -Fq 'Verified using v3 scheme (APK Signature Scheme v3): true' <<<"$info"
+  "$tools/aapt" dump badging "$apk" | sed -n '1p' | grep -F "name='com.somniel.metabolic'"
+done
+code=$("$tools/aapt" dump badging "$candidate" | sed -n "1s/.*versionCode='\([^']*\)'.*/\1/p")
+test "$code" -gt 200423
+if [[ "$mode" == prepare ]]; then
+  tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+  mkdir -p "$tmp/classes" "$tmp/dex"
+  cat >"$tmp/AndroidManifest.xml" <<'XML'
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.somniel.metabolic.oauthfixture">
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+  <application android:label="Synthetic MeTABolic OAuth Fixture"/>
+  <instrumentation android:name=".Acceptance" android:targetPackage="com.somniel.metabolic" android:functionalTest="true"/>
+  <instrumentation android:name=".MigrationAcceptance" android:targetPackage="com.somniel.metabolic" android:functionalTest="true"/>
+  <instrumentation android:name=".LiveAcceptance" android:targetPackage="com.somniel.metabolic" android:functionalTest="true"/>
+</manifest>
+XML
+  jar="$sdk/platforms/android-36/android.jar"
+  javac -source 17 -target 17 -classpath "$jar" -d "$tmp/classes" sur/tests/native-oauth-acceptance/{Acceptance,MigrationAcceptance,LiveAcceptance}.java
+  jar cf "$tmp/classes.jar" -C "$tmp/classes" .
+  "$tools/d8" --min-api 26 --lib "$jar" --output "$tmp/dex" "$tmp/classes.jar"
+  "$tools/aapt2" link -o "$tmp/fixture.apk" --manifest "$tmp/AndroidManifest.xml" -I "$jar"
+  (cd "$tmp/dex" && zip -q "$tmp/fixture.apk" classes.dex)
+  "$tools/zipalign" -f -p 4 "$tmp/fixture.apk" "$tmp/aligned.apk"
+  "$tools/apksigner" sign --ks "$SUR_KEYSTORE" --ks-key-alias "$SUR_KEY_ALIAS" --ks-pass env:SUR_STORE_PASSWORD --key-pass env:SUR_KEY_PASSWORD --v2-signing-enabled true --v3-signing-enabled true --out "$fixture" "$tmp/aligned.apk"
+  "$tools/apksigner" verify --print-certs "$fixture" | grep -qi "$expected"
+else
+  test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 || test "$(adb shell getprop ro.boot.qemu | tr -d '\r')" = 1
+  test -n "${SUR_EXPECTED_RELEASE_ID:?}" && test -n "${SUR_EXPECTED_MANIFEST_SHA256:?}"
+  api=$(adb shell getprop ro.build.version.sdk | tr -d '\r'); ev="$RUNNER_TEMP/oauth-signed-proof/api-$api"; mkdir -p "$ev"
+  curl --fail --silent --show-error --max-time 20 'https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.json' -o "$ev/live-manifest.json"
+  echo "$SUR_EXPECTED_MANIFEST_SHA256  $ev/live-manifest.json" | sha256sum -c -
+  jq -e --arg rid "$SUR_EXPECTED_RELEASE_ID" '.appId=="metabolic" and .channel=="stable" and .signature.keyId=="metabolic-sur-2026-1" and .releaseId==$rid' "$ev/live-manifest.json"
+  pkg=com.somniel.metabolic
+  adb install "$prior"; adb install "$fixture"
+  first=$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p' | head -1 | tr -d '\r'); test -n "$first"
+  instrument() {
+    local phase=$1
+    timeout 260 adb shell am instrument -w -e mode "$phase" -e expectedRelease "$SUR_EXPECTED_RELEASE_ID" com.somniel.metabolic.oauthfixture/.MigrationAcceptance | tee "$ev/$phase.txt"
+    grep -q "PASS MIGRATION $phase" "$ev/$phase.txt"
+    adb shell am force-stop "$pkg"
+  }
+  instrument seed
+  instrument reopened
+  adb install -r "$candidate"
+  test "$first" = "$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p' | head -1 | tr -d '\r')"
+  instrument upgrade
+  timeout 240 adb shell am instrument -w com.somniel.metabolic.oauthfixture/.LiveAcceptance | tee "$ev/live.txt"
+  grep -q 'PASS LIVE public discovery' "$ev/live.txt"
+  adb shell am force-stop "$pkg"
+  # Now disconnect every route before exchanging only synthetic authorization codes.
+  adb shell cmd connectivity airplane-mode enable || true
+  adb shell settings put global airplane_mode_on 1 || true
+  adb shell svc wifi disable || true; adb shell svc data disable || true
+  for i in $(seq 1 30); do
+    adb shell dumpsys connectivity > "$ev/connectivity.txt"
+    if grep -F 'Active default network: none' "$ev/connectivity.txt"; then break; fi
+    sleep 1
+  done
+  grep -F 'Active default network: none' "$ev/connectivity.txt"
+  timeout 220 adb shell am instrument -w com.somniel.metabolic.oauthfixture/.Acceptance | tee "$ev/synthetic.txt"
+  adb pull /sdcard/Android/data/com.somniel.metabolic/files/. "$ev/" || true
+  grep -q 'PASS actual native account modal' "$ev/synthetic.txt"
+  adb shell dumpsys connectivity | grep -F 'Active default network: none'
+  test "$first" = "$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p' | head -1 | tr -d '\r')"
+  echo "PASS exact .423 -> $code retained installation, genuine signed content, diary/preferences/cache/IDB, actual public discovery and synthetic OAuth on API$api"
+fi

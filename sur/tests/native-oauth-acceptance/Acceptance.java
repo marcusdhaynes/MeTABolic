@@ -52,7 +52,7 @@ public final class Acceptance extends Instrumentation {
   AtomicReference<String> browser=new AtomicReference<>();
   ActivityMonitor monitor=new ActivityMonitor(){@Override public ActivityResult onStartActivity(Intent i){if(Intent.ACTION_VIEW.equals(i.getAction())&&i.getDataString()!=null&&i.getDataString().startsWith("https://marcusdhaynes.github.io/Somniel/somniel-login/account/#")){browser.set(i.getDataString());return new ActivityResult(Activity.RESULT_CANCELED,null);}return null;}};
   addMonitor(monitor);
-  mark("first native home and provider modal");capture("native-home");open(w);waitJS(w,"!document.querySelector('[data-provider-id=google]').disabled&&!document.querySelector('[data-provider-id=telegram]').disabled&&document.querySelector('#keepSignedIn').checked===false","Google/Telegram not active or remember default incorrect through actual modal");capture("native-enabled");
+  mark("first native home and provider modal");capture("native-home");open(w);waitJS(w,"!document.querySelector('[data-provider-id=google]').disabled&&!document.querySelector('[data-provider-id=telegram]').disabled&&document.querySelector('#keepSignedIn').checked===false","Google/Telegram not active or remember default incorrect through actual modal");js(w,"document.querySelector('dialog[open] #socialLogin').scrollIntoView({block:'center'})");capture("native-enabled");
   mark("Telegram system-browser intent");js(w,"document.querySelector('[data-provider-id=telegram]').click()");
   long end=System.currentTimeMillis()+15000;while(browser.get()==null&&System.currentTimeMillis()<end)Thread.sleep(100);
   String telegram=browser.getAndSet(null);require(telegram!=null&&telegram.contains("provider=custom%3Atelegram")&&telegram.contains("&challenge="),"Telegram system browser intent not intercepted");
@@ -62,7 +62,7 @@ public final class Acceptance extends Instrumentation {
   mark("Telegram synthetic cancellation return");callback("nonce="+nonce+"&error=oauth_failed");
   waitJS(w,"!localStorage.getItem('metabolic.native.oauth.v1')&&window.__pkceCalls===0","Telegram synthetic cancellation not consumed");
   mark("close old modal and re-open with disabled provider policy");close(w);js(w,"window.__policy={schemaVersion:1,disabled:['google','custom:telegram'],enabledCustom:['custom:telegram']}");
-  open(w);waitJS(w,"document.querySelector('[data-provider-id=google]').disabled&&document.querySelector('[data-provider-id=telegram]').disabled","dynamic disabled provider policy not applied");capture("native-disabled");
+  open(w);waitJS(w,"document.querySelector('[data-provider-id=google]').disabled&&document.querySelector('[data-provider-id=telegram]').disabled","dynamic disabled provider policy not applied");js(w,"document.querySelector('dialog[open] #socialLogin').scrollIntoView({block:'center'})");capture("native-disabled");
   mark("reopen with re-enabled providers");close(w);js(w,"window.__policy={schemaVersion:1,disabled:[],enabledCustom:['custom:telegram']}");
   open(w);waitJS(w,"!document.querySelector('[data-provider-id=google]').disabled","dynamic Google re-enable absent");
   mark("Google checked remember native browser intent");js(w,"document.querySelector('#keepSignedIn').click();document.querySelector('[data-provider-id=google]').click()");
@@ -72,6 +72,7 @@ public final class Acceptance extends Instrumentation {
   require("true".equals(js(w,"window.__proof=JSON.parse(localStorage.getItem('metabolic.native.oauth.v1')).verifier;window.__proof.length===43")),"native verifier absent");
   mark("synthetic Google PKCE exchange");callback("nonce="+n+"&code=synthetic-google-code");
   waitJS(w,"window.__pkceCalls===1&&window.__connected===1&&localStorage.getItem('metabolic.somniel.v1')==='fixture-refresh'&&!localStorage.getItem('metabolic.native.oauth.v1')&&!location.search.includes('code')","synthetic code exchange/session persistence failed");
+  mark("auth-recovery banner after successful callback visible="+js(w,"!document.getElementById('auth-recovery').hidden"));capture("native-success");
   callback("nonce="+n+"&code=synthetic-google-code");Thread.sleep(800);require("true".equals(js(w,"window.__pkceCalls===1&&window.__connected===1")),"duplicate callback replayed");
   require("true".equals(js(w,"window.__guestBefore===localStorage.getItem('metabolic-v1')&&!!window.SurHealthMessage&&!!window.SurChromeMessage")),"existing guest store/bridge unavailable");
   removeMonitor(monitor);
