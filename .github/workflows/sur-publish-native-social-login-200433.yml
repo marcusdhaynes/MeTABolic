@@ -1,0 +1,74 @@
+name: Publish exact qualified native-social-login MeTABolic Android SUR APK
+on:
+  push:
+    branches: [verify/metabolic-publish-native-social-login-200433]
+    paths: ['.github/workflows/sur-publish-native-social-login-200433.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  publish:
+    if: github.repository == 'marcusdhaynes/MeTABolic' && github.ref == 'refs/heads/verify/metabolic-publish-native-social-login-200433'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: android-sur-v2-200433
+      APK_SHA: 1f97c2736db1550224934721b44fc99a7f2acfcb316276d4593c697e19029801
+      CERT_SHA: 324a91539cc282d682124b59cdb78e2a58e0be1552946a8d5ec2c073772db28e
+      SOURCE_SHA: 50bf540558b8f17d9e662dd463b6bf4a2242413e
+      WEB_SOURCE_SHA: 6e2cf327a4fe61c3a2d48b83d25b666e013088c1
+    steps:
+      - name: Verify exact immutable Android and automatic publication proofs
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51515981955" | jq -e --arg sha "$WEB_SOURCE_SHA" '.head_sha==$sha and .conclusion=="success" and .status=="completed"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/159211924842" | jq -e '.conclusion=="success" and ([.steps[]|select(.name=="Verify exact published feed, referenced objects, and unchanged normal web" and .conclusion=="success")]|length)==1'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51524840004" | jq -e '.head_sha=="4434bdb20180afa482136ab52c1a42bde2e7e168" and .conclusion=="success" and .status=="completed" and .event=="push"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/159236959913" | jq -e '.conclusion=="success" and ([.steps[]|select(.name=="Exact held 200433 .423 migration and native social sign-in on independent API 34 migration runner" and .conclusion=="success")]|length)==1'
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/159236959516" | jq -e '.conclusion=="success" and ([.steps[]|select(.name=="Exact held 200433 .423 migration and native social sign-in on independent API 34 fresh-live runner" and .conclusion=="success")]|length)==1'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51525877578" | jq -e '.head_sha=="0018422a69a237f2a72c94d8705e7158216fa28c" and .conclusion=="success" and .status=="completed" and .event=="push"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/159240378862" | jq -e '.conclusion=="success" and ([.steps[]|select(.name=="Exact held 200433 .423 migration and native social sign-in on independent API 36 runner" and .conclusion=="success")]|length)==1'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17743441525" | jq -e '.name=="MeTABolic-native-oauth-signed-evidence-api-34-migration" and .workflow_run.id==51524840004 and .workflow_run.head_sha=="4434bdb20180afa482136ab52c1a42bde2e7e168" and .expired==false and .digest=="sha256:28ee7bc28400c117b0698eca73a3e4eddeb9fd5556458911a66cf21a5af24d2c"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17743604000" | jq -e '.name=="MeTABolic-native-oauth-signed-evidence-api-36" and .workflow_run.id==51525877578 and .workflow_run.head_sha=="0018422a69a237f2a72c94d8705e7158216fa28c" and .expired==false and .digest=="sha256:5188dd232056d2d29f710273b2fa23ab14ae1b9dbac48098d3fd03fc164e74d4"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17741597086" | jq -e --arg sha "$SOURCE_SHA" '.name=="MeTABolic-native-oauth-signed-UNQUALIFIED-held-only" and .workflow_run.id==51520062405 and .workflow_run.head_sha==$sha and .size_in_bytes==5281902 and .expired==false and .digest=="sha256:f6654073288e3ee243b0de981a6250d6a0273538f13b162ba59ca4db5b1e9a4a"'
+      - uses: actions/download-artifact@v4
+        with:
+          name: MeTABolic-native-oauth-signed-UNQUALIFIED-held-only
+          run-id: 51520062405
+          github-token: ${{ github.token }}
+          path: held-apk
+      - name: Verify exact APK bytes existing publisher certificate and package
+        run: |
+          set -euo pipefail
+          echo "$APK_SHA  held-apk/app-release.apk" | sha256sum -c -
+          bin="$ANDROID_HOME/build-tools/35.0.0"
+          test -x "$bin/apksigner" || "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
+          "$bin/apksigner" verify --verbose --print-certs held-apk/app-release.apk > "$RUNNER_TEMP/apk-qualification.txt"
+          grep -F "Signer #1 certificate SHA-256 digest: $CERT_SHA" "$RUNNER_TEMP/apk-qualification.txt"
+          grep -F "Verified using v2 scheme (APK Signature Scheme v2): true" "$RUNNER_TEMP/apk-qualification.txt"
+          grep -F "Verified using v3 scheme (APK Signature Scheme v3): true" "$RUNNER_TEMP/apk-qualification.txt"
+          test "$(stat -c %s held-apk/app-release.apk)" = 5556988
+          "$bin/aapt" dump badging held-apk/app-release.apk > "$RUNNER_TEMP/package.txt"
+          grep -F "package: name='com.somniel.metabolic' versionCode='200433'" "$RUNNER_TEMP/package.txt"
+          mkdir -p dist
+          cp held-apk/app-release.apk dist/MeTABolic-Android-SUR.apk
+          echo "$APK_SHA  dist/MeTABolic-Android-SUR.apk" | sha256sum -c -
+      - name: Create separate verified draft and publish exact APK without changing native fallback
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Tag already has a release; refuse replacement"; exit 1; fi
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then echo "Tag already exists; refuse replacement"; exit 1; fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --draft --latest=false --title "MeTABolic Android SUR v2 (200433)" --notes "Permanent publisher-signed Android container; package com.somniel.metabolic, versionCode 200433. One-time native browser OAuth return bridge; Google and Telegram availability is centrally controlled and refreshed without APK reinstall. Exact same-signer Android 14 and Android 16 committed-content upgrades from 200423 passed with original installation, diary, preferences, cache, IndexedDB and authenticated signed content retained. Actual provider discovery and browser authorization intents verified; callback and session retention tested with synthetic credentials, not real user consent. Prior Android 16 slow provisional boot safely rolled back; committed migration passed. Transparent status bar, prior obsolete update guard and Health bridge preserved. Future signed content updates remain automatic. SHA-256: $APK_SHA" dist/MeTABolic-Android-SUR.apk
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,assets | jq -e '.isDraft and ([.assets[]|select(.name=="MeTABolic-Android-SUR.apk" and .size==5556988)]|length)==1'
+          mkdir -p verify
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern MeTABolic-Android-SUR.apk --dir verify
+          echo "$APK_SHA  verify/MeTABolic-Android-SUR.apk" | sha256sum -c -
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets | jq -e '(.isDraft==false) and (.isPrerelease==false) and ([.assets[]|select(.name=="MeTABolic-Android-SUR.apk" and .size==5556988)]|length)==1'
+          curl --fail --location --retry 3 --silent --show-error "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/MeTABolic-Android-SUR.apk" -o "$RUNNER_TEMP/verified-public.apk"
+          echo "$APK_SHA  $RUNNER_TEMP/verified-public.apk" | sha256sum -c -
+          echo "Exact qualified permanently signed APK is now public"
