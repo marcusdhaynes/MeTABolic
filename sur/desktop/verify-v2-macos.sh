@@ -52,7 +52,9 @@ mv "$ROOT" "$RUNNER_TEMP/metabolic-macos-offline-factory-proof-state"
 node sur/desktop/seed-v2-proof-cache.mjs "$ROOT"
 MISSING="$(cat "$ROOT/ci-remaining-object.txt")"
 test ! -e "$ROOT/objects/$MISSING"
-RELEASE=metabolic-f331f0b6ffcb6f08-1000352
+RELEASE="$(cat "$ROOT/ci-expected-release.txt")"
+EXPECTED_MANIFEST_SHA="$(cat "$ROOT/ci-expected-manifest-sha.txt")"
+echo "Native proof must stage freshly verified public release $RELEASE $EXPECTED_MANIFEST_SHA"
 launch "$MAC_BIN"
 set +e; SEED="$("$HELPER" seed "$APP")"; rc=$?; set -e
 case "$rc" in
@@ -62,12 +64,15 @@ case "$rc" in
 esac
 for i in $(seq 1 150); do
  if [ -f "$ROOT/state.json" ] && jq -e --arg r "$RELEASE" '.pending.id==$r and .pending.booted==false' "$ROOT/state.json" >/dev/null; then break; fi
- if [ -f "$ROOT/check-outcome.json" ]; then cat "$ROOT/check-outcome.json";echo; fi
+ if [ -f "$ROOT/check-outcome.json" ]; then
+   outcome="$(jq -r .result "$ROOT/check-outcome.json")"; if [ "$outcome" != "${last_outcome:-}" ]; then cat "$ROOT/check-outcome.json"; echo; last_outcome="$outcome"; fi
+   if [ "$outcome" = deferred-network-policy ]; then echo 'Live signed delta exceeded unchanged cap (possible fresh-feed race); held'; exit 1; fi
+ fi
  sleep 1
 done
 jq -e --arg r "$RELEASE" '.pending.id==$r and .pending.booted==false' "$ROOT/state.json"
 printf '%s  %s\n' "$MISSING" "$ROOT/objects/$MISSING" | shasum -a 256 -c -
-printf '%s  %s\n' '22ea233e21bfa4e9a3925d20cf4a87b60d60dcbd81ffec58386dcb652563b37c' "$ROOT/slots/$RELEASE/.sur-manifest.json" | shasum -a 256 -c -
+printf '%s  %s\n' "$EXPECTED_MANIFEST_SHA" "$ROOT/slots/$RELEASE/.sur-manifest.json" | shasum -a 256 -c -
 close
 launch sandbox-exec -f "$POLICY" "$MAC_BIN"
 for i in $(seq 1 60); do
