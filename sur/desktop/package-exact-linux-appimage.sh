@@ -32,10 +32,39 @@ mkdir -p "$INSPECT"
 (cd "$INSPECT"; "$IMG" --appimage-extract >/dev/null)
 mapfile -t matches < <(find "$INSPECT/squashfs-root/usr/bin" -maxdepth 1 -type f -exec sha256sum {} + | awk -v wanted="$EXPECTED" '$1==wanted {print $2}')
 if [ "${#matches[@]}" -ne 1 ]; then
-  echo 'Tauri package did not preserve exact reviewed ELF bytes; held.'
-  find "$INSPECT/squashfs-root/usr/bin" -maxdepth 1 -type f -exec sha256sum {} +
-  exit 1
+  # linuxdeploy can rewrite RUNPATH even when Tauri's own binary patching and
+  # strip are disabled. Restore the exact reviewed ELF in the already
+  # dependency-complete AppDir, then use the official standalone output
+  # plugin to compress it again without running linuxdeploy another time.
+  PAYLOAD="$INSPECT/squashfs-root/usr/bin/metabolic-sur"
+  test -f "$PAYLOAD"
+  echo "Original and bundler-relocated dynamic search path:"
+  readelf -d "$EXACT" | grep -E 'RPATH|RUNPATH' || true
+  readelf -d "$PAYLOAD" | grep -E 'RPATH|RUNPATH' || true
+  cp "$EXACT" "$PAYLOAD"; chmod +x "$PAYLOAD"
+  printf '%s  %s\n' "$EXPECTED" "$PAYLOAD" | sha256sum -c -
+  # Keep official AppRun and existing GTK/WebKit hook paths. The packaging
+  # loader path supplies the bundled dependencies without touching payload.
+  HOOKS="$INSPECT/squashfs-root/apprun-hooks"
+  mkdir -p "$HOOKS"
+  cat > "$HOOKS/00-metabolic-exact-ld.sh" <<'HOOK'
+export LD_LIBRARY_PATH="$APPDIR/usr/lib:$APPDIR/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+HOOK
+  chmod 644 "$HOOKS/00-metabolic-exact-ld.sh"
+  mapfile -t plugins < <(find "$HOME/.cache" -type f -name 'linuxdeploy-plugin-appimage*' 2>/dev/null)
+  test "${#plugins[@]}" -ge 1
+  PLUGIN="${plugins[0]}"
+  chmod +x "$PLUGIN"
+  sha256sum "$PLUGIN"
+  rm -f "$IMG"
+  ARCH=x86_64 LDAI_OUTPUT="$IMG" APPIMAGE_EXTRACT_AND_RUN=1 "$PLUGIN" --appdir "$INSPECT/squashfs-root"
+  test -f "$IMG"; chmod +x "$IMG"
+  rm -rf "$INSPECT/squashfs-root"
+  (cd "$INSPECT"; "$IMG" --appimage-extract >/dev/null)
+  mapfile -t matches < <(find "$INSPECT/squashfs-root/usr/bin" -maxdepth 1 -type f -exec sha256sum {} + | awk -v wanted="$EXPECTED" '$1==wanted {print $2}')
+  test "${#matches[@]}" -eq 1
 fi
+sha256sum "$IMG"; stat -c 'Final AppImage bytes: %s' "$IMG"
 echo "Exact reviewed ELF inside AppImage: ${matches[0]}"
 file "${matches[0]}"
 readelf --version-info "${matches[0]}" | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -1
