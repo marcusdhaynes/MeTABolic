@@ -1,11 +1,11 @@
-name: Held macOS current live native architecture SUR runtime qualification
+name: Held macOS 26 ARM64 current native SUR runtime qualification
 on:
   push:
-    branches: [verify/metabolic-desktop-v2-macos-current]
+    branches: [verify/metabolic-desktop-v2-macos-arm26]
 permissions:
   contents: read
 concurrency:
-  group: held-metabolic-macos-current-live-proof
+  group: held-metabolic-macos-arm26-proof
   cancel-in-progress: true
 jobs:
   verified-input:
@@ -28,10 +28,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15
+          - os: macos-26
             arch: arm64
-          - os: macos-15-intel
-            arch: x86_64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
