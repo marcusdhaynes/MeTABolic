@@ -3,6 +3,11 @@ $exe=(Get-Item 'sur/desktop/dist/MeTABolic-windows-x64-unsigned-portable.exe').F
 $state=Join-Path $env:APPDATA 'com.somniel.metabolic\sur-v2-desktop\state.json'
 $root=Split-Path -Parent $state
 if (Test-Path $root) {throw 'Expected fresh hosted-runner profile'}
+node sur/desktop/seed-v2-proof-cache.mjs $root
+if($LASTEXITCODE -ne 0){throw 'Verified cache fixture failed'}
+$missing=Get-Content -Raw (Join-Path $root 'ci-remaining-object.txt')
+$missingPath=Join-Path $root ('objects\'+$missing)
+if(Test-Path $missingPath){throw 'Expected one missing real download'}
 $env:WEBVIEW2_USER_DATA_FOLDER=Join-Path $env:RUNNER_TEMP 'metabolic-v2-proof-profile'
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--disable-background-networking --disable-component-update --disable-sync --remote-debugging-port=19222 --remote-debugging-address=127.0.0.1'
 $process=$null
@@ -37,6 +42,7 @@ try {
     if(Test-Path $diagnostic){$d=Get-Content -Raw $diagnostic|ConvertFrom-Json;Write-Host "Native diagnostic: $($d.result), budget $($d.budget) bytes";if($d.result -in @("background-cancelled","throttled")){[void]$wshell.AppActivate($process.Id)}elseif($d.result -ne "staged"){throw "Native updater stopped: $($d.result), budget=$($d.budget)"}}
   } until ((Get-Date)-gt $deadline)
   if ($s.pending.id -ne 'metabolic-f331f0b6ffcb6f08-1000352' -or $s.pending.booted) {throw "Exact current live content not staged; gate or feed changed. State: $(Get-Content -Raw $state)"}
+  if(!(Test-Path $missingPath) -or (Get-FileHash $missingPath -Algorithm SHA256).Hash.ToLowerInvariant() -ne $missing){throw 'Real missing object not downloaded and verified'}
   $manifest=Join-Path $root 'slots\metabolic-f331f0b6ffcb6f08-1000352\.sur-manifest.json'
   if ((Get-FileHash $manifest -Algorithm SHA256).Hash.ToLowerInvariant() -ne '22ea233e21bfa4e9a3925d20cf4a87b60d60dcbd81ffec58386dcb652563b37c') {throw 'Exact signed manifest mismatch'}
   Close-App
@@ -58,7 +64,7 @@ try {
   $s=Get-Content -Raw $state|ConvertFrom-Json
   if($s.current -ne 'metabolic-f331f0b6ffcb6f08-1000352'){throw 'Offline signed state was not retained'}
   Close-App
-  Write-Host 'PASS: real native online staging; exact signed receipt; offline health commit and repeat reopen; same-origin WebView localStorage retained'
+  Write-Host 'PASS: real native online staging with verified cache and one real missing object; exact signed receipt; offline health commit and repeat reopen; synthetic same-origin WebView localStorage retained. Not full cold delta.'
 } finally {
   if($process -and !$process.HasExited){Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue}
   foreach($name in $rules){Remove-NetFirewallRule -Name $name -ErrorAction SilentlyContinue}
