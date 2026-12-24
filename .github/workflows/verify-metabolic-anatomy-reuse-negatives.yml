@@ -1,0 +1,97 @@
+name: Held exact candidate Android verified factory reuse negative tests
+on:
+  push:
+    branches: [verify/metabolic-anatomy-reuse-negatives]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: 17}
+      - name: Exact candidate source unchanged, static unique-object and signature-order audit
+        run: |
+          git diff --exit-code ffafa2227a498c533f08ea7e773bd9374e2a56d7 HEAD -- sur/android/app/src/main public
+          python3 - <<'PY'
+          from pathlib import Path
+          s=Path('sur/android/app/src/main/java/com/somniel/sur/metabolic/SurUpdater.java').read_text()
+          assert s.index('if(!verify(m) || !valid(m))')<s.index('copyVerifiedFactoryObject(f,obj,ticket)')
+          assert 'Long previousSize=seenObjects.putIfAbsent(digest,size)' in s
+          assert 'if(previousSize!=null){if(previousSize.longValue()!=size)return "untrusted";continue;}' in s
+          assert s.index('if(obj.isFile()&&obj.length()==size&&sha256(Files.readAllBytes(obj.toPath())).equals(digest))continue;')<s.index('copyVerifiedFactoryObject(f,obj,ticket)')
+          assert 'missing.add(f);delta+=size;' in s and 'dataGate(delta)' in s
+          print('PASS static exact production signature-before-reuse, duplicate unique hash/conflicting-size rejection, verified cache skip, actual missing-byte gate')
+          PY
+      - uses: actions/download-artifact@v4
+        with:
+          name: MeTABolic-full-anatomy-authenticated-factory-UNQUALIFIED-held
+          run-id: 51584363345
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/candidate
+      - name: Verify exact same certified candidate, build separate synthetic fixture only
+        env:
+          SUR_STORE_PASSWORD: ${{ secrets.METABOLIC_ANDROID_STORE_PASSWORD }}
+          SUR_KEY_PASSWORD: ${{ secrets.METABOLIC_ANDROID_KEY_PASSWORD }}
+          SUR_KEY_ALIAS: ${{ secrets.METABOLIC_ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          apk="$RUNNER_TEMP/candidate/app-release.apk"
+          echo "713f47417c134d05a778b7140615386fede4a357fde28717c9da0229479c726e  $apk" | sha256sum -c -
+          test "$(stat -c %s "$apk")" = 11571318
+          if [ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"
+          fi
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1); jar="$ANDROID_HOME/platforms/android-36/android.jar"
+          "$tools/apksigner" verify --verbose --print-certs "$apk" | grep -i '324a91539cc282d682124b59cdb78e2a58e0be1552946a8d5ec2c073772db28e'
+          tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+          mkdir -p "$tmp/classes" "$tmp/dex"
+          cat > "$tmp/AndroidManifest.xml" <<'XML'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.somniel.metabolic.oauthfixture">
+            <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+            <application android:label="Synthetic Factory Reuse Fixture"/>
+            <instrumentation android:name=".FactoryReuseAcceptance" android:targetPackage="com.somniel.metabolic" android:functionalTest="true"/>
+          </manifest>
+          XML
+          javac -source 17 -target 17 -classpath "$jar" -d "$tmp/classes" sur/tests/native-oauth-acceptance/FactoryReuseAcceptance.java
+          (cd "$tmp/classes"; jar cf "$tmp/classes.jar" .)
+          "$tools/d8" --min-api 26 --lib "$jar" --output "$tmp/dex" "$tmp/classes.jar"
+          "$tools/aapt2" link -o "$tmp/fixture.apk" --manifest "$tmp/AndroidManifest.xml" -I "$jar"
+          (cd "$tmp/dex"; zip -q "$tmp/fixture.apk" classes.dex)
+          "$tools/zipalign" -f -p 4 "$tmp/fixture.apk" "$tmp/aligned.apk"
+          base64 --decode .github/signing/metabolic-release.p12.enc.b64 | openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:SUR_STORE_PASSWORD > "$tmp/sur-release.p12"
+          "$tools/apksigner" sign --ks "$tmp/sur-release.p12" --ks-key-alias "$SUR_KEY_ALIAS" --ks-pass env:SUR_STORE_PASSWORD --key-pass env:SUR_KEY_PASSWORD --v2-signing-enabled true --v3-signing-enabled true --out "$RUNNER_TEMP/negative-fixture.apk" "$tmp/aligned.apk"
+          "$tools/apksigner" verify --print-certs "$RUNNER_TEMP/negative-fixture.apk" | grep -i '324a91539cc282d682124b59cdb78e2a58e0be1552946a8d5ec2c073772db28e'
+      - name: Set KVM permissions on disposable runner
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Actual Android14 factory negative and metered policy tests (separate disposable instance)
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          emulator-boot-timeout: 600
+          script: |
+            set -euo pipefail
+            adb install "$RUNNER_TEMP/candidate/app-release.apk"
+            adb install "$RUNNER_TEMP/negative-fixture.apk"
+            # Real metered classification on this separate disposable Android only.
+            adb shell cmd connectivity airplane-mode disable || true
+            adb shell svc wifi enable
+            sleep 8
+            adb shell cmd netpolicy list wifi-networks | tee /tmp/wifi-networks.txt
+            while IFS= read -r row; do id="${row%%;*}"; if [ -n "$id" ]; then adb shell cmd netpolicy set metered-network "$id" true || true; fi; done < /tmp/wifi-networks.txt
+            sleep 3
+            timeout 180 adb shell am instrument -w com.somniel.metabolic.oauthfixture/.FactoryReuseAcceptance | tee /tmp/reuse-negative.txt
+            grep -q 'PASS actual factory verified exact GLB reuse' /tmp/reuse-negative.txt
