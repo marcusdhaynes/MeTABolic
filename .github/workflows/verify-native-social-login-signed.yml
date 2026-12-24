@@ -1,9 +1,10 @@
-name: MeTABolic exact .423 signed native OAuth migration
+name: MeTABolic held exact .433 native OAuth qualification without rebuilding
 on:
   push:
-    branches: [verify/metabolic-native-social-login-signed]
+    branches: [verify/metabolic-native-social-login-held-433]
 permissions:
   contents: read
+  actions: read
 jobs:
   signed-acceptance:
     runs-on: ubuntu-24.04
@@ -13,10 +14,27 @@ jobs:
         with: {fetch-depth: 0, persist-credentials: false}
       - uses: actions/setup-node@v4
         with: {node-version: 24}
-      - name: Verify source and construct exact factory interface
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: 17}
+      - name: Verify frozen app source without rebuilding any candidate
         run: |
           node --test test/native-oauth.test.mjs test/somniel-callback.test.mjs test/auth-recovery.test.mjs
-          bash sur/build-bundle.sh
+          git diff --exit-code 50bf540558b8f17d9e662dd463b6bf4a2242413e HEAD -- public sur/android/app/src/main server.mjs
+      - name: Download the already-built exact held .433 APK only
+        uses: actions/download-artifact@v4
+        with:
+          name: MeTABolic-native-oauth-signed-UNQUALIFIED-held-only
+          run-id: 51520062405
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/held-apk
+      - name: Pin exact existing .433 bytes and require Android fixture SDK
+        run: |
+          echo "1f97c2736db1550224934721b44fc99a7f2acfcb316276d4593c697e19029801  $RUNNER_TEMP/held-apk/app-release.apk" | sha256sum -c -
+          test "$(stat -c %s "$RUNNER_TEMP/held-apk/app-release.apk")" = 5556988
+          if [ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"
+          fi
       - name: Require exact approved public production content key, no content private key
         env:
           SUR_CONTENT_PUBLIC_KEY_B64: ${{ vars.METABOLIC_SUR_V2_PUBLIC_KEY_B64 }}
@@ -35,17 +53,11 @@ jobs:
           base64 --decode .github/signing/metabolic-release.p12.enc.b64 | openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:SUR_STORE_PASSWORD > "$RUNNER_TEMP/sur-release.p12"
           test -s "$RUNNER_TEMP/sur-release.p12"
           echo "SUR_KEYSTORE=$RUNNER_TEMP/sur-release.p12" >> "$GITHUB_ENV"
-      - run: bash sur/android/build-apk.sh
-        env:
-          SUR_STORE_PASSWORD: ${{ secrets.METABOLIC_ANDROID_STORE_PASSWORD }}
-          SUR_KEY_PASSWORD: ${{ secrets.METABOLIC_ANDROID_KEY_PASSWORD }}
-          SUR_KEY_ALIAS: ${{ secrets.METABOLIC_ANDROID_KEY_ALIAS }}
-          SUR_CERT_SHA256: ${{ vars.METABOLIC_ANDROID_CERT_SHA256 }}
       - name: Pin exact held candidate and download exact previous official .423 APK
         run: |
           set -euo pipefail
-          sha256sum sur/android/app/build/outputs/apk/release/app-release.apk
-          stat --printf='%s bytes\n' sur/android/app/build/outputs/apk/release/app-release.apk
+          sha256sum "$RUNNER_TEMP/held-apk/app-release.apk"
+          stat --printf='%s bytes\n' "$RUNNER_TEMP/held-apk/app-release.apk"
           curl --fail --location --retry 3 --silent --show-error https://github.com/marcusdhaynes/MeTABolic/releases/download/android-sur-v2-200423/MeTABolic-Android-SUR.apk -o "$RUNNER_TEMP/metabolic-sur-200423.apk"
           echo "2eecb1d3fb187c1ac13ac94564ee63a6f5415829c6c0b1c7a300cf3ba04e0209  $RUNNER_TEMP/metabolic-sur-200423.apk" | sha256sum -c -
       - name: Prepare same-cert isolated instrumentation and remove decrypted key before emulator
@@ -56,15 +68,9 @@ jobs:
         run: |
           set -euo pipefail
           trap 'rm -f "$SUR_KEYSTORE"' EXIT
-          bash sur/tests/native-oauth-signed-acceptance.sh prepare sur/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/metabolic-sur-200423.apk" "$RUNNER_TEMP/oauth-signed-fixture.apk"
-      - name: Preserve exact built APK for diagnostics only - NOT QUALIFIED, DO NOT RELEASE
-        uses: actions/upload-artifact@v4
-        with:
-          name: MeTABolic-native-oauth-signed-UNQUALIFIED-held-only
-          path: sur/android/app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
-          retention-days: 2
-      - name: Wait bounded for genuine signed public slot matching exact approved main modules
+          bash sur/tests/native-oauth-signed-acceptance.sh prepare "$RUNNER_TEMP/held-apk/app-release.apk" "$RUNNER_TEMP/metabolic-sur-200423.apk" "$RUNNER_TEMP/oauth-signed-fixture.apk"
+      - name: Require genuine signed public slot matching exact approved main modules
+        id: livegate
         run: python3 sur/tests/wait-native-oauth-live.py
       - name: Set KVM permissions
         run: |
@@ -82,8 +88,9 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           emulator-boot-timeout: 600
-          script: bash sur/tests/native-oauth-signed-acceptance.sh run sur/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/metabolic-sur-200423.apk" "$RUNNER_TEMP/oauth-signed-fixture.apk"
+          script: bash sur/tests/native-oauth-signed-acceptance.sh run "$RUNNER_TEMP/held-apk/app-release.apk" "$RUNNER_TEMP/metabolic-sur-200423.apk" "$RUNNER_TEMP/oauth-signed-fixture.apk"
       - name: Exact same signed APK Android 16 migration and native social sign-in
+        if: ${{ always() && steps.livegate.outcome == 'success' }}
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 36
@@ -93,13 +100,13 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           emulator-boot-timeout: 600
-          script: bash sur/tests/native-oauth-signed-acceptance.sh run sur/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/metabolic-sur-200423.apk" "$RUNNER_TEMP/oauth-signed-fixture.apk"
+          script: bash sur/tests/native-oauth-signed-acceptance.sh run "$RUNNER_TEMP/held-apk/app-release.apk" "$RUNNER_TEMP/metabolic-sur-200423.apk" "$RUNNER_TEMP/oauth-signed-fixture.apk"
       - name: Preserve exact successful signed candidate only, held for root review
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: MeTABolic-native-oauth-signed-held
-          path: sur/android/app/build/outputs/apk/release/app-release.apk
+          path: ${{ runner.temp }}/held-apk/app-release.apk
           if-no-files-found: error
           retention-days: 2
       - name: Preserve synthetic evidence
@@ -112,4 +119,4 @@ jobs:
           retention-days: 2
       - name: Cleanup ephemeral signing material
         if: always()
-        run: rm -f "$RUNNER_TEMP/sur-release.p12" "$RUNNER_TEMP/oauth-signed-fixture.apk" sur/android/app/build/outputs/apk/release/app-release.apk
+        run: rm -f "$RUNNER_TEMP/sur-release.p12" "$RUNNER_TEMP/oauth-signed-fixture.apk" $RUNNER_TEMP/held-apk/app-release.apk
