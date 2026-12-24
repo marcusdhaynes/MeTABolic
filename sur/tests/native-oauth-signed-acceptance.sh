@@ -64,6 +64,10 @@ else
   test -n "$wifi_id" && [[ "$wifi_id" =~ ^[A-Za-z0-9._-]+$ ]]
   adb shell cmd netpolicy set metered-network "$wifi_id" false || true
   adb shell cmd netpolicy list wifi-networks | tr -d '\r' | tee "$ev/unmetered.txt" | grep -Fx "$wifi_id;false"
+  # Match prior qualified API36 disposable battery transition, then verify app-context state.
+  adb shell dumpsys battery unplug
+  adb shell dumpsys battery set status 3
+  sleep 2
   adb shell dumpsys battery set ac 1
   adb shell dumpsys battery set status 2
   adb shell dumpsys battery > "$ev/battery.txt"

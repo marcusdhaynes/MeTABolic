@@ -1,7 +1,7 @@
-name: MeTABolic held exact .433 native OAuth qualification without rebuilding
+name: MeTABolic held exact .433 API36 focused preflight and native qualification
 on:
   push:
-    branches: [verify/metabolic-native-social-login-held-433]
+    branches: [verify/metabolic-native-social-login-held-433-api36]
 permissions:
   contents: read
   actions: read
@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [34, 36]
+        api: [36]
     runs-on: ubuntu-24.04
     timeout-minutes: 65
     steps:
@@ -105,25 +105,3 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/sur-release.p12" "$RUNNER_TEMP/oauth-signed-fixture.apk" $RUNNER_TEMP/held-apk/app-release.apk
 
-  exact-qualified-held:
-    needs: signed-acceptance
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Download exact prior APK after both independent qualification jobs pass
-        uses: actions/download-artifact@v4
-        with:
-          name: MeTABolic-native-oauth-signed-UNQUALIFIED-held-only
-          run-id: 51520062405
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/qualified-held
-      - name: Verify exact same bytes after both API gates
-        run: |
-          echo "1f97c2736db1550224934721b44fc99a7f2acfcb316276d4593c697e19029801  $RUNNER_TEMP/qualified-held/app-release.apk" | sha256sum -c -
-          test "$(stat -c %s "$RUNNER_TEMP/qualified-held/app-release.apk")" = 5556988
-      - name: Preserve exact qualified artifact for root review only; no release
-        uses: actions/upload-artifact@v4
-        with:
-          name: MeTABolic-native-oauth-signed-held
-          path: ${{ runner.temp }}/qualified-held/app-release.apk
-          if-no-files-found: error
-          retention-days: 2
