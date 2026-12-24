@@ -49,8 +49,8 @@ jobs:
         if: matrix.os == 'ubuntu-24.04'
         shell: bash
         run: |
-          sudo apt-get install -y xvfb openbox xdotool jq iproute2
-          xvfb-run -a bash sur/desktop/verify-v2-linux.sh
+          sudo apt-get install -y xvfb openbox xdotool jq iproute2 dbus-x11 x11-utils
+          dbus-run-session -- xvfb-run -a bash sur/desktop/verify-v2-linux.sh
       - name: Held build evidence, not qualified or released
         uses: actions/upload-artifact@v4
         with:
