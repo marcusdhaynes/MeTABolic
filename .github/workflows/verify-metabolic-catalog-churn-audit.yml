@@ -1,0 +1,44 @@
+name: Read-only signed catalog churn audit
+on:
+  push:
+    branches: [verify/metabolic-catalog-churn-audit]
+permissions:
+  contents: read
+jobs:
+  examine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {persist-credentials: false}
+      - name: Download exact public immutable objects and compare parsed values only
+        run: |
+          python3 - <<'PY'
+          import urllib.request,hashlib,json,collections,os
+          base='https://marcusdhaynes.github.io/MeTABolic/sur-v2/objects/'
+          rows=[["metabolic-9c7153240812f822-1000364","009905238c956a68eb4819047cfe989c6eec0a99243f666300986c8155261aca"],["metabolic-ee900ae2b9b72006-1000367","360a37908f87ad2db3b2d8be0633935368b4363b1419774e5aa9d2a6154e11a6"],["metabolic-cfde8468df5918af-1000369","403942fe2754b6812046d3de7dda6eae1b5e349a63c5c3e43d2cb684e33fbc72"]]
+          documents=[]
+          for release,hash in rows:
+              with urllib.request.urlopen(base+hash,timeout=90) as reply:
+                  assert reply.status==200 and reply.geturl()==base+hash
+                  blob=reply.read(24967721)
+              assert len(blob)==24967720 and hashlib.sha256(blob).hexdigest()==hash
+              obj=json.loads(blob)
+              canonical=json.dumps(obj,sort_keys=True,separators=(',',':'),ensure_ascii=False).encode()
+              print(release,'raw',hash,'canonical sorted-key SHA',hashlib.sha256(canonical).hexdigest(),'items',len(obj['items']),'taxonomy',len(obj['taxonomy']))
+              documents.append(obj)
+          target=documents[-1]
+          for (release,_),prior in zip(rows,documents):
+              print('Compare',release,'entire parsed equality',prior==target)
+              print('Metadata equality', {k:prior[k]==target[k] for k in prior if k!='items'})
+              if len(prior['items'])!=len(target['items']):
+                  print('Item list length changed');continue
+              print('Item value differences',sum(a!=b for a,b in zip(prior['items'],target['items'])))
+              keyorder=collections.Counter()
+              for a,b in zip(prior['items'],target['items']):
+                  if a!=b: continue
+                  if list(a)!=list(b):keyorder[(a.get('source'),'item key order')]+=1
+                  if list(a.get('nutrients',{}))!=list(b.get('nutrients',{})):keyorder[(a.get('source'),'nutrient key order')]+=1
+              print('Equal item order-only differences',dict(keyorder))
+          print('Current root cause code: random hash ordering in recipe set intersection, serialized unsorted keys')
+          PY
