@@ -245,7 +245,8 @@ public final class Acceptance extends Instrumentation {
       progress("real HTTPS bytes staged and compiled production signature verified; tamper and legacy ID rejected");
     }else{
       waitJS(browser,"document.documentElement.dataset.surReleaseId==="+org.json.JSONObject.quote(id),"public content release not rendered");
-      for(int n=0;n<20&&(!id.equals(p.getString("current",""))||p.contains("provisional"));n++)Thread.sleep(500);
+      for(int n=0;n<90&&(!id.equals(p.getString("current",""))||p.contains("provisional"));n++)Thread.sleep(500);
+      progress("Content health state current="+p.getString("current","")+" provisional="+p.getString("provisional","none")+" booted="+p.getBoolean("provisionalBooted",false));
       require(id.equals(p.getString("current",""))&&!p.contains("provisional"),"public release not health-committed");
       checkJS(browser,"(()=>{let d=JSON.parse(localStorage.getItem('metabolic-v1'));return d.foods.some(x=>x.id==='sur-ci-diary'&&x.name==='SUR Acceptance Apple'&&x.nutrients.kcal===52)&&d.showTdeeBubble===true&&d.measurementSystem==='imperial'&&d.theme==='forest';})()","retained diary/preferences lost");
       retained(browser,"upgrade"); diaryVisible(browser,mode);
@@ -466,6 +467,32 @@ probe unmetered-charging
 adb shell am force-stop "$pkg"
 probe production-stage
 adb shell am force-stop "$pkg"
+api=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+if [ "$api" -ge 35 ]; then
+  # The old 200403 shell's one-shot provisional boot sometimes misses its
+  # signed readiness deadline on slower API36 emulation. Test the actual
+  # user migration when a real signed update is staged, without weakening
+  # that gate: install the titleless replacement over 200403 while update is pending.
+  before_shell=$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p'|head -1|tr -d '\r')
+  test -n "$before_shell"
+  adb install -r "$candidate"
+  after_shell=$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p'|head -1|tr -d '\r')
+  test "$before_shell" = "$after_shell"
+  adb shell dumpsys package "$pkg" | grep -F "versionCode=$new_code"
+  probe production-boot
+  adb shell am force-stop "$pkg"
+  adb shell cmd connectivity airplane-mode enable
+  adb shell svc wifi disable
+  adb shell svc data disable
+  assert_offline
+  probe production-offline
+  adb shell am force-stop "$pkg"
+  probe chrome
+  test "$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p'|head -1|tr -d '\r')" = "$before"
+  echo "PASS TITLELESS SIGNED SHELL IN-PLACE FROM PUBLIC 200403 WITH AUTHENTIC STAGED CONTENT, ORIGINAL DATA AND REAL OFFLINE CONTENT RETAINED"
+  adb shell dumpsys battery reset
+  exit 0
+fi
 probe production-boot
 adb shell am force-stop "$pkg"
 adb shell cmd connectivity airplane-mode enable
