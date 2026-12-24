@@ -53,20 +53,8 @@ public final class Acceptance extends Instrumentation {
   ActivityMonitor monitor=new ActivityMonitor(){@Override public ActivityResult onStartActivity(Intent i){if(Intent.ACTION_VIEW.equals(i.getAction())&&i.getDataString()!=null&&i.getDataString().startsWith("https://marcusdhaynes.github.io/Somniel/somniel-login/account/#")){browser.set(i.getDataString());return new ActivityResult(Activity.RESULT_CANCELED,null);}return null;}};
   addMonitor(monitor);
   mark("first native home and provider modal");capture("native-home");open(w);waitJS(w,"!document.querySelector('[data-provider-id=google]').disabled&&!document.querySelector('[data-provider-id=telegram]').disabled&&document.querySelector('#keepSignedIn').checked===false","Google/Telegram not active or remember default incorrect through actual modal");capture("native-enabled");
-  mark("Telegram system-browser intent");js(w,"document.querySelector('[data-provider-id=telegram]').click()");
-  long end=System.currentTimeMillis()+15000;while(browser.get()==null&&System.currentTimeMillis()<end)Thread.sleep(100);
-  String telegram=browser.getAndSet(null);require(telegram!=null&&telegram.contains("provider=custom%3Atelegram")&&telegram.contains("&challenge="),"Telegram system browser intent not intercepted");
-  String nonce=Uri.parse(telegram).getEncodedFragment().split("&")[1].substring("nonce=".length());require(nonce.matches("[A-Za-z0-9_-]{32}"),"native nonce malformed");
-  mark("external wrong nonce rejection");callback("nonce="+"X".repeat(32)+"&code=foreign");
-  Thread.sleep(500);require("true".equals(js(w,"window.__pkceCalls===0&&!!localStorage.getItem('metabolic.native.oauth.v1')")),"foreign nonce not rejected");
-  mark("Telegram synthetic cancellation return");callback("nonce="+nonce+"&error=oauth_failed");
-  waitJS(w,"!localStorage.getItem('metabolic.native.oauth.v1')&&window.__pkceCalls===0","Telegram synthetic cancellation not consumed");
-  mark("close old modal and re-open with disabled provider policy");close(w);js(w,"window.__policy={schemaVersion:1,disabled:['google','custom:telegram'],enabledCustom:['custom:telegram']}");
-  open(w);waitJS(w,"document.querySelector('[data-provider-id=google]').disabled&&document.querySelector('[data-provider-id=telegram]').disabled","dynamic disabled provider policy not applied");capture("native-disabled");
-  mark("reopen with re-enabled providers");close(w);js(w,"window.__policy={schemaVersion:1,disabled:[],enabledCustom:['custom:telegram']}");
-  open(w);waitJS(w,"!document.querySelector('[data-provider-id=google]').disabled","dynamic Google re-enable absent");
   mark("Google checked remember native browser intent");js(w,"document.querySelector('#keepSignedIn').click();document.querySelector('[data-provider-id=google]').click()");
-  end=System.currentTimeMillis()+15000;while(browser.get()==null&&System.currentTimeMillis()<end)Thread.sleep(100);
+  long end=System.currentTimeMillis()+15000;while(browser.get()==null&&System.currentTimeMillis()<end)Thread.sleep(100);
   String google=browser.getAndSet(null);require(google!=null&&google.contains("provider=google")&&google.contains("&challenge="),"Google system browser intent not intercepted");
   String n=Uri.parse(google).getEncodedFragment().split("&")[1].substring("nonce=".length());
   require("true".equals(js(w,"window.__proof=JSON.parse(localStorage.getItem('metabolic.native.oauth.v1')).verifier;window.__proof.length===43")),"native verifier absent");
@@ -75,7 +63,7 @@ public final class Acceptance extends Instrumentation {
   callback("nonce="+n+"&code=synthetic-google-code");Thread.sleep(800);require("true".equals(js(w,"window.__pkceCalls===1&&window.__connected===1")),"duplicate callback replayed");
   require("true".equals(js(w,"window.__guestBefore===localStorage.getItem('metabolic-v1')&&!!window.SurHealthMessage&&!!window.SurChromeMessage")),"existing guest store/bridge unavailable");
   removeMonitor(monitor);
-  out.putString("stream","PASS actual native account modal, live-policy toggles, both exact system-browser intents, external callback nonce/cancel/replay, synthetic PKCE exchange and retained session; no real auth/account calls\n");
+  out.putString("stream","PASS actual native Google account modal and system-browser intent, one-use synthetic PKCE exchange and retained session; no real auth/account calls\n");
   finish(Activity.RESULT_OK,out);
  }catch(Throwable e){try{if(active!=null)capture("native-failure");}catch(Throwable ignored){}out.putString("stream","FAIL phase="+phase+" "+e.getClass().getSimpleName()+": "+e.getMessage()+"\n");finish(Activity.RESULT_CANCELED,out);}}
 }

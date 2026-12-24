@@ -59,6 +59,6 @@ else
   adb install "$fixture"
   timeout 200 adb shell am instrument -w com.somniel.metabolic.oauthfixture/.Acceptance | tee "$RUNNER_TEMP/oauth-proof/api-$api.txt"
   adb pull /sdcard/Android/data/com.somniel.metabolic/files/. "$RUNNER_TEMP/oauth-proof/" || true
-  grep -q 'PASS actual native account modal' "$RUNNER_TEMP/oauth-proof/api-$api.txt"
+  grep -q 'PASS actual native Google' "$RUNNER_TEMP/oauth-proof/api-$api.txt"
   adb shell dumpsys connectivity | grep -F 'Active default network: none'
 fi

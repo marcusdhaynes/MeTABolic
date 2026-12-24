@@ -1,7 +1,7 @@
-name: MeTABolic isolated native social sign-in acceptance
+name: MeTABolic isolated Google native exchange focused acceptance
 on:
   push:
-    branches: [verify/metabolic-native-social-login]
+    branches: [verify/metabolic-native-social-login-google-only]
 permissions:
   contents: read
 jobs:
