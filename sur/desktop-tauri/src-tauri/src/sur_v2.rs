@@ -120,6 +120,7 @@ impl Store{
   if !safe_id(&state.install_id)||state.current.as_deref().is_some_and(|s|!safe_id(s))||state.previous.as_deref().is_some_and(|s|!safe_id(s))||state.pending.as_ref().is_some_and(|x|!safe_id(&x.id)){return Err("state-policy".into())}
   let mut s=Self{root,factory,factory_id,factory_files,state,_lock:lock};if !p.exists(){s.save()?}Ok(s)
  }
+ pub fn diagnostic(&self,outcome:&str,budget:u64){let _=atomic(&self.root.join("check-outcome.json"),&serde_json::to_vec(&json!({"result":outcome,"budget":budget})).unwrap_or_default());}
  fn save(&mut self)->R<()>{atomic(&self.root.join("state.json"),&serde_json::to_vec(&self.state).map_err(err)?)}
  pub fn begin_boot(&mut self)->R<Boot>{
   if let Some(p)=self.state.pending.clone(){
@@ -147,7 +148,7 @@ impl Store{
   self.state.last_check=t;self.save()?; // Persist prior to all network/error outcomes.
   let agent=ureq::AgentBuilder::new().redirects(0).timeout_connect(Duration::from_secs(8)).timeout_read(Duration::from_secs(12)).timeout_write(Duration::from_secs(8)).build();
   let mut req=agent.get(FEED);if let Some(etag)=&self.state.etag{req=req.set("If-None-Match",etag)}
-  let r=match req.call(){Ok(r)=>r,Err(ureq::Error::Status(304,_))=>return Ok("304"),Err(e)=>return Err(err(e))};
+  let r=match req.call(){Ok(r)=>r,Err(ureq::Error::Status(304,_))=>return Ok("304"),Err(_)=>return Err("manifest-transport".into())};
   if r.status()!=200{return Err("manifest-http".into())}let etag=r.header("etag").filter(|x|x.len()<=256).map(str::to_string);
   let raw=read_bounded(r.into_reader(),MAX_MANIFEST,&active)?;
   let m=manifest(&raw,PIN,KEY)?;
@@ -171,7 +172,7 @@ impl Store{
   }
   let budget=crate::desktop_network_budget();if delta>budget{return Ok("deferred-network-policy")}
   for f in missing{active()?; if delta>crate::desktop_network_budget(){return Ok("deferred-network-policy")}
-   let r=agent.get(&format!("{OBJECTS}{}",f.sha256)).call().map_err(err)?;if r.status()!=200{return Err("object-http".into())}
+   let r=agent.get(&format!("{OBJECTS}{}",f.sha256)).call().map_err(|_|"object-transport".to_string())?;if r.status()!=200{return Err("object-http".into())}
    let b=read_bounded(r.into_reader(),f.size_bytes,&active)?;
    if b.len() as u64!=f.size_bytes||digest(&b)!=f.sha256{return Err("object-hash".into())}
    active()?;atomic(&self.root.join("objects").join(&f.sha256),&b)?;
