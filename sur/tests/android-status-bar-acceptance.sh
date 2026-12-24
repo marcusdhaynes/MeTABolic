@@ -123,16 +123,21 @@ public final class Acceptance extends Instrumentation {
        dark=status.getClass().getDeclaredField("darkIcons"),scrim=status.getClass().getDeclaredField("scrimAlpha");
    for(java.lang.reflect.Field f:new java.lang.reflect.Field[]{palette,has,dark,scrim})f.setAccessible(true);
    String oldTheme=new org.json.JSONArray("["+readJS(w,"document.documentElement.dataset.theme","initial theme")+"]").getString(0);
-   int[] previous=null;
+   int[] previous=((int[])palette.get(status)).clone(); String currentTheme=oldTheme;
    for(String theme:new String[]{"light","forest","calm",oldTheme}){
-     checkJS(w,"(()=>{document.documentElement.dataset.theme="+org.json.JSONObject.quote(theme)+";return true})()","set actual theme style "+theme);
+     // Persist only the exact existing theme setting in disposable emulator
+     // state, using the app's own profile field. A normal app re-render must
+     // not revert the chosen theme while visual qualification is running.
+     checkJS(w,"(()=>{let d=JSON.parse(localStorage.getItem('metabolic-v1')||'{}');d.theme="+org.json.JSONObject.quote(theme)+";d.uiRevision=7;localStorage.setItem('metabolic-v1',JSON.stringify(d));window.__surThemeOld=true;return true})()","set persisted synthetic theme "+theme);
+     runOnMainSync(()->w.reload());
+     waitJS(w,"window.__surThemeOld!==true&&document.documentElement.dataset.appReady==='true'&&document.documentElement.dataset.theme==="+org.json.JSONObject.quote(theme),"actual selected theme app-ready "+theme);
      int[] next=null;boolean found=false;
      for(int n=0;n<24;n++){
        Thread.sleep(350);
        java.util.concurrent.atomic.AtomicReference<int[]> ref=new java.util.concurrent.atomic.AtomicReference<>();
        runOnMainSync(()->{try{if(has.getBoolean(status))ref.set(((int[])palette.get(status)).clone());}catch(Exception ignored){}});
        next=ref.get(); if(next==null)continue;
-       if(previous==null||!java.util.Arrays.equals(previous,next)||theme.equals(oldTheme)&&theme.equals("calm")){found=true;break;}
+       if(theme.equals(currentTheme)||!java.util.Arrays.equals(previous,next)){found=true;break;}
      }
      require(found,"actual app CSS palette did not refresh on theme "+theme);
      final int[] colors=next;
@@ -177,9 +182,9 @@ public final class Acceptance extends Instrumentation {
      try(java.io.FileOutputStream out=new java.io.FileOutputStream(new java.io.File(folder,"status-"+theme+".png"))){require(shot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out),"screenshot write failed");}
      shot.recycle();
      require(count>=20&&close>=count*.65&&continuity>=count*.65,"actual transparent screenshot failed palette or adjacent app seam after bounded compositor settle");
-     previous=colors;
+     previous=colors;currentTheme=theme;
    }
-   // Keep app data untouched: theme was projected from transient DOM state and restored.
+   // The synthetic fixture profile theme is restored through the app reload.
    final int[] before=((int[])palette.get(status)).clone();
    checkJS(w,"(()=>{SurChromeMessage.postMessage('[1]');return true})()","malformed palette sent");
    Thread.sleep(750);require(java.util.Arrays.equals(before,(int[])palette.get(status)),"malformed message changed palette");
