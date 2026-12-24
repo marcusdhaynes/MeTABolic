@@ -108,7 +108,7 @@ final class StatusSurface extends FrameLayout {
       return true};
     const schedule=()=>{clearTimeout(timer);timer=setTimeout(()=>{void update(++epoch)},80)};
     async function update(id){try{
-      if(!document.body||!document.documentElement)return;
+      if(document.hidden||!document.body||!document.documentElement)return;
       const css=getComputedStyle(document.body),root=getComputedStyle(document.documentElement);
       const c=document.createElement('canvas');c.width=64;c.height=1;
       const x=c.getContext('2d',{willReadFrequently:true}),w=Math.max(1,innerWidth),h=Math.max(1,innerHeight);
@@ -150,6 +150,7 @@ final class StatusSurface extends FrameLayout {
     const init=()=>{schedule();new MutationObserver(schedule).observe(document.documentElement,{
       attributes:true,attributeFilter:['data-theme','data-page','data-plan-screen','data-app-ready']});
       window.addEventListener('resize',schedule,{passive:true});
+      document.addEventListener('visibilitychange',()=>{if(!document.hidden){last='';schedule()}});
       window.addEventListener('load',schedule,{once:true});
       try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',schedule)}catch(e){}
     };
