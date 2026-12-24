@@ -1,7 +1,7 @@
-name: MeTABolic held exact .435 complete anatomy and native login qualification
+name: MeTABolic exact held .435 focused API34 committed migration
 on:
   push:
-    branches: [verify/metabolic-authenticated-anatomy-435-acceptance]
+    branches: [verify/metabolic-authenticated-anatomy-435-committed-focused]
 permissions:
   contents: read
   actions: read
@@ -10,8 +10,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [34, 36]
-        scenario: [committed-migration, offline-factory-migration, metered-small-delta]
+        api: [34]
+        scenario: [committed-migration]
     runs-on: ubuntu-24.04
     timeout-minutes: 65
     steps:

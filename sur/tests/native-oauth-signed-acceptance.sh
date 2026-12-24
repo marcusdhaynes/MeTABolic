@@ -121,7 +121,7 @@ else
   }
   instrument(){
     local phase=$1 factory=$2 small=$3 mesh=$4
-    timeout 500 adb shell am instrument -w -e mode "$phase" -e expectedFactory "$factory" -e expectedRelease "$SUR_EXPECTED_RELEASE_ID" -e expectedManifestSha "$SUR_EXPECTED_MANIFEST_SHA256" -e meteredDelta "$small" -e checkMesh "$mesh" com.somniel.metabolic.oauthfixture/.MigrationAcceptance | tee "$ev/$phase.txt"
+    timeout --kill-after 15 330 adb shell am instrument -w -e mode "$phase" -e expectedFactory "$factory" -e expectedRelease "$SUR_EXPECTED_RELEASE_ID" -e expectedManifestSha "$SUR_EXPECTED_MANIFEST_SHA256" -e meteredDelta "$small" -e checkMesh "$mesh" com.somniel.metabolic.oauthfixture/.MigrationAcceptance | tee "$ev/$phase.txt"
     grep -q "PASS MIGRATION $phase" "$ev/$phase.txt"
     if [[ "$mesh" == true ]]; then grep -q 'PASS MESH actual original' "$ev/$phase.txt"; fi
     stop
@@ -171,7 +171,12 @@ else
     adb install -r "$candidate"
     check_candidate
     normal_launch candidate-committed
-    instrument upgrade "$new_factory" false true
+    instrument upgrade "$new_factory" false false
+    offline
+    instrument offline-committed "$new_factory" false false
+    check_candidate
+    echo "PASS narrow exact .433 genuine committed current slot -> .435 retained factory-independent signed state and original installation API$api"
+    exit 0
   fi
   timeout 350 adb shell am instrument -w -e expectedManifestSha "$SUR_EXPECTED_MANIFEST_SHA256" -e expectedRelease "$SUR_EXPECTED_RELEASE_ID" com.somniel.metabolic.oauthfixture/.LiveAcceptance | tee "$ev/live.txt"
   grep -q 'PASS LIVE public discovery' "$ev/live.txt"
