@@ -29,7 +29,7 @@ if [[ "$mode" == prepare ]]; then
 </manifest>
 XML
   jar="$sdk/platforms/android-36/android.jar"
-  javac -source 17 -target 17 -classpath "$jar" -d "$tmp/classes" sur/tests/native-oauth-acceptance/{Acceptance,MigrationAcceptance,LiveAcceptance}.java
+  javac -source 17 -target 17 -classpath "$jar" -d "$tmp/classes" sur/tests/native-oauth-acceptance/{Acceptance,MigrationAcceptance,LiveAcceptance,NetworkReadiness}.java
   jar cf "$tmp/classes.jar" -C "$tmp/classes" .
   "$tools/d8" --min-api 26 --lib "$jar" --output "$tmp/dex" "$tmp/classes.jar"
   "$tools/aapt2" link -o "$tmp/fixture.apk" --manifest "$tmp/AndroidManifest.xml" -I "$jar"
@@ -79,11 +79,17 @@ else
     sleep 2
   done
   grep -E 'Active default network: [0-9]+' "$ev/online-connectivity.txt"
+  # API36 Google services/launcher boot ANRs and CPU pressure previously delayed callbacks.
+  # Let the disposable OS finish startup; no app data or health gate changes.
+  sleep 60
+  adb shell dumpsys cpuinfo > "$ev/postboot-cpu.txt"
+  adb shell dumpsys connectivity > "$ev/online-connectivity-settled.txt"
+  grep -E 'Active default network: [0-9]+' "$ev/online-connectivity-settled.txt"
   adb install "$prior"; adb install "$fixture"
   first=$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p' | head -1 | tr -d '\r'); test -n "$first"
   instrument() {
     local phase=$1
-    timeout 260 adb shell am instrument -w -e mode "$phase" -e expectedRelease "$SUR_EXPECTED_RELEASE_ID" com.somniel.metabolic.oauthfixture/.MigrationAcceptance | tee "$ev/$phase.txt"
+    timeout 420 adb shell am instrument -w -e mode "$phase" -e expectedRelease "$SUR_EXPECTED_RELEASE_ID" -e expectedManifestSha "$SUR_EXPECTED_MANIFEST_SHA256" com.somniel.metabolic.oauthfixture/.MigrationAcceptance | tee "$ev/$phase.txt"
     grep -q "PASS MIGRATION $phase" "$ev/$phase.txt"
     adb shell am force-stop "$pkg"
     for i in $(seq 1 12); do if ! adb shell pidof "$pkg" | grep -q "[0-9]"; then break; fi; sleep 1; done
@@ -114,7 +120,7 @@ else
   sleep 5
   instrument upgrade
   adb logcat -c || true
-  timeout 240 adb shell am instrument -w com.somniel.metabolic.oauthfixture/.LiveAcceptance | tee "$ev/live.txt"
+  timeout 300 adb shell am instrument -w -e expectedManifestSha "$SUR_EXPECTED_MANIFEST_SHA256" com.somniel.metabolic.oauthfixture/.LiveAcceptance | tee "$ev/live.txt"
   grep -q 'PASS LIVE public discovery' "$ev/live.txt"
   adb shell am force-stop "$pkg"
   # Now disconnect every route before exchanging only synthetic authorization codes.
@@ -127,7 +133,7 @@ else
     sleep 1
   done
   grep -F 'Active default network: none' "$ev/connectivity.txt"
-  timeout 220 adb shell am instrument -w com.somniel.metabolic.oauthfixture/.Acceptance | tee "$ev/synthetic.txt"
+  timeout 300 adb shell am instrument -w com.somniel.metabolic.oauthfixture/.Acceptance | tee "$ev/synthetic.txt"
   adb pull /sdcard/Android/data/com.somniel.metabolic/files/. "$ev/" || true
   grep -q 'PASS actual native account modal' "$ev/synthetic.txt"
   adb shell dumpsys connectivity | grep -F 'Active default network: none'
