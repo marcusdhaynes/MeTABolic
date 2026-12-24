@@ -1,0 +1,50 @@
+name: Held desktop v2 runtime qualification
+on:
+  push:
+    branches: [verify/metabolic-desktop-v2-runtime]
+permissions:
+  contents: read
+jobs:
+  verified-input:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - run: |
+          node sur/desktop/prepare-v2-proof-bundle.mjs
+          tar -czf sur/dist/sur-bundle.tar.gz -C sur/dist/proof-bundle .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-predecessor-factory
+          path: sur/dist/sur-bundle.tar.gz
+          if-no-files-found: error
+  build:
+    needs: verified-input
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04, macos-14]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - uses: actions/download-artifact@v4
+        with: {name: signed-predecessor-factory, path: sur/dist}
+      - name: Build unsigned native candidate, no release
+        shell: bash
+        run: bash sur/desktop/build-desktop.sh
+      - name: Verify native path and v2 signature fixtures
+        shell: bash
+        run: cargo test --release --manifest-path sur/desktop-tauri/src-tauri/Cargo.toml
+      - name: Record exact executable checksum
+        shell: bash
+        run: python -c "import hashlib,pathlib;[(print(p.name, p.stat().st_size, hashlib.sha256(p.read_bytes()).hexdigest())) for p in pathlib.Path('sur/desktop/dist').glob('*')]"
+      - name: Held build evidence, not qualified or released
+        uses: actions/upload-artifact@v4
+        with:
+          name: held-desktop-${{ matrix.os }}
+          path: sur/desktop/dist/
+          if-no-files-found: error
