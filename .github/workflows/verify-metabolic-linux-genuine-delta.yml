@@ -1,0 +1,112 @@
+name: Held Linux genuine signed-content cold delta from exact standalone AppImage
+on:
+  push:
+    branches: [verify/metabolic-linux-genuine-delta]
+permissions:
+  contents: read
+jobs:
+  verified-input:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with: {node-version: '24'}
+      - name: Verify exact archived predecessor and independently pinned live target without fetching its missing object
+        run: |
+          node sur/desktop/prepare-genuine-linux-v2-delta.mjs metabolic-2595e1d50cd4b9b9-1000379 988317af74ee59931f4b559c3aabb306847847397583caa050b32e1437bd3ac0 e8e90e9ec579ef539c7c1c2d01088624329ed803
+          test "$(jq .delta sur/dist/genuine-delta-evidence.json)" = 12637
+          test "$(jq '.missing|length' sur/dist/genuine-delta-evidence.json)" = 1
+          test "$(jq -r '.missing[0].path' sur/dist/genuine-delta-evidence.json)" = index.html
+          tar -czf sur/dist/sur-bundle.tar.gz -C sur/dist/proof-bundle .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: genuine-linux-predecessor-1000376-and-evidence
+          path: |
+            sur/dist/sur-bundle.tar.gz
+            sur/dist/genuine-delta-evidence.json
+          if-no-files-found: error
+  package:
+    needs: verified-input
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with: {node-version: '24'}
+      - uses: actions/download-artifact@v4
+        with:
+          name: genuine-linux-predecessor-1000376-and-evidence
+          path: sur/dist
+      - name: Build exact native runtime with genuine baseline factory only
+        run: bash sur/desktop/build-desktop.sh
+      - name: Native signature trust/path tests unchanged
+        run: cargo test --release --manifest-path sur/desktop-tauri/src-tauri/Cargo.toml -- --nocapture
+      - name: Preserve reviewed exact ELF and package official standalone AppImage
+        run: |
+          mkdir exact
+          cp sur/desktop/dist/MeTABolic-linux-x64-unsigned-portable exact/
+          export EXPECTED="$(sha256sum exact/MeTABolic-linux-x64-unsigned-portable | cut -d' ' -f1)"
+          bash sur/desktop/package-genuine-linux-appimage.sh
+          mkdir -p held/app held/evidence
+          cp "$RUNNER_TEMP/metabolic-appimage-only/MeTABolic-linux-x86_64-unsigned.AppImage" held/app/
+          cp sur/dist/genuine-delta-evidence.json held/evidence/
+          python3 - <<'PY'
+          import pathlib,json,hashlib,os
+          p=pathlib.Path('held');img=p/'app/MeTABolic-linux-x86_64-unsigned.AppImage';elf=pathlib.Path('exact/MeTABolic-linux-x64-unsigned-portable')
+          def entry(f):
+              b=f.read_bytes();return {'sha256':hashlib.sha256(b).hexdigest(),'size':len(b)}
+          j={'exe':entry(elf),'appimage':entry(img),'head':os.environ['GITHUB_SHA']}
+          assert j['exe']['sha256']==os.environ['EXPECTED']
+          (p/'evidence/package.json').write_text(json.dumps(j,sort_keys=True));print(j)
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: held-genuine-linux-exact-native-elf
+          path: exact/MeTABolic-linux-x64-unsigned-portable
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: held-genuine-linux-appimage-package
+          path: held/
+          if-no-files-found: error
+  actual:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with: {node-version: '24'}
+      - uses: actions/download-artifact@v4
+        with:
+          name: held-genuine-linux-appimage-package
+          path: ${{ runner.temp }}/metabolic-linux-genuine-package
+      - name: Fresh Ubuntu LTS standard graphics, exact AppImage and embedded ELF, no installed WebKitGTK
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb openbox xdotool jq iproute2 dbus-x11 x11-utils python3-pyatspi at-spi2-core libfuse2t64 libegl1 libgl1 libegl-mesa0 libgl1-mesa-dri libgbm1 libdrm2 libglvnd0 libglx0 libglx-mesa0 libopengl0 libxkbcommon0 libwayland-client0
+          P="$RUNNER_TEMP/metabolic-linux-genuine-package"
+          IMG="$P/app/MeTABolic-linux-x86_64-unsigned.AppImage"
+          test "$(find "$P/app" -maxdepth 1 -type f | wc -l)" -eq 1
+          chmod +x "$IMG"; printf '%s  %s\n' "$(jq -r .appimage.sha256 "$P/evidence/package.json")" "$IMG" | sha256sum -c -
+          test "$(stat -c %s "$IMG")" = "$(jq .appimage.size "$P/evidence/package.json")"
+          test "$(jq -r .head "$P/evidence/package.json")" = "$GITHUB_SHA"
+          file "$IMG"; stat -c 'AppImage bytes: %s' "$IMG"; uname -m; getconf GNU_LIBC_VERSION
+          cat /etc/os-release | grep -E '^(NAME|VERSION_ID)='
+          if dpkg-query -W libwebkit2gtk-4.1-0; then echo 'Unexpected system WebKitGTK installed'; exit 1; fi
+          INSPECT="$RUNNER_TEMP/metabolic-genuine-linux-inspect"
+          mkdir -p "$INSPECT"; (cd "$INSPECT"; "$IMG" --appimage-extract >/dev/null)
+          APPDIR="$INSPECT/squashfs-root"
+          printf '%s  %s\n' "$(jq -r .exe.sha256 "$P/evidence/package.json")" "$APPDIR/usr/bin/metabolic-sur" | sha256sum -c -
+          LD_LIBRARY_PATH="$APPDIR/usr/lib:$APPDIR/usr/lib/x86_64-linux-gnu" ldd "$APPDIR/usr/bin/metabolic-sur" | tee "$INSPECT/ldd.txt"
+          if grep 'not found' "$INSPECT/ldd.txt"; then echo 'Required host graphics/system library unresolved'; exit 1; fi
+          rm -rf "$INSPECT"
+          echo "APPIMAGE_PATH=$IMG" >> "$GITHUB_ENV"
+          echo "QUALIFICATION_EVIDENCE=$P/evidence/genuine-delta-evidence.json" >> "$GITHUB_ENV"
+          if [ -c /dev/fuse ] && [ -w /dev/fuse ]; then echo 'FUSE device exposed; direct launch'; else echo 'FUSE device unavailable; documented automatic extract-and-run'; echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"; fi
+      - name: Real untouched Linux AppImage cold signed delta, retained preferences and two offline reopens
+        run: dbus-run-session -- xvfb-run -a bash sur/desktop/verify-genuine-v2-linux.sh
