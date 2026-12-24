@@ -1,7 +1,7 @@
 name: MeTABolic two genuine live updates in unchanged signed Android install
 on:
   push:
-    branches: [verify/metabolic-live-v2-successor]
+    branches: [verify/metabolic-live-v2-successor-date]
     paths: ['sur/tests/android-production-acceptance.sh', '.github/workflows/sur-content-v2-successor-acceptance.yml']
 permissions:
   contents: read
@@ -42,9 +42,9 @@ jobs:
         run: |
           set -euo pipefail
           curl --fail --silent --show-error -H 'Cache-Control: no-cache' https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.json -o "$RUNNER_TEMP/first-manifest.json"
-          echo "5e2a0c25a2423099242f6108d7f61e90ec359e80b90d91c2297fbd457ef5e1da  $RUNNER_TEMP/first-manifest.json" | sha256sum -c -
-          echo "PRODUCTION_RELEASE_ID=metabolic-3f773cdc4374e9ee-1000345" >> "$GITHUB_ENV"
-          echo "PRODUCTION_MANIFEST_SHA256=5e2a0c25a2423099242f6108d7f61e90ec359e80b90d91c2297fbd457ef5e1da" >> "$GITHUB_ENV"
+          echo "1b86e25ed25824a738fe37ebae6a69d2cec2398df4e825dc437371075894fc01  $RUNNER_TEMP/first-manifest.json" | sha256sum -c -
+          echo "PRODUCTION_RELEASE_ID=metabolic-3be76056e7480b8d-1000347" >> "$GITHUB_ENV"
+          echo "PRODUCTION_MANIFEST_SHA256=1b86e25ed25824a738fe37ebae6a69d2cec2398df4e825dc437371075894fc01" >> "$GITHUB_ENV"
       - name: Configure isolated emulator
         run: |
           test ! -e "$RUNNER_TEMP/sur-release.p12"
