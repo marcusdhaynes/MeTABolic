@@ -233,6 +233,8 @@ jobs:
       contents: read
       actions: read
     uses: ./.github/workflows/sur-content-v2-event-wake.yml
+    secrets:
+      SUR_WAKE_APP_PRIVATE_KEY: ${{ secrets.SUR_WAKE_APP_PRIVATE_KEY }}
     with:
       fresh_id: ${{ needs.recover.outputs.fresh_id }}
       fresh_attempt: ${{ needs.recover.outputs.fresh_attempt }}

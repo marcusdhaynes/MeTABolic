@@ -5,6 +5,8 @@ on:
     types: [in_progress]
     branches: [main]
   workflow_call:
+    secrets:
+      SUR_WAKE_APP_PRIVATE_KEY: {required: true}
     inputs:
       fresh_id: {type: string, required: true}
       fresh_attempt: {type: string, required: true}
