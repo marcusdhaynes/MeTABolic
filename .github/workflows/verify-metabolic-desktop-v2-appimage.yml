@@ -1,0 +1,59 @@
+name: Held exact MeTABolic Linux AppImage package and runtime qualification
+on:
+  push:
+    branches: [verify/metabolic-desktop-v2-appimage]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: held-metabolic-appimage
+  cancel-in-progress: true
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - uses: actions/download-artifact@v4
+        with:
+          name: held-desktop-ubuntu-24.04
+          run-id: 51493420477
+          github-token: ${{ github.token }}
+          path: exact
+      - name: Official AppImage bundle, preserve exact reviewed embedded ELF
+        run: bash sur/desktop/package-exact-linux-appimage.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: held-metabolic-linux-x86_64-appimage-package
+          path: ${{ runner.temp }}/metabolic-appimage-only/MeTABolic-linux-x86_64-unsigned.AppImage
+          if-no-files-found: error
+  actual-ubuntu-lts:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - uses: actions/download-artifact@v4
+        with:
+          name: held-metabolic-linux-x86_64-appimage-package
+          path: ${{ runner.temp }}/metabolic-appimage-only
+      - name: Standalone AppImage environment and native UI tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb openbox xdotool jq iproute2 dbus-x11 x11-utils python3-pyatspi at-spi2-core libfuse2t64
+          IMG="$RUNNER_TEMP/metabolic-appimage-only/MeTABolic-linux-x86_64-unsigned.AppImage"
+          chmod +x "$IMG"
+          test "$(find "$(dirname "$IMG")" -maxdepth 1 -type f | wc -l)" -eq 1
+          file "$IMG"; sha256sum "$IMG"; stat -c 'AppImage bytes: %s' "$IMG"; uname -m; ldd --version | head -1
+          cat /etc/os-release | grep -E '^(NAME|VERSION_ID)='
+          dpkg-query -W -f='${Package} ${Version}\n' libwebkit2gtk-4.1-0 libgtk-3-0t64 || true
+          echo "APPIMAGE_PATH=$IMG" >> "$GITHUB_ENV"
+          if [ -c /dev/fuse ] && [ -w /dev/fuse ]; then echo 'FUSE device exposed; direct launch'; else echo 'FUSE device unavailable; documented direct-file automatic extract-and-run mode'; echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"; fi
+      - name: Real offline first launch, bundled dashboard, no companion files and clean exit
+        run: dbus-run-session -- xvfb-run -a bash sur/desktop/verify-appimage-offline-factory.sh
+      - name: Actual signed cached update, real preference and two offline reopens
+        run: dbus-run-session -- xvfb-run -a bash sur/desktop/verify-v2-linux.sh
