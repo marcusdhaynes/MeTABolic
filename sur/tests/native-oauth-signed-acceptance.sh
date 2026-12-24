@@ -41,7 +41,7 @@ else
   test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 || test "$(adb shell getprop ro.boot.qemu | tr -d '\r')" = 1
   test -n "${SUR_EXPECTED_RELEASE_ID:?}" && test -n "${SUR_EXPECTED_MANIFEST_SHA256:?}"
   api=$(adb shell getprop ro.build.version.sdk | tr -d '\r'); ev="$RUNNER_TEMP/oauth-signed-proof/api-$api"; mkdir -p "$ev"
-  trap 'rc=$?; if [ "$rc" -ne 0 ]; then adb logcat -d -b crash > "$ev/crash.txt" 2>&1 || true; adb logcat -d -s AndroidRuntime chromium > "$ev/runtime.txt" 2>&1 || true; adb shell screencap -p /sdcard/native-oauth-failure.png && adb pull /sdcard/native-oauth-failure.png "$ev/" || true; fi; adb shell dumpsys battery reset || true' EXIT
+  trap 'rc=$?; if [ "$rc" -ne 0 ]; then adb logcat -d -b crash > "$ev/crash.txt" 2>&1 || true; adb logcat -d -b main -b system -s AndroidRuntime chromium ActivityManager ActivityTaskManager libc DEBUG > "$ev/runtime.txt" 2>&1 || true; adb logcat -d -b events -s am_proc_died am_kill am_crash am_anr am_proc_start > "$ev/process-events.txt" 2>&1 || true; adb shell dumpsys activity exit-info com.somniel.metabolic > "$ev/exit-info.txt" 2>&1 || true; adb shell screencap -p /sdcard/native-oauth-failure.png && adb pull /sdcard/native-oauth-failure.png "$ev/" || true; fi; adb shell dumpsys battery reset || true' EXIT
   curl --fail --silent --show-error --max-time 20 'https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.json' -o "$ev/live-manifest.json"
   echo "$SUR_EXPECTED_MANIFEST_SHA256  $ev/live-manifest.json" | sha256sum -c -
   jq -e --arg rid "$SUR_EXPECTED_RELEASE_ID" '.appId=="metabolic" and .channel=="stable" and .signature.keyId=="metabolic-sur-2026-1" and .releaseId==$rid' "$ev/live-manifest.json"
@@ -68,8 +68,13 @@ else
   adb shell dumpsys battery set status 2
   adb shell dumpsys battery > "$ev/battery.txt"
   grep -F 'AC powered: true' "$ev/battery.txt"
-  adb shell dumpsys connectivity > "$ev/online-connectivity.txt"
-  if grep -F 'Active default network: none' "$ev/online-connectivity.txt"; then exit 1; fi
+  # A saved connected Wi-Fi profile can exist before ConnectivityService selects it.
+  for i in $(seq 1 60); do
+    adb shell dumpsys connectivity > "$ev/online-connectivity.txt"
+    if grep -Eq 'Active default network: [0-9]+' "$ev/online-connectivity.txt"; then break; fi
+    sleep 2
+  done
+  grep -E 'Active default network: [0-9]+' "$ev/online-connectivity.txt"
   adb install "$prior"; adb install "$fixture"
   first=$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p' | head -1 | tr -d '\r'); test -n "$first"
   instrument() {
@@ -86,6 +91,23 @@ else
   if [ "$api" -lt 35 ]; then instrument reopened; fi
   adb install -r "$candidate"
   test "$first" = "$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p' | head -1 | tr -d '\r')"
+  adb shell dumpsys package "$pkg" | grep -F 'versionCode=200433'
+  adb shell pm path "$pkg"
+  adb shell am force-stop "$pkg"
+  for i in $(seq 1 15); do if ! adb shell pidof "$pkg" | grep -q '[0-9]'; then break; fi; sleep 1; done
+  # Actual ordinary user cold launch before instrumentation starts another process.
+  # Never clear WebView cache or app data to make a test pass.
+  sleep 6
+  adb shell am start -W -n "$pkg/com.somniel.sur.metabolic.MainActivity" | tee "$ev/normal-launch.txt"
+  grep -F 'Status: ok' "$ev/normal-launch.txt"
+  sleep 14
+  adb shell pidof "$pkg" | tee "$ev/normal-pid.txt" | grep -E '[0-9]+'
+  adb shell dumpsys activity activities > "$ev/normal-activities.txt"
+  grep -E '(mResumedActivity|topResumedActivity).*com\.somniel\.metabolic' "$ev/normal-activities.txt"
+  adb shell screencap -p /sdcard/native-oauth-normal.png && adb pull /sdcard/native-oauth-normal.png "$ev/" || true
+  adb shell am force-stop "$pkg"
+  for i in $(seq 1 15); do if ! adb shell pidof "$pkg" | grep -q '[0-9]'; then break; fi; sleep 1; done
+  sleep 5
   instrument upgrade
   adb logcat -c || true
   timeout 240 adb shell am instrument -w com.somniel.metabolic.oauthfixture/.LiveAcceptance | tee "$ev/live.txt"
