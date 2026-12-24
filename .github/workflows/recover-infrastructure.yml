@@ -19,7 +19,12 @@ jobs:
       (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled') &&
       github.event.workflow_run.run_attempt < 3
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 7
+    outputs:
+      fresh_id: ${{ steps.dispatch.outputs.fresh_id }}
+      fresh_attempt: ${{ steps.dispatch.outputs.fresh_attempt }}
+      source_sha: ${{ steps.gate.outputs.source_sha }}
+      receipt_id: ${{ steps.receipt.outputs.artifact-id }}
     steps:
       # No checkout or code execution from the triggering workflow. The
       # recovery token cannot write contents, deploy Pages or read secrets.
@@ -140,7 +145,17 @@ jobs:
           path: ${{ runner.temp }}/sur-infra-recovery/reservation.json
           retention-days: 30
           if-no-files-found: error
+      # The gate above never checks out a triggering ref. Only after it has
+      # independently established exact protected main may this read-only
+      # checkout load the pure successor policy from that same main SHA.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        if: steps.gate.outputs.fresh == 'true'
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        if: steps.gate.outputs.fresh == 'true'
+        with: {node-version: '24'}
       - name: Dispatch one fresh normal release without reusing package artifacts
+        id: dispatch
         if: steps.gate.outputs.fresh == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -166,6 +181,62 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$marker&per_page=100" > "$root/global-reservation-list.json"
           test "$(jq .total_count "$root/global-reservation-list.json")" = 1
           # Exactly one POST. Ambiguous response consumes reservation; no resend.
+          started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           gh api --method POST --include "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/dispatches" -f ref=main > "$root/response.txt"
           grep -Eq '^HTTP/[^ ]+ 204' "$root/response.txt" || { echo "Dispatch ambiguous; reservation consumed"; exit 1; }
-          echo "Fresh same-source normal release dispatch accepted; protected signer will independently qualify it"
+          echo "Fresh same-source normal release dispatch accepted; observe exact successor before any wake"
+          observed_fresh=''
+          for poll in $(seq 1 12); do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ORIGIN_ID" > "$root/origin.json"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > "$root/recovery.json"
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=main&per_page=100" > "$root/release-runs.json"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$marker&per_page=100" > "$root/marker.json"
+            test "$(jq .total_count "$root/marker.json")" = 1
+            head="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+            jq -n --arg sha "$SOURCE_SHA" --arg head "$head" --arg started "$started" --slurpfile origin "$root/origin.json" --slurpfile recovery "$root/recovery.json" --slurpfile list "$root/release-runs.json" --slurpfile marker "$root/marker.json" '{source:$sha,head:$head,origin:$origin[0],recovery:$recovery[0],latest:$list[0].workflow_runs[0],runs:$list[0].workflow_runs,totalCount:$list[0].total_count,markers:$marker[0].artifacts,startedAt:$started,accepted:204}' > "$root/successor-evidence.json"
+            node --input-type=module -e 'import fs from "node:fs";import {freshRecoveryDecision} from "./sur/tools/recovery-wake-policy.mjs";console.log(JSON.stringify(freshRecoveryDecision(JSON.parse(fs.readFileSync(process.argv[1])))))' "$root/successor-evidence.json" > "$root/decision.json"
+            decision="$(jq -r .decision "$root/decision.json")"
+            if [ "$decision" = observe ]; then
+              jq -c .receipt "$root/decision.json" > "$root/receipt.json"
+              fresh="$(jq -r .fresh_run "$root/receipt.json")"
+              [[ "$fresh" =~ ^[1-9][0-9]{0,19}$ ]]
+              # Observe the identical unique successor twice before exposing
+              # it to the shared waiter; the receipt is rechecked again there.
+              if [ -z "$observed_fresh" ]; then observed_fresh="$fresh"; sleep 5; continue; fi
+              test "$fresh" = "$observed_fresh" || { echo "Fresh observation changed; no wake"; exit 0; }
+              echo "fresh_id=$fresh" >> "$GITHUB_OUTPUT"
+              echo "fresh_attempt=1" >> "$GITHUB_OUTPUT"
+              echo "Exact fresh normal release observed; optional protected wake will independently recheck"
+              exit 0
+            elif [ "$decision" = stop ]; then
+              echo "Successor ambiguous or superseded; no fallback wake or second dispatch"; exit 0
+            fi
+            if [ -n "$observed_fresh" ]; then echo "Fresh observation became ambiguous; no wake"; exit 0; fi
+            sleep 5
+          done
+          echo "Accepted dispatch but exact successor not observed; no fallback wake or resend"
+      - name: Persist immutable exact fresh recovery dispatch receipt
+        id: receipt
+        if: steps.dispatch.outputs.fresh_id != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sur-recovery-dispatched-${{ steps.gate.outputs.source_sha }}-${{ steps.dispatch.outputs.fresh_id }}-${{ steps.dispatch.outputs.fresh_attempt }}
+          path: ${{ runner.temp }}/sur-infra-recovery/receipt.json
+          retention-days: 1
+          if-no-files-found: error
+  wake-recovered-release:
+    needs: recover
+    if: needs.recover.outputs.fresh_id != '' && needs.recover.outputs.receipt_id != '' && vars.SUR_CONTENT_V2_ENABLED == 'true' && vars.SUR_CONTENT_V2_RECOVERY_ENABLED == 'true' && vars.SUR_CONTENT_V2_EVENT_WAKE_ENABLED == 'true' && github.repository == 'marcusdhaynes/MeTABolic' && github.ref == 'refs/heads/main' && github.ref_protected
+    # Same protected workflow and run-attempt wake reservation as normal
+    # workflow_run; workflow_call requires no extra credential or event wake.
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/sur-content-v2-event-wake.yml
+    with:
+      fresh_id: ${{ needs.recover.outputs.fresh_id }}
+      fresh_attempt: ${{ needs.recover.outputs.fresh_attempt }}
+      source_sha: ${{ needs.recover.outputs.source_sha }}
+      recovery_run_id: ${{ github.run_id }}
+      recovery_receipt_id: ${{ needs.recover.outputs.receipt_id }}
+
