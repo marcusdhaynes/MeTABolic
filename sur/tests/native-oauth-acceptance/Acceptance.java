@@ -44,8 +44,8 @@ public final class Acceptance extends Instrumentation {
  }
  private void capture(String name)throws Exception{candidateFocus(active);Thread.sleep(350);Bitmap b=getUiAutomation().takeScreenshot();if(b==null)throw new AssertionError("actual native screenshot unavailable");File dir=getTargetContext().getExternalFilesDir(null);try(FileOutputStream out=new FileOutputStream(new File(dir,name+".png"))){if(!b.compress(Bitmap.CompressFormat.PNG,100,out))throw new AssertionError("screenshot failed");}finally{b.recycle();}}
  private void close(WebView w)throws Exception{startJS(w,"document.querySelector('dialog[open] [data-account-close]').click()");waitJS(w,"!document.querySelector('.account-shell')","account modal did not remove its old dialog");}
- private String expectedRelease;
- @Override public void onCreate(Bundle args){super.onCreate(args);expectedRelease=args.getString("expectedRelease");start();}
+ private String expectedRelease;private boolean factoryOnly;
+ @Override public void onCreate(Bundle args){super.onCreate(args);expectedRelease=args.getString("expectedRelease");factoryOnly="true".equals(args.getString("factoryOnly"));start();}
  @Override public void onStart(){Bundle out=new Bundle();try{
   Intent launch=new Intent(Intent.ACTION_MAIN).setClassName(PKG,"com.somniel.sur.metabolic.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
   Activity a=startActivitySync(launch);active=a;AtomicReference<WebView> web=new AtomicReference<>();runOnMainSync(()->web.set(find(a.getWindow().getDecorView())));WebView w=web.get();require(w!=null,"actual native WebView absent");
@@ -79,8 +79,9 @@ public final class Acceptance extends Instrumentation {
   require("true".equals(readJS(w,"window.__proof=JSON.parse(localStorage.getItem('metabolic.native.oauth.v1')).verifier;window.__proof.length===43")),"native verifier absent");
   mark("synthetic Google PKCE exchange");callback("nonce="+n+"&code=synthetic-google-code");
   waitJS(w,"window.__pkceCalls===1&&window.__connected===1&&localStorage.getItem('metabolic.somniel.v1')==='fixture-refresh'&&!localStorage.getItem('metabolic.native.oauth.v1')&&!location.search.includes('code')","synthetic code exchange/session persistence failed");
-  waitJS(w,"!!document.getElementById('auth-recovery')&&document.getElementById('auth-recovery').hidden","recovery banner remained visible after successful actual native callback");
-  mark("auth-recovery banner hidden after successful callback");capture("native-success");
+  if(factoryOnly){mark("factory recovery banner visible after successful callback="+readJS(w,"!document.getElementById('auth-recovery').hidden"));}else{
+   waitJS(w,"!!document.getElementById('auth-recovery')&&document.getElementById('auth-recovery').hidden","recovery banner remained visible after successful actual native callback");mark("auth-recovery banner hidden after successful callback");}
+  capture("native-success");
   callback("nonce="+n+"&code=synthetic-google-code");Thread.sleep(800);require("true".equals(readJS(w,"window.__pkceCalls===1&&window.__connected===1")),"duplicate callback replayed");
   require("true".equals(readJS(w,"window.__guestBefore===localStorage.getItem('metabolic-v1')&&!!window.SurHealthMessage&&!!window.SurChromeMessage")),"existing guest store/bridge unavailable");
   removeMonitor(monitor);

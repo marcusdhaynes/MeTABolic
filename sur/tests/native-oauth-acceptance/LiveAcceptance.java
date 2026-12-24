@@ -44,6 +44,8 @@ public final class LiveAcceptance extends Instrumentation {
   String expected=args.getString("expectedManifestSha");if(expected!=null)NetworkReadiness.verify(expected,this::mark);
   mark("actual native live launch");Activity a=startActivitySync(new Intent(Intent.ACTION_MAIN).setClassName(PKG,"com.somniel.sur.metabolic.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));active=a;AtomicReference<WebView> ref=new AtomicReference<>();runOnMainSync(()->ref.set(find(a.getWindow().getDecorView())));WebView w=ref.get();ok(w!=null,"native WebView absent");
   mark("actual native entry ready");waitJS(w,"document.documentElement.dataset.appReady==='true'&&typeof SurOAuthMessage?.postMessage==='function'","actual native app not ready");
+  String release=args.getString("expectedRelease");ok(release!=null&&release.matches("[A-Za-z0-9._-]+"),"missing expected release");
+  waitJS(w,"document.documentElement.dataset.surReleaseId==="+org.json.JSONObject.quote(release),"actual provider discovery not on exact expected release");
   mark("actual authenticated app entry release="+readJS(w,"document.documentElement.dataset.surReleaseId"));
   ok("true".equals(js(w,"!localStorage.getItem('metabolic.somniel.v1')")),"expected synthetic guest only");
   mark("actual real public discovery in account modal");candidateFocus(a);startJS(w,"document.querySelector('.profile-shortcut').click()");
