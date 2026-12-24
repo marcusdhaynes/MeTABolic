@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+trap 'rc=$?; if ((rc)); then adb logcat -d -t 800 -s AndroidRuntime ActivityManager chromium libc DEBUG || true; fi' EXIT
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 fixture="$RUNNER_TEMP/web-guard-fixture"
 pkg=com.somniel.metabolic
@@ -44,8 +45,8 @@ first=$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTi
 test -n "$first"
 probe seed
 probe seed-old-archive
-online
 probe old-render
+online
 adb shell am force-stop --user 0 "$pkg"
 # Wait only for authentic public stable descriptor containing exact approved
 # PR source object. Never sign, forge or write history or live.
