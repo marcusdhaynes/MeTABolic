@@ -67,6 +67,29 @@ jobs:
           assert not re.search(r'simplified fallback|exercise catalog is unavailable|original 3D anatomy unavailable',summary,re.I)
           assert re.search(r'Upper Body.*414|414 matching exercises|880 catalog exercises',summary,re.I), 'catalog not visibly recovered'
           PY
+          cat > run-screen.sh <<'SH'
+          set -e
+          adb shell wm size 1080x2400
+          adb shell wm density 420
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb shell cmd connectivity airplane-mode enable
+          if [ "$1" = upgrade ]; then
+            adb install old.apk
+            adb shell monkey -p com.somniel.metabolic -c android.intent.category.LAUNCHER 1
+            sleep 10
+            adb exec-out screencap -p > proof/old-home.png
+            adb shell am force-stop com.somniel.metabolic
+            adb install -r corrected.apk
+          else
+            adb install corrected.apk
+          fi
+          adb shell dumpsys package com.somniel.metabolic | grep -E 'versionCode=|firstInstallTime|lastUpdateTime' | tee proof/installed.txt
+          grep -q 'versionCode=200435' proof/installed.txt
+          adb shell monkey -p com.somniel.metabolic -c android.intent.category.LAUNCHER 1
+          sleep 12
+          python navigate.py
+          SH
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
@@ -75,28 +98,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: |
-            set -e
-            adb shell wm size 1080x2400
-            adb shell wm density 420
-            adb shell svc wifi disable
-            adb shell svc data disable
-            adb shell cmd connectivity airplane-mode enable
-            if [ "${{ matrix.mode }}" = upgrade ]; then
-              adb install old.apk
-              adb shell monkey -p com.somniel.metabolic -c android.intent.category.LAUNCHER 1
-              sleep 10
-              adb exec-out screencap -p > proof/old-home.png
-              adb shell am force-stop com.somniel.metabolic
-              adb install -r corrected.apk
-            else
-              adb install corrected.apk
-            fi
-            adb shell dumpsys package com.somniel.metabolic | grep -E 'versionCode=|firstInstallTime|lastUpdateTime' | tee proof/installed.txt
-            grep -q 'versionCode=200435' proof/installed.txt
-            adb shell monkey -p com.somniel.metabolic -c android.intent.category.LAUNCHER 1
-            sleep 12
-            python navigate.py
+          script: bash run-screen.sh ${{ matrix.mode }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
