@@ -187,7 +187,7 @@ def regional_foods(out):
    print('Skipped regional recipe:',name,'missing:',','.join(k for k in recipe if k not in found));continue
   parts=[(found[k],g) for k,g in recipe.items()];total=sum(recipe.values())
   keys=set.intersection(*(set(x['nutrients']) for x,g in parts))
-  n={k:round(sum(x['nutrients'][k]*g for x,g in parts)/total,5) for k in keys}
+  n={k:round(sum(x['nutrients'][k]*g for x,g in parts)/total,5) for k in sorted(keys)}
   if 'kcal' not in n:continue
   rows.append({'id':'recipe:'+market+':'+key(name),'name':name,'aliases':aliases,'market':market,'estimated':True,'source':'Illustrative recipe estimate (USDA)','reference':'https://fdc.nal.usda.gov/','basisUnit':'g','portions':[],'nutrients':n,'ingredients':[{'name':x['name'],'grams':g,'reference':x['reference']} for x,g in parts]})
  return rows
