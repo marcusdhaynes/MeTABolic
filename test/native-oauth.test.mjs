@@ -78,3 +78,12 @@ test('rapid double tap never creates a second native provider start or replaces 
  await assert.rejects(()=>c.begin('custom:telegram'));assert.deepEqual(c.proof(),original);
  now+=1501;await c.begin('custom:telegram');assert.equal(sent.length,2);assert.notEqual(c.proof().nonce,original.nonce);
 });
+
+test('bundled identity rejects malformed raw provider metadata before custom policy can enable anything',async()=>{
+ for(const data of [{},{external:null},{external:[]},{external:{google:'true'}},{external:{'custom:telegram':1}}]){
+  const id=new SomnielIdentity(async()=>({ok:true,json:async()=>data}));
+  await assert.rejects(()=>id.providers());
+ }
+ const valid=new SomnielIdentity(async()=>({ok:true,json:async()=>({external:{google:true,github:false}})}));
+ const m=await valid.providers();assert.equal(m.google,true);assert.equal(m.github,false);assert.equal(m['custom:telegram'],false);
+});
