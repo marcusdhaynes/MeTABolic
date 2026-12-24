@@ -83,11 +83,22 @@ impl Runtime {
         if ticket%2==0||self.boot.provisional&&!self.health_done.load(Ordering::Acquire)||self.store.is_none()
             ||self.checking.swap(true,Ordering::AcqRel){return}
         let r=self.clone();std::thread::spawn(move||{
-            let result=r.store.as_ref().unwrap().lock().map_err(|_|"state-lock".to_string()).and_then(|mut s|{let result=s.check(&r.generation,ticket);let category=match &result{Ok(x)=>*x,Err(e)=>match e.as_str(){"background-cancelled"|"manifest-transport"|"object-transport"|"manifest-http"|"object-http"|"manifest-policy"|"noncanonical-manifest"|"wrong-key"|"signature"|"object-hash"|"response-too-large"=>e.as_str(),_=>"local-or-verification-failed"}};s.diagnostic(category,desktop_network_budget());result});
-            // Diagnostic only; never includes app data, token, URL or manifest.
-            let outcome=match result{Ok(x)=>x,Err(_)=>"check-failed"};
-            eprintln!("SUR v2 desktop: {outcome}");
+            // Ignore transient launcher/initial WebView focus churn before
+            // starting network work or consuming the persisted check budget.
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            #[cfg(windows)]
+            let _apartment=WinRtApartment::enter();
+            if r.generation.load(Ordering::Acquire)!=ticket{
+                r.checking.store(false,Ordering::Release);
+                let next=r.generation.load(Ordering::Acquire);if next%2==1{r.check(next);}return;
+            }
+            let result=r.store.as_ref().unwrap().lock().map_err(|_|"state-lock".to_string()).and_then(|mut s|{let result=s.check(&r.generation,ticket);let category=match &result{Ok(x)=>*x,Err(e)=>match e.as_str(){"background-cancelled"|"manifest-transport"|"object-transport"|"manifest-http"|"object-http"|"manifest-policy"|"noncanonical-manifest"|"wrong-key"|"signature"|"object-hash"|"response-too-large"=>e.as_str(),_=>"local-or-verification-failed"}};if category=="background-cancelled"{s.cancelled_retry();}s.diagnostic(category,desktop_network_budget());result});
+            let cancelled=result.as_ref().err().is_some_and(|e|e=="background-cancelled");
             r.checking.store(false,Ordering::Release);
+            if cancelled{
+                std::thread::sleep(std::time::Duration::from_secs(60));
+                let next=r.generation.load(Ordering::Acquire);if next%2==1{r.check(next);}
+            }
         });
     }
     fn health(&self)->bool{
@@ -106,6 +117,18 @@ impl Runtime {
 // Desktop connection policies are fail-closed on unknown cost. No OS policy
 // detection => at most 2 MiB; known free/unmetered permits 25 MiB on battery,
 // 128 MiB while charging. No polling/service or user-specific telemetry.
+#[cfg(windows)]
+struct WinRtApartment(bool);
+#[cfg(windows)]
+impl WinRtApartment{
+    fn enter()->Self{#[link(name="runtimeobject")] extern "system"{fn RoInitialize(init_type:u32)->i32;}
+        Self(unsafe{RoInitialize(1)}>=0)
+    }
+}
+#[cfg(windows)]
+impl Drop for WinRtApartment{
+    fn drop(&mut self){#[link(name="runtimeobject")] extern "system"{fn RoUninitialize();}if self.0{unsafe{RoUninitialize()}}}
+}
 #[cfg(windows)]
 fn desktop_network_budget()->u64{
     use windows::Networking::Connectivity::{NetworkInformation,NetworkCostType};
