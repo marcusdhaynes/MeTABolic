@@ -1,0 +1,146 @@
+name: Independent read-only genuine Windows EXE artifact audit
+on:
+  push:
+    branches: [verify/metabolic-windows-genuine-artifact-audit]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {ref: '7448a3b37a76c2ef36004a568da39184e81b0c14', persist-credentials: false}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with: {node-version: '24'}
+      - name: Read exact successful test and separately download two immutable artifact ZIPs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir audit
+          gh api repos/marcusdhaynes/MeTABolic/actions/runs/51550224091 > audit/run.json
+          gh api repos/marcusdhaynes/MeTABolic/actions/jobs/159320448439 > audit/job.json
+          gh api --allow-escape-sequences repos/marcusdhaynes/MeTABolic/actions/jobs/159320448439/logs > audit/job.log
+          for id in 17754245648 17752712990; do
+            gh api "repos/marcusdhaynes/MeTABolic/actions/artifacts/$id" > "audit/$id.json"
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 90 --max-filesize 12000000 --header "Authorization: Bearer $GH_TOKEN" --header 'Accept: application/vnd.github+json' "https://api.github.com/repos/marcusdhaynes/MeTABolic/actions/artifacts/$id/zip" --output "audit/$id.zip"
+          done
+      - name: Independently pin and verify both archived production manifests, no current-feed dependency
+        shell: bash
+        run: |
+          node --input-type=module - <<'JS'
+          import crypto from 'node:crypto';
+          import fs from 'node:fs';
+          const key=crypto.createPublicKey({key:Buffer.from('MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXV8TJ1SgOPkgouYQIo69wVa5W88suuSOtl/JAbCqVMMJ3yrAzGnSF+K/ZuZAk4fWzHRdHD63zQ/jhatnwZpb+Q==','base64'),format:'der',type:'spki'});
+          const canonical=x=>Array.isArray(x)?'['+x.map(canonical).join(',')+']':x&&typeof x==='object'?'{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+canonical(x[k])).join(',')+'}':JSON.stringify(x);
+          const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
+          for(const [id,digest] of [['metabolic-dd340c0aa33838af-1000371','183e678e94b1203e3b3c5e4a607c6f1f8a4077b5d3de61945bcf1638a94c100d'],['metabolic-565bfc102809e99e-1000376','26ed9bd9551b7edda0e83e23be23021a0f04bea1d7677f9e2cbb75fd777cb610']]){
+            const r=await fetch('https://marcusdhaynes.github.io/MeTABolic/sur-v2/releases/'+id+'.json',{redirect:'error'});
+            const b=Buffer.from(await r.arrayBuffer());if(!r.ok||b.length>262144||sha(b)!==digest)throw Error('archived manifest hash');
+            const m=JSON.parse(b),{signature,...body}=m;
+            if(m.releaseId!==id||m.appId!=='metabolic'||m.blobBaseUrl!=='https://marcusdhaynes.github.io/MeTABolic/sur-v2/objects/'||canonical(m)!==b.toString()||signature.keyId!=='metabolic-sur-2026-1'||signature.algorithm!=='ecdsa-p256-sha256'||!crypto.verify('sha256',Buffer.from(canonical(body)),key,Buffer.from(signature.value,'base64')))throw Error('archived manifest signature/identity');
+            fs.writeFileSync('audit/'+id+'.json',b);
+            console.log('PASS independent exact archived manifest',id,digest,m.files.length);
+          }
+          JS
+      - name: Independently audit ZIP metadata, PE, embedded exact factory, provenance and native result
+        shell: bash
+        run: |
+          python - <<'PY'
+          import pathlib,hashlib,json,zipfile,tarfile,io,struct,stat
+          p=pathlib.Path('audit');sha=lambda b:hashlib.sha256(b).hexdigest()
+          exact='7448a3b37a76c2ef36004a568da39184e81b0c14'
+          run=json.loads((p/'run.json').read_text());job=json.loads((p/'job.json').read_text())
+          assert run['id']==51550224091 and run['head_sha']==exact and run['status']=='completed' and run['conclusion']=='success'
+          assert job['id']==159320448439 and job['run_id']==run['id'] and job['conclusion']=='success'
+          for name in ['Build exact held candidate with verified genuine factory only','Native signature, trust, path and connection-cost qualification','Actual native Windows cold delta from untouched profile and retained offline data','Hold exact tested EXE and immutable delta evidence without publishing']:
+              assert any(x['name']==name and x['conclusion']=='success' for x in job['steps'])
+          entries={}
+          for id,name,size,digest in [
+              (17754245648,'held-metabolic-windows-genuine-1000371-to-1000376',11775308,'020856da7d15d2a355ce4d58acd432c3ce077dfec838e0349ccfd0a922d7b85b'),
+              (17752712990,'exact-genuine-predecessor-1000371-and-evidence',8134654,'d24f61331f441902ee0ea3b1ab63c7d1ee3a0ccfa49881d2219b2bb2b8c33d43')]:
+              a=json.loads((p/f'{id}.json').read_text()); b=(p/f'{id}.zip').read_bytes()
+              assert a['name']==name and a['id']==id and not a['expired'] and a['size_in_bytes']==len(b)==size and a['digest']=='sha256:'+sha(b)=='sha256:'+digest
+              assert a['workflow_run']['id']==run['id'] and a['workflow_run']['head_sha']==exact
+              with zipfile.ZipFile(io.BytesIO(b)) as z:
+                  assert len(z.infolist())==2
+                  members={}
+                  for i in z.infolist():
+                      q=pathlib.PurePosixPath(i.filename)
+                      assert not q.is_absolute() and '..' not in q.parts and '\\' not in i.filename and not i.is_dir() and not stat.S_ISLNK(i.external_attr>>16)
+                      assert q.name not in members and i.file_size<50000000
+                      members[q.name]=z.read(i)
+                  entries[id]=members
+              print('PASS exact immutable ZIP',id,size,digest,sorted(entries[id]))
+          exeName='MeTABolic-windows-x64-unsigned-portable.exe'
+          final=entries[17754245648]; prior=entries[17752712990]
+          assert set(final)=={exeName,'genuine-delta-evidence.json'} and set(prior)=={'sur-bundle.tar.gz','genuine-delta-evidence.json'}
+          assert final['genuine-delta-evidence.json']==prior['genuine-delta-evidence.json']
+          evidence=json.loads(final['genuine-delta-evidence.json'])
+          oldRaw=(p/'metabolic-dd340c0aa33838af-1000371.json').read_bytes()
+          newRaw=(p/'metabolic-565bfc102809e99e-1000376.json').read_bytes()
+          old=json.loads(oldRaw);new=json.loads(newRaw)
+          assert evidence['priorId']==old['releaseId'] and evidence['targetId']==new['releaseId'] and evidence['priorRawSha']==sha(oldRaw) and evidence['targetSha']==sha(newRaw)
+          assert evidence['priorSource']=='bcd7426f2baccd4191696a5419422c31f300acbe' and evidence['targetSource']=='1dac8f72956843956ea64b76178ab972b80d4f36'
+          assert evidence['priorFiles']==old['files'] and evidence['files']==new['files']
+          known={f['sha256'] for f in old['files']}; missing={f['sha256']:f for f in new['files'] if f['sha256'] not in known}
+          assert list(missing.values())==evidence['missing'] and len(missing)==15 and sum(f['sizeBytes'] for f in missing.values())==evidence['delta']==932699
+          oldfiles={f['path']:f for f in old['files']}
+          assert oldfiles['catalog.json']['sha256']=='ee93e96a2dbd25815692abb96ad9c431deb11f1656e9d727b7e167a1b8351166'
+          with tarfile.open(fileobj=io.BytesIO(prior['sur-bundle.tar.gz']),mode='r:gz') as t:
+              actual={}
+              for i in t:
+                  q=pathlib.PurePosixPath(i.name)
+                  assert not q.is_absolute() and '..' not in q.parts
+                  if i.isdir():continue
+                  assert i.isfile() and not i.issym() and not i.islnk()
+                  name=str(q);assert name not in actual
+                  actual[name]=t.extractfile(i).read()
+          assert set(actual)=={'bundled-release.json'}|{'interface/'+f for f in oldfiles}
+          assert actual['bundled-release.json']==oldRaw
+          for name,f in oldfiles.items():
+              b=actual['interface/'+name];assert len(b)==f['sizeBytes'] and sha(b)==f['sha256']
+          assert b'name="metabolic-build" content="bcd7426f2baccd4191696a5419422c31f300acbe"' in actual['interface/index.html']
+          exe=final[exeName];assert len(exe)==44998656 and sha(exe)=='fa656b31bee20a264e2ba97eba89f6e0ce1f88b936cc2003a5311ba57120fa2b'
+          assert exe[:2]==b'MZ'; pe=struct.unpack_from('<I',exe,0x3c)[0];assert exe[pe:pe+4]==b'PE\x00\x00'
+          assert struct.unpack_from('<H',exe,pe+4)[0]==0x8664 and struct.unpack_from('<H',exe,pe+24)[0]==0x20b
+          assert struct.unpack_from('<II',exe,pe+24+112+4*8)==(0,0),'Unexpected PE security directory'
+          # Locate the exact uncompressed embedded GNU tar by its first member
+          # header, then parse rather than assuming a raw size proves embedding.
+          members=sorted(list(oldfiles)+['bundled-release.json'])
+          needle=members[0].encode().ljust(100,b'\0');offset=exe.find(needle);success=[]
+          while offset>=0:
+              try:
+                  with tarfile.open(fileobj=io.BytesIO(exe[offset:]),mode='r:') as t:
+                      names=t.getnames()
+                      if names==members:
+                          for i in t.getmembers():
+                              assert i.isfile() and not i.issym() and not i.islnk()
+                              b=t.extractfile(i).read()
+                              assert b==(oldRaw if i.name=='bundled-release.json' else actual['interface/'+i.name])
+                          success.append(offset)
+              except (tarfile.TarError,ValueError,AssertionError):pass
+              offset=exe.find(needle,offset+1)
+          assert len(success)==1,'No unique exact embedded factory archive'
+          (p/exeName).write_bytes(exe)
+          print('PASS exact PE x64, unsigned PE security directory, unique embedded signed prior archive',success[0],len(members),'members',len(exe),sha(exe))
+          log=(p/'job.log').read_text(encoding='utf-8',errors='replace')
+          for phrase in ['actual WinRT costKind=0 roaming=false overLimit=false approaching=false restricted=false','actual ACLineStatus=Some(1); native selected bytes=2097152','Actual native outcome staged, native selected budget 2097152 bytes, pinned missing body bytes 932699','same native EXE SHA fa656b31bee20a264e2ba97eba89f6e0ce1f88b936cc2003a5311ba57120fa2b (44998656 B) and installation identity retained. No cache injection, reinstall or cost override.','retained localStorage + IndexedDB']:
+              assert phrase in log,phrase
+          assert log.count('PASS actual WebView2 render exact source and profile retain')==2
+          native=pathlib.Path('sur/desktop-tauri/src-tauri/src/sur_v2.rs').read_text()
+          for phrase in ['pub const FEED:&str="https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.json"','const OBJECTS:&str="https://marcusdhaynes.github.io/MeTABolic/sur-v2/objects/"','m.blob_base_url!=OBJECTS','AgentBuilder::new().redirects(0)','agent.get(FEED)','agent.get(&format!("{OBJECTS}{}",f.sha256))','digest(&b)!=f.sha256','if delta>budget{return Ok("deferred-network-policy")}']:
+              assert phrase in native,phrase
+          assert native.count('agent.get(')==2
+          print('PASS exact 15-object signed historical delta 932699 B; native updater GET only exact pinned feed/object paths, no redirects; genuine Unknown cost 2MiB and AC, verified actual stage/health/reopen/retention logs. This is updater request scope, not all web-app network.')
+          PY
+      - name: Independent operating-system Authenticode verification, never execute the audited EXE
+        shell: pwsh
+        run: |
+          $f=Get-Item 'audit/MeTABolic-windows-x64-unsigned-portable.exe'
+          $sig=Get-AuthenticodeSignature -LiteralPath $f.FullName
+          if($sig.Status -ne 'NotSigned' -or $f.Length -ne 44998656 -or (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'fa656b31bee20a264e2ba97eba89f6e0ce1f88b936cc2003a5311ba57120fa2b'){throw "Unexpected exact binary signature or bytes"}
+          Write-Host "PASS Windows Authenticode NotSigned; PE x64 standalone portable, requires system WebView2. Authenticated signed content updates separate from OS executable signing. No release."
