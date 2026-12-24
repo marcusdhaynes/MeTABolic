@@ -19,6 +19,7 @@ async function exercise({source,id,legacy=false,web=false,old=false,stale=false}
   if(u===entry)return r.fulfill({contentType:'text/html',body:`<!doctype html><html ${!legacy&&!web?'data-sur-release-id="'+id+'"':''}><head><script>window.Capacitor={isNativePlatform:()=>${!web},Plugins:{HealthConnect:{sentinel:'preserve'}}};</script><script type="module" src="updates.mjs"></script></head><body><header id="app-logo">MeTABolic</header><main id="main">Your account and personal plan${stale?'<section id="somniel-updates">stale</section>':''}</main>${stale?'<div id="somniel-update-ribbon">Update available · v0.1.360</div>':''}</body></html>`});
   if(u===script)return r.fulfill({contentType:'text/javascript',body:source});
   if(u==='https://api.github.com/repos/marcusdhaynes/MeTABolic/releases?per_page=30'){checks++;return r.fulfill({contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify([release])})}
+  if(new URL(u).origin===new URL(base).origin&&new URL(u).pathname==='/favicon.ico')return r.fulfill({status:404,body:''});
   unexpected++;return r.abort();
  });
  try{
