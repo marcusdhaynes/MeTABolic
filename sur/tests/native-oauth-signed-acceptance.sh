@@ -39,6 +39,7 @@ else
   test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 || test "$(adb shell getprop ro.boot.qemu | tr -d '\r')" = 1
   test -n "${SUR_EXPECTED_RELEASE_ID:?}" && test -n "${SUR_EXPECTED_MANIFEST_SHA256:?}"
   api=$(adb shell getprop ro.build.version.sdk | tr -d '\r'); ev="$RUNNER_TEMP/oauth-signed-proof/api-$api"; mkdir -p "$ev"
+  trap 'rc=$?; if [ "$rc" -ne 0 ]; then adb logcat -d -b crash > "$ev/crash.txt" 2>&1 || true; adb logcat -d -s AndroidRuntime chromium > "$ev/runtime.txt" 2>&1 || true; adb shell screencap -p /sdcard/native-oauth-failure.png && adb pull /sdcard/native-oauth-failure.png "$ev/" || true; fi' EXIT
   curl --fail --silent --show-error --max-time 20 'https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.json' -o "$ev/live-manifest.json"
   echo "$SUR_EXPECTED_MANIFEST_SHA256  $ev/live-manifest.json" | sha256sum -c -
   jq -e --arg rid "$SUR_EXPECTED_RELEASE_ID" '.appId=="metabolic" and .channel=="stable" and .signature.keyId=="metabolic-sur-2026-1" and .releaseId==$rid' "$ev/live-manifest.json"
@@ -50,12 +51,15 @@ else
     timeout 260 adb shell am instrument -w -e mode "$phase" -e expectedRelease "$SUR_EXPECTED_RELEASE_ID" com.somniel.metabolic.oauthfixture/.MigrationAcceptance | tee "$ev/$phase.txt"
     grep -q "PASS MIGRATION $phase" "$ev/$phase.txt"
     adb shell am force-stop "$pkg"
+    for i in $(seq 1 12); do if ! adb shell pidof "$pkg" | grep -q "[0-9]"; then break; fi; sleep 1; done
+    sleep 1
   }
   instrument seed
   instrument reopened
   adb install -r "$candidate"
   test "$first" = "$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p' | head -1 | tr -d '\r')"
   instrument upgrade
+  adb logcat -c || true
   timeout 240 adb shell am instrument -w com.somniel.metabolic.oauthfixture/.LiveAcceptance | tee "$ev/live.txt"
   grep -q 'PASS LIVE public discovery' "$ev/live.txt"
   adb shell am force-stop "$pkg"
