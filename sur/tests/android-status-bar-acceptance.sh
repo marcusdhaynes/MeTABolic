@@ -155,10 +155,13 @@ public final class Acceptance extends Instrumentation {
        progress("status theme="+theme+" darkIndicators="+darkIcons+" paletteCenter="+Integer.toHexString(colors[32])+" protectionAlpha="+scrim.getInt(status)+" inset="+safe.top);
      }catch(Throwable t){fail.set(t.toString());}});
      require(fail.get()==null,"native indicator check "+fail.get());
-     android.graphics.Bitmap shot=getUiAutomation().takeScreenshot();require(shot!=null,"real system screenshot unavailable");
+     android.graphics.Bitmap shot=null;int close=0,continuity=0,count=0;double error=0;
+     for(int attempt=0;attempt<12;attempt++){
+     waitForIdleSync();Thread.sleep(350);
+     if(shot!=null)shot.recycle();shot=getUiAutomation().takeScreenshot();require(shot!=null,"real system screenshot unavailable");
      // Sample below the clock/battery glyph line, at the exact transition.
      // Native palette and adjacent app background must meet without black gap.
-     int close=0,continuity=0,count=0;double error=0;
+     close=0;continuity=0;count=0;error=0;
      for(int i=6;i<58;i+=2){
        int x=geo[0]+(int)((i+.5)*geo[2]/64.0), y=geo[1];
        if(x<0||x>=shot.getWidth()||y<5||y+2>=shot.getHeight())continue;
@@ -167,11 +170,13 @@ public final class Acceptance extends Instrumentation {
        int seam=Math.abs(android.graphics.Color.red(top)-android.graphics.Color.red(app))+Math.abs(android.graphics.Color.green(top)-android.graphics.Color.green(app))+Math.abs(android.graphics.Color.blue(top)-android.graphics.Color.blue(app));
        if(e<=60)close++;if(seam<=100)continuity++;error+=e;count++;
      }
-     progress("screenshot theme="+theme+" matched="+close+"/"+count+" seam="+continuity+"/"+count+" meanRGB="+(error/Math.max(1,count)));
-     require(count>=20&&close>=count*.65&&continuity>=count*.65,"actual transparent screenshot failed palette or adjacent app seam");
+     progress("screenshot theme="+theme+" attempt="+attempt+" matched="+close+"/"+count+" seam="+continuity+"/"+count+" meanRGB="+(error/Math.max(1,count)));
+     if(count>=20&&close>=count*.65&&continuity>=count*.65)break;
+     }
      java.io.File folder=getTargetContext().getExternalFilesDir(null);require(folder!=null,"fixture screenshot directory missing");
      try(java.io.FileOutputStream out=new java.io.FileOutputStream(new java.io.File(folder,"status-"+theme+".png"))){require(shot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out),"screenshot write failed");}
      shot.recycle();
+     require(count>=20&&close>=count*.65&&continuity>=count*.65,"actual transparent screenshot failed palette or adjacent app seam after bounded compositor settle");
      previous=colors;
    }
    // Keep app data untouched: theme was projected from transient DOM state and restored.
@@ -439,6 +444,11 @@ probe(){
     adb shell am instrument -w -e mode "$1" "$runner" | tee "$fixture/$1.log"
   fi
   if ! grep -Fq "PASS SUR ACCEPTANCE $1" "$fixture/$1.log" || grep -Fq "FAIL SUR ACCEPTANCE" "$fixture/$1.log"; then
+    if [ "$1" = chrome ]; then
+      proof="${RUNNER_TEMP:?}/status-bar-proof/api-$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
+      mkdir -p "$proof"
+      for theme in light forest calm; do adb pull "/sdcard/Android/data/$pkg/files/status-$theme.png" "$proof/$theme.png" || true; done
+    fi
     adb logcat -d -t 400 | grep -E 'AndroidRuntime|chromium|WebView|SUR ACCEPTANCE|Metabolic|FATAL EXCEPTION' | tail -100 || true
     return 1
   fi
