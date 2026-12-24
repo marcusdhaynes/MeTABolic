@@ -22,7 +22,12 @@ jobs:
           test -z "$bad"
           curl --fail --location --retry 3 --silent --show-error https://github.com/marcusdhaynes/MeTABolic/releases/download/android-sur-v2-200418/MeTABolic-Android-SUR.apk -o "$RUNNER_TEMP/metabolic-sur-200418.apk"
           echo "2aec67e33b03c4cfea7a32698650ffc9457155f8f5c7d612d6bb32997d373b9a  $RUNNER_TEMP/metabolic-sur-200418.apk" | sha256sum -c -
-          sdkmanager --install 'platforms;android-36' 'build-tools;36.0.0' >/dev/null
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$sdk"
+          if [ ! -d "$ANDROID_HOME/platforms/android-36" ] || [ ! -d "$ANDROID_HOME/build-tools/36.0.0" ]; then
+            yes | "$sdk" --licenses >/dev/null || true
+            "$sdk" --install 'platforms;android-36' 'build-tools;36.0.0' >/dev/null
+          fi
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/metabolic-sur-200418.apk" | grep -F "Signer #1 certificate SHA-256 digest: 324a91539cc282d682124b59cdb78e2a58e0be1552946a8d5ec2c073772db28e"
       - name: Use only established same-signer instrumentation route, discard decrypted key
         env:
