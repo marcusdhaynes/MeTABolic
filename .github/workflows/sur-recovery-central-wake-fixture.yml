@@ -30,7 +30,66 @@ jobs:
           assert call['permissions']=={'contents':'read','actions':'read'} and 'secrets' not in call
           assert set(call['with'])=={'fresh_id','fresh_attempt','source_sha','recovery_run_id','recovery_receipt_id'}
           assert w['permissions']=={'contents':'read','actions':'read'}
-          assert w['concurrency']['group']=='metabolic-signer-wakeup-${{ inputs.fresh_id || github.event.workflow_run.id }}-${{ inputs.fresh_attempt || github.event.workflow_run.run_attempt }}'
+          expected_group='metabolic-signer-wakeup-'+'
+          assert w['concurrency']['cancel-in-progress'] is False
+          assert w['jobs']['wake']['environment']=='sur-dispatch-metabolic'
+          assert 'environment' not in w['jobs']['wait-for-immutable-request']
+          assert bt.count('SUR_WAKE_APP_PRIVATE_KEY')==1
+          assert bt.count('repos/marcusdhaynes/Somniel-SUR-Signer/actions/workflows/sur-sign.yml/dispatches')==1
+          assert 'permission-actions: write' in bt and 'permission-contents:' not in bt
+          assert bt.count('wakeDecision(')==2 and 'global-reservation-list.json' in bt
+          assert bt.count('bash sur/tools/verify-recovery-wake-receipt.sh')==2
+          s=next(s['run'] for s in r['jobs']['recover']['steps'] if s.get('id')=='dispatch')
+          assert s.count('/actions/workflows/release.yml/dispatches')==1
+          assert 'observed_fresh' in s and 'global-reservation-list.json' in s
+          assert at.count('SUR_WAKE_APP_PRIVATE_KEY')==0 and 'sur-sign.yml/dispatches' not in at
+          helper=pathlib.Path('sur/tools/verify-recovery-wake-receipt.sh').read_text()
+          assert '--method POST' not in helper and 'create-github-app-token' not in helper
+          for wf in [r,w]:
+            for job in wf['jobs'].values():
+              for step in job.get('steps',[]):
+                if 'run' in step: subprocess.run(['bash','-n'],input=step['run'],text=True,check=True)
+          subprocess.run(['bash','-n','sur/tools/verify-recovery-wake-receipt.sh'],check=True)
+          expected='bcdc4fca0b9a685720328566f1d02af5899ec823'
+          got=subprocess.check_output(['git','hash-object','.github/workflows/release.yml'],text=True).strip()
+          assert got==expected,(got,expected)
+          print('PASS exact release.yml blob unchanged, one reusable wake, existing scoped token and reservation, shell grammar')
+          PY
+      - name: Official workflow schema/expressions lint (no execution)
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+          "$(go env GOPATH)/bin/actionlint" -color -shellcheck='' .github/workflows/recover-infrastructure.yml .github/workflows/sur-content-v2-event-wake.yml
++'{{ inputs.fresh_id || github.event.workflow_run.id }}-'+'
+          assert w['concurrency']['cancel-in-progress'] is False
+          assert w['jobs']['wake']['environment']=='sur-dispatch-metabolic'
+          assert 'environment' not in w['jobs']['wait-for-immutable-request']
+          assert bt.count('SUR_WAKE_APP_PRIVATE_KEY')==1
+          assert bt.count('repos/marcusdhaynes/Somniel-SUR-Signer/actions/workflows/sur-sign.yml/dispatches')==1
+          assert 'permission-actions: write' in bt and 'permission-contents:' not in bt
+          assert bt.count('wakeDecision(')==2 and 'global-reservation-list.json' in bt
+          assert bt.count('bash sur/tools/verify-recovery-wake-receipt.sh')==2
+          s=next(s['run'] for s in r['jobs']['recover']['steps'] if s.get('id')=='dispatch')
+          assert s.count('/actions/workflows/release.yml/dispatches')==1
+          assert 'observed_fresh' in s and 'global-reservation-list.json' in s
+          assert at.count('SUR_WAKE_APP_PRIVATE_KEY')==0 and 'sur-sign.yml/dispatches' not in at
+          helper=pathlib.Path('sur/tools/verify-recovery-wake-receipt.sh').read_text()
+          assert '--method POST' not in helper and 'create-github-app-token' not in helper
+          for wf in [r,w]:
+            for job in wf['jobs'].values():
+              for step in job.get('steps',[]):
+                if 'run' in step: subprocess.run(['bash','-n'],input=step['run'],text=True,check=True)
+          subprocess.run(['bash','-n','sur/tools/verify-recovery-wake-receipt.sh'],check=True)
+          expected='bcdc4fca0b9a685720328566f1d02af5899ec823'
+          got=subprocess.check_output(['git','hash-object','.github/workflows/release.yml'],text=True).strip()
+          assert got==expected,(got,expected)
+          print('PASS exact release.yml blob unchanged, one reusable wake, existing scoped token and reservation, shell grammar')
+          PY
+      - name: Official workflow schema/expressions lint (no execution)
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+          "$(go env GOPATH)/bin/actionlint" -color -shellcheck='' .github/workflows/recover-infrastructure.yml .github/workflows/sur-content-v2-event-wake.yml
++'{{ inputs.fresh_attempt || github.event.workflow_run.run_attempt }}'
+          assert w['concurrency']['group']==expected_group
           assert w['concurrency']['cancel-in-progress'] is False
           assert w['jobs']['wake']['environment']=='sur-dispatch-metabolic'
           assert 'environment' not in w['jobs']['wait-for-immutable-request']
