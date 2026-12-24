@@ -5,7 +5,7 @@ let mode=CommandLine.arguments[1]
 let pid=pid_t(CommandLine.arguments[2])!
 func attr(_ el:AXUIElement,_ name:String)->CFTypeRef? {
  var v:CFTypeRef?
- return AXUIElementCopyAttributeValue(el,name as CFString,&v)==.success ? v:nil
+ return AXUIElementCopyAttributeValue(el,name as CFString,&v) == .success ? v:nil
 }
 func text(_ el:AXUIElement,_ name:String)->String { (attr(el,name) as? String) ?? "" }
 func collect(_ el:AXUIElement,_ depth:Int,_ out:inout [AXUIElement]) {
@@ -55,7 +55,7 @@ for _ in 0..<30{
      if mode=="seed"{
         let target=a ? i:m
         let want=a ? "Imperial":"Metric"
-        if AXUIElementPerformAction(target,kAXPressAction as CFString)==.success {
+        if AXUIElementPerformAction(target,kAXPressAction as CFString) == .success {
           Thread.sleep(forTimeInterval:1)
           if selected(target)==true {print(want);exit(0)}
         }
