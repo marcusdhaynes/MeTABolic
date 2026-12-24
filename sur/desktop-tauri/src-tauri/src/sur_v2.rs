@@ -214,4 +214,16 @@ mod tests{
  #[test]fn paths(){for x in ["index.html","media/foo-1.jpg"]{assert!(safe_path(x),"{x}")}for x in ["../x","C:/x","foo/CON.txt","foo\\bar","foo/.complete","foo/a.","foo/%2e","sw.js","__sur_health/x","foo//x"]{assert!(!safe_path(x),"{x}")}}
  #[test]fn canonical_and_limit(){assert_eq!(canonical(&json!({"z":0,"a":[true,"x"]})).unwrap(),r#"{"a":[true,"x"],"z":0}"#);assert!(canonical(&json!(1.2)).is_err());assert!(read_bounded(&b"1234"[..],3,&||Ok(())).is_err());assert!(read_bounded(&b"123"[..],3,&||Err("cancel".into())).is_err());}
  #[test]fn authentic_live_manifest(){let raw=include_bytes!("../fixtures/production-current.json");let m=manifest(raw,PIN,KEY).unwrap();assert_eq!(m.build_number,1000352); let mut v:Value=serde_json::from_slice(raw).unwrap();v["buildNumber"]=json!(1000353);assert!(manifest(canonical(&v).unwrap().as_bytes(),PIN,KEY).is_err());assert!(manifest(raw,PIN,"somniel-sur-2026-1").is_err());}
+ #[test]fn actual_public_delta_budget(){
+   let prev=manifest(include_bytes!("../fixtures/production-previous.json"),PIN,KEY).unwrap();
+   let curr=manifest(include_bytes!("../fixtures/production-current.json"),PIN,KEY).unwrap();
+   let old:BTreeSet<_>=prev.files.iter().map(|f|&f.sha256).collect();
+   let changed:BTreeMap<_,_>=curr.files.iter().filter(|f|!old.contains(&f.sha256)).map(|f|(&f.sha256,f.size_bytes)).collect();
+   let total:u64=changed.values().sum();
+   assert_eq!(changed.len(),16);
+   assert_eq!(total,25_897_093);
+   assert!(total>2<<20&&total<=25<<20&&total<=128<<20);
+   println!("exact signed public delta: {} unique objects, {} body bytes; 2MiB gate defers, 25MiB and 128MiB permit (not including transfer headers)",changed.len(),total);
+ }
+
 }
