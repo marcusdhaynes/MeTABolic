@@ -9,7 +9,7 @@ final class NativeOAuthContract {
   static final String START="https://marcusdhaynes.github.io/Somniel/somniel-login/account/#metabolic_native_oauth=1";
   static boolean nonce(String v){return v!=null&&v.matches("[A-Za-z0-9_-]{32}");}
   static boolean challenge(String v){return v!=null&&v.matches("[A-Za-z0-9_-]{43}");}
-  static boolean provider(String v){return v!=null&&(v.matches("[a-z][a-z0-9_-]{1,48}")||v.matches("custom:[a-z0-9-]{2,43}"));}
+  static boolean provider(String v){return v!=null&&v.matches("(?:custom:)?[a-z][a-z0-9_-]{0,47}");}
   static boolean fresh(long started,long now){return started>0&&now>=started&&now-started<=TTL;}
   static String start(String provider,String nonce,String challenge){
     if(!provider(provider)||!nonce(nonce)||!challenge(challenge))throw new IllegalArgumentException("Invalid sign-in request");

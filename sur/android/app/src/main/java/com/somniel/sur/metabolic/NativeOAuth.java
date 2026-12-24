@@ -18,7 +18,7 @@ final class NativeOAuth {
   private String waiterNonce;
   NativeOAuth(Activity a){activity=a;pending=a.getSharedPreferences("metabolic-native-oauth-v1",0);}
   private boolean current(String n){return NativeOAuthContract.nonce(n)&&n.equals(pending.getString("nonce",""))&&NativeOAuthContract.fresh(pending.getLong("started",0),System.currentTimeMillis());}
-  private void clear(){pending.edit().clear().commit();result=null;waiter=null;waiterNonce=null;}
+  private boolean clear(){boolean removed=pending.edit().clear().commit();result=null;waiter=null;waiterNonce=null;return removed;}
   private void reply(JavaScriptReplyProxy to,String kind,String n,String code,String err){
     if(to==null)return;
     try{
@@ -32,9 +32,11 @@ final class NativeOAuth {
     if(raw==null||raw.length()>512)return;
     try{
       JSONObject p=new JSONObject(raw);
+      if(!(p.opt("action") instanceof String)||!(p.opt("nonce") instanceof String))return;
       String action=p.getString("action"),n=p.getString("nonce");
       if(!NativeOAuthContract.nonce(n))return;
       if("start".equals(action)&&p.length()==4){
+        if(!(p.opt("provider") instanceof String)||!(p.opt("challenge") instanceof String))return;
         String provider=p.getString("provider"),challenge=p.getString("challenge");
         if(!NativeOAuthContract.provider(provider)||!NativeOAuthContract.challenge(challenge))return;
         // Replacing a transaction invalidates every previous return and waiter.
@@ -67,6 +69,6 @@ final class NativeOAuth {
     JavaScriptReplyProxy to=waiter;
     // Consume before notifying the WebView: duplicate external intents cannot
     // re-enter the transaction while its code is being redeemed.
-    clear();reply(to,"callback",r.nonce,r.code,r.error);
+    if(clear())reply(to,"callback",r.nonce,r.code,r.error);else reply(to,"failure",r.nonce,null,"oauth_failed");
   }
 }
