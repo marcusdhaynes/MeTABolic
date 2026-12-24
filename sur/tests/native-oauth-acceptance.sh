@@ -41,15 +41,22 @@ XML
   "$tools/apksigner" verify "$fixture"
   test "$("$tools/apksigner" verify --print-certs "$apk" | grep 'certificate SHA-256 digest:' | head -1 | awk '{print $NF}')" = "$("$tools/apksigner" verify --print-certs "$fixture" | grep 'certificate SHA-256 digest:' | head -1 | awk '{print $NF}')"
 else
-  test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
-  adb shell cmd connectivity airplane-mode enable
-  adb shell svc wifi disable
-  adb shell svc data disable
-  adb shell dumpsys connectivity | grep -F 'Active default network: none'
-  adb install "$apk"
-  adb install "$fixture"
+  set -x # run-only, no signing credentials or real account data
   mkdir -p "$RUNNER_TEMP/oauth-proof"
   api=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+  test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 || test "$(adb shell getprop ro.boot.qemu | tr -d '\r')" = 1
+  adb shell settings put global airplane_mode_on 1
+  adb shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true
+  adb shell svc wifi disable
+  adb shell svc data disable
+  for i in $(seq 1 30); do
+    adb shell dumpsys connectivity > "$RUNNER_TEMP/oauth-proof/connectivity-$api.txt"
+    if grep -F 'Active default network: none' "$RUNNER_TEMP/oauth-proof/connectivity-$api.txt"; then break; fi
+    sleep 1
+  done
+  grep -F 'Active default network: none' "$RUNNER_TEMP/oauth-proof/connectivity-$api.txt"
+  adb install "$apk"
+  adb install "$fixture"
   timeout 200 adb shell am instrument -w com.somniel.metabolic.oauthfixture/.Acceptance | tee "$RUNNER_TEMP/oauth-proof/api-$api.txt"
   adb pull /sdcard/Android/data/com.somniel.metabolic/files/. "$RUNNER_TEMP/oauth-proof/" || true
   grep -q 'PASS actual native account modal' "$RUNNER_TEMP/oauth-proof/api-$api.txt"
