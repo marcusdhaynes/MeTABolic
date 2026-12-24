@@ -3,6 +3,7 @@ package com.somniel.sur.metabolic;
 // permission grant (Pheme had neither). blob: downloads NOT bridged - see README gate.
 import android.app.Activity; import android.content.Intent; import android.content.res.Configuration;
 import android.net.Uri; import android.os.*; import android.webkit.*;
+import android.view.WindowInsets; import android.view.WindowManager; import android.widget.FrameLayout;
 import java.io.*; import java.util.*;
 import androidx.webkit.WebViewCompat; import androidx.webkit.WebViewFeature;
 import org.json.JSONObject;
@@ -28,7 +29,29 @@ public class MainActivity extends Activity {
     // HTTP caches and the former root-scoped web worker's root assets.
     routePrefix=ROUTE_ROOT+boot.id+"/";
     // Ask for camera only on a trusted web view request, not at every launch.
-    web=new WebView(this); setContentView(web);
+    web=new WebView(this);
+    // Android's action/title bar must not compete with the app's own header.
+    // On Android 11+ explicitly lay out edge-to-edge and reserve actual system
+    // bars, cutouts and keyboard insets. The WebView starts directly below the
+    // status bar and stays above navigation/IME; no artificial header or gap.
+    getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+    if(Build.VERSION.SDK_INT>=30){
+      getWindow().setDecorFitsSystemWindows(false);
+      FrameLayout root=new FrameLayout(this);
+      root.setBackgroundColor(android.graphics.Color.BLACK);
+      root.addView(web,new FrameLayout.LayoutParams(-1,-1));
+      root.setOnApplyWindowInsetsListener((view,insets)->{
+        android.graphics.Insets safe=insets.getInsets(WindowInsets.Type.systemBars()|
+          WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
+        view.setPadding(safe.left,safe.top,safe.right,safe.bottom);
+        return WindowInsets.CONSUMED;
+      });
+      setContentView(root);
+      root.requestApplyInsets();
+    }else{
+      // Pre-30 Android naturally fits the NoActionBar window to system bars.
+      setContentView(web);
+    }
     health=new HealthBridge(this,web);
     // A global addJavascriptInterface can be called by untrusted frames.
     // AndroidX enforces the source origin; also reject subframe messages.
