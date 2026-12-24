@@ -1,0 +1,175 @@
+name: Independent read-only genuine Linux AppImage artifact and runtime audit
+on:
+  push:
+    branches: [verify/metabolic-linux-genuine-artifact-audit]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {ref: 'a36aff77b5f2ef63d1431dfde24d86d5533f9a43', persist-credentials: false}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with: {node-version: '24'}
+      - name: Read immutable package and successful genuine runtime provenance, separately download exact artifacts
+        run: |
+          set -euo pipefail
+          mkdir audit
+          base="repos/$GITHUB_REPOSITORY"
+          gh api "$base/actions/runs/51560749005" > audit/package-run.json
+          gh api "$base/actions/jobs/159355125617" > audit/input-job.json
+          gh api "$base/actions/jobs/159355242827" > audit/package-job.json
+          gh api "$base/actions/runs/51562910849" > audit/actual-run.json
+          gh api "$base/actions/jobs/159362292774" > audit/actual-job.json
+          gh api --allow-escape-sequences "$base/actions/jobs/159362292774/logs" > audit/actual.log
+          for id in 17757970421 17757753401 17756884273; do
+            gh api "$base/actions/artifacts/$id" > "audit/$id.json"
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 180 --max-filesize 90000000 --header "Authorization: Bearer $GH_TOKEN" --header 'Accept: application/vnd.github+json' "https://api.github.com/$base/actions/artifacts/$id/zip" --output "audit/$id.zip"
+          done
+      - name: Independently authenticate exact archived manifests and one changed genuine public object
+        run: |
+          node --input-type=module - <<'JS'
+          import crypto from 'node:crypto';
+          import fs from 'node:fs';
+          const key=crypto.createPublicKey({key:Buffer.from('MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXV8TJ1SgOPkgouYQIo69wVa5W88suuSOtl/JAbCqVMMJ3yrAzGnSF+K/ZuZAk4fWzHRdHD63zQ/jhatnwZpb+Q==','base64'),format:'der',type:'spki'});
+          const canonical=x=>Array.isArray(x)?'['+x.map(canonical).join(',')+']':x&&typeof x==='object'?'{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+canonical(x[k])).join(',')+'}':JSON.stringify(x);
+          const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
+          const base='https://marcusdhaynes.github.io/MeTABolic/sur-v2/';
+          function verify(b){
+            if(b.length>262144)throw Error('manifest bound');
+            const m=JSON.parse(b),{signature,...body}=m;
+            if(m.appId!=='metabolic'||m.blobBaseUrl!==base+'objects/'||m.schemaVersion!==2||m.channel!=='stable'||canonical(m)!==b.toString()||signature.keyId!=='metabolic-sur-2026-1'||signature.algorithm!=='ecdsa-p256-sha256'||!crypto.verify('sha256',Buffer.from(canonical(body)),key,Buffer.from(signature.value,'base64')))throw Error('manifest trust or canonical identity');
+            return m;
+          }
+          const manifests=[];
+          for(const [id,digest] of [['metabolic-565bfc102809e99e-1000376','26ed9bd9551b7edda0e83e23be23021a0f04bea1d7677f9e2cbb75fd777cb610'],['metabolic-2595e1d50cd4b9b9-1000379','988317af74ee59931f4b559c3aabb306847847397583caa050b32e1437bd3ac0']]){
+            const r=await fetch(base+'releases/'+id+'.json',{redirect:'error'});const b=Buffer.from(await r.arrayBuffer());
+            if(!r.ok||sha(b)!==digest)throw Error('archive exact hash');
+            const m=verify(b);if(m.releaseId!==id||m.files.length!==51)throw Error('release identity');
+            fs.writeFileSync('audit/'+id+'.json',b);manifests.push(m);
+            console.log('PASS independent exact archived public manifest',id,digest,51);
+          }
+          const known=new Set(manifests[0].files.map(f=>f.sha256)),missing=manifests[1].files.filter(f=>!known.has(f.sha256));
+          if(missing.length!==1||missing[0].path!=='index.html'||missing[0].sizeBytes!==12637)throw Error('exact delta');
+          const r=await fetch(base+'objects/'+missing[0].sha256,{redirect:'error'}),body=Buffer.from(await r.arrayBuffer());
+          if(!r.ok||body.length!==12637||sha(body)!==missing[0].sha256||!body.toString().includes('name="metabolic-build" content="e8e90e9ec579ef539c7c1c2d01088624329ed803"'))throw Error('real target index bytes or source');
+          fs.writeFileSync('audit/target-index.html',body);console.log('PASS exact immutable public changed index object',missing[0].sha256,body.length);
+          const live=await fetch(base+'stable.json',{redirect:'error'}),liveBytes=Buffer.from(await live.arrayBuffer());if(!live.ok)throw Error('current live unavailable');const liveM=verify(liveBytes);
+          if(liveM.releaseId===manifests[1].releaseId&&sha(liveBytes)!=='988317af74ee59931f4b559c3aabb306847847397583caa050b32e1437bd3ac0')throw Error('live exact target mismatch');
+          console.log('Current live independently signature-valid',liveM.releaseId,sha(liveBytes),'historical exact test proven separately, no target substitution');
+          JS
+      - name: Verify exact artifact ZIPs, raw ELF, AppImage headers, input and unique embedded factory
+        run: |
+          python3 - <<'PY'
+          import pathlib,hashlib,json,zipfile,tarfile,io,struct,stat
+          p=pathlib.Path('audit');sha=lambda b:hashlib.sha256(b).hexdigest()
+          original='a36aff77b5f2ef63d1431dfde24d86d5533f9a43'; test='66d9b331917227a5f6aa8f3561db33d245918d5d'
+          r=json.loads((p/'package-run.json').read_text())
+          assert r['id']==51560749005 and r['head_sha']==original and r['status']=='completed'
+          for id,stem,required in [(159355125617,'input',['Verify exact archived predecessor and independently pinned live target without fetching its missing object']),(159355242827,'package',['Build exact native runtime with genuine baseline factory only','Native signature trust/path tests unchanged','Preserve reviewed exact ELF and package official standalone AppImage'])]:
+              j=json.loads((p/(stem+'-job.json')).read_text())
+              assert j['id']==id and j['run_id']==r['id'] and j['conclusion']=='success'
+              for n in required:assert any(x['name']==n and x['conclusion']=='success' for x in j['steps'])
+          actual=json.loads((p/'actual-run.json').read_text());j=json.loads((p/'actual-job.json').read_text())
+          assert actual['id']==51562910849 and actual['head_sha']==test and actual['status']=='completed' and actual['conclusion']=='success' and j['id']==159362292774 and j['run_id']==actual['id'] and j['conclusion']=='success'
+          for n in ['Download and independently verify exact already-built held AppImage ZIP','Fresh Ubuntu LTS standard graphics, exact AppImage and embedded ELF, no installed WebKitGTK','Real untouched Linux AppImage cold signed delta, retained preferences and two offline reopens']:
+              assert any(x['name']==n and x['conclusion']=='success' for x in j['steps']),n
+          objects={}
+          for id,name,size,digest,mcount in [
+           (17757970421,'genuine-linux-predecessor-1000376-and-evidence',8134290,'926ebbf5565a86ef1adaac77da659fb9d87a1f502c0be809ea20ba9f0d6a2781',2),
+           (17757753401,'held-genuine-linux-exact-native-elf',12255683,'dba89266e2d32c58f04f09229b7afc73a59e37f43bbaf1de84176a813e738e17',1),
+           (17756884273,'held-genuine-linux-appimage-package',89538359,'66cf1331288863e0e0044b9a2236753d7cf0c2acc7abeb534b23dfec6f0e19c7',3)]:
+              a=json.loads((p/f'{id}.json').read_text());b=(p/f'{id}.zip').read_bytes()
+              assert a['id']==id and a['name']==name and not a['expired'] and a['workflow_run']['id']==r['id'] and a['workflow_run']['head_sha']==original and a['size_in_bytes']==len(b)==size and a['digest']=='sha256:'+sha(b)=='sha256:'+digest
+              with zipfile.ZipFile(io.BytesIO(b)) as z:
+                  assert len(z.infolist())==mcount; members={}
+                  for i in z.infolist():
+                      q=pathlib.PurePosixPath(i.filename)
+                      assert not q.is_absolute() and '..' not in q.parts and '\\' not in i.filename and not i.is_dir() and not stat.S_ISLNK(i.external_attr>>16) and q.name not in members and i.file_size<100000000
+                      members[q.name]=z.read(i)
+                  objects[id]=members
+              print('PASS immutable original artifact ZIP',id,size,digest,sorted(members))
+          imgName='MeTABolic-linux-x86_64-unsigned.AppImage';elfName='MeTABolic-linux-x64-unsigned-portable'
+          inputs=objects[17757970421];elf=objects[17757753401][elfName];package=objects[17756884273];img=package[imgName]
+          assert set(inputs)=={'sur-bundle.tar.gz','genuine-delta-evidence.json'} and set(objects[17757753401])=={elfName} and set(package)=={imgName,'genuine-delta-evidence.json','package.json'}
+          assert inputs['genuine-delta-evidence.json']==package['genuine-delta-evidence.json']
+          e=json.loads(package['genuine-delta-evidence.json']);meta=json.loads(package['package.json'])
+          assert meta['head']==original and meta['exe']=={'sha256':sha(elf),'size':len(elf)} and meta['appimage']=={'sha256':sha(img),'size':len(img)}
+          assert len(elf)==49661976 and sha(elf)=='e7341b64e9b2048ff38b200fb2cbc11a3f3cb8e33383592fa586e0cf69826fab'
+          assert len(img)==90155512 and sha(img)=='f7ac43753f21b422ff42ea19e8d928bfc6eaec8835179f3110f409ac1e2bf49b'
+          for x in [elf,img]:assert x[:4]==b'\x7fELF' and x[4]==2 and x[5]==1 and struct.unpack_from('<H',x,18)[0]==62
+          assert img[8:11]==b'AI\x02'
+          oldRaw=(p/'metabolic-565bfc102809e99e-1000376.json').read_bytes();newRaw=(p/'metabolic-2595e1d50cd4b9b9-1000379.json').read_bytes()
+          old=json.loads(oldRaw);new=json.loads(newRaw)
+          assert e['priorId']==old['releaseId'] and e['targetId']==new['releaseId'] and e['priorRawSha']==sha(oldRaw) and e['targetSha']==sha(newRaw)
+          assert e['priorSource']=='1dac8f72956843956ea64b76178ab972b80d4f36' and e['targetSource']=='e8e90e9ec579ef539c7c1c2d01088624329ed803'
+          assert e['priorFiles']==old['files'] and e['files']==new['files']
+          oldfiles={f['path']:f for f in old['files']};known={f['sha256'] for f in old['files']};missing={f['sha256']:f for f in new['files'] if f['sha256'] not in known}
+          assert list(missing.values())==e['missing'] and len(missing)==1 and e['delta']==12637 and next(iter(missing.values()))['path']=='index.html'
+          with tarfile.open(fileobj=io.BytesIO(inputs['sur-bundle.tar.gz']),mode='r:gz') as t:
+              actual={}
+              for i in t:
+                  q=pathlib.PurePosixPath(i.name);assert not q.is_absolute() and '..' not in q.parts
+                  if i.isdir():continue
+                  assert i.isfile() and not i.issym() and not i.islnk()
+                  name=str(q);assert name not in actual
+                  actual[name]=t.extractfile(i).read()
+          assert set(actual)=={'bundled-release.json'}|{'interface/'+x for x in oldfiles}
+          assert actual['bundled-release.json']==oldRaw
+          byhash={}
+          for n,f in oldfiles.items():
+              b=actual['interface/'+n];assert len(b)==f['sizeBytes'] and sha(b)==f['sha256'];byhash[sha(b)]=b
+          assert b'name="metabolic-build" content="1dac8f72956843956ea64b76178ab972b80d4f36"' in actual['interface/index.html']
+          target=(p/'target-index.html').read_bytes();byhash[sha(target)]=target
+          for f in new['files']:
+              b=byhash[f['sha256']];assert len(b)==f['sizeBytes'] and sha(b)==f['sha256']
+          names=sorted(list(oldfiles)+['bundled-release.json']);needle=names[0].encode().ljust(100,b'\0')
+          pos=elf.find(needle);matches=[]
+          while pos>=0:
+              try:
+                  with tarfile.open(fileobj=io.BytesIO(elf[pos:]),mode='r:') as t:
+                      if t.getnames()==names:
+                          for i in t.getmembers():
+                              assert i.isfile() and not i.issym() and not i.islnk()
+                              b=t.extractfile(i).read();assert b==(oldRaw if i.name=='bundled-release.json' else actual['interface/'+i.name])
+                          matches.append(pos)
+              except (tarfile.TarError,ValueError,AssertionError):pass
+              pos=elf.find(needle,pos+1)
+          assert len(matches)==1
+          print('PASS unique embedded genuine factory TAR',matches[0],len(names),'members; all 51 target bytes independently verified from 50 unchanged prior objects and one public changed index')
+          (p/imgName).write_bytes(img);(p/elfName).write_bytes(elf)
+          log=(p/'actual.log').read_text(encoding='utf-8',errors='replace')
+          for phrase in ['PASS exact same held original AppImage raw bytes and ZIP, no rebuilding','Verified standard host GLES and GStreamer appsink available','FUSE device exposed; direct launch','NetworkManager CLI unavailable; native Unknown cap','Actual AppImage-bundled WebKitGTK mapped in native process','PASS actual UI preference changed via native accessibility to Imperial','PASS exact genuine factory source, prior raw manifest and all installed prior object bytes, no missing object in factory','Actual native outcome staged, native selected budget 2097152 bytes, pinned missing body bytes 12637','PASS actual genuine missing object downloaded by native updater and exact full signed target slot/source verified','health-committed and twice reopened offline; native UI measurement preference retained, install identity unchanged','same AppImage SHA f7ac43753f21b422ff42ea19e8d928bfc6eaec8835179f3110f409ac1e2bf49b (90155512 B); no cache injection, reinstall or policy override']:
+              assert phrase in log,phrase
+          assert log.count('PASS actual UI restored synthetic saved measurement preference: Imperial')==2
+          native=pathlib.Path('sur/desktop-tauri/src-tauri/src/sur_v2.rs').read_text()
+          for phrase in ['pub const FEED:&str="https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.json"','const OBJECTS:&str="https://marcusdhaynes.github.io/MeTABolic/sur-v2/objects/"','m.blob_base_url!=OBJECTS','AgentBuilder::new().redirects(0)','agent.get(FEED)','agent.get(&format!("{OBJECTS}{}",f.sha256))','digest(&b)!=f.sha256','if delta>budget{return Ok("deferred-network-policy")}']:
+              assert phrase in native,phrase
+          assert native.count('agent.get(')==2
+          main=pathlib.Path('sur/desktop-tauri/src-tauri/src/main.rs').read_text()
+          assert 'Command::new("nmcli")' in main and '/sys/class/power_supply' in main and 'else{return 2<<20}' in main
+          print('PASS genuine native runtime proof exact same source/artifact and app-only updater two HTTPS GET paths, no redirects; actual Unknown cap 2MiB, one downloaded index, staged target, committed state, two offline real preferences restored, unchanged installation and AppImage')
+          PY
+      - name: Inspect exact self-contained Linux package and ELF runtime dependencies, never launch app
+        run: |
+          set -euo pipefail
+          IMG="$(realpath audit/MeTABolic-linux-x86_64-unsigned.AppImage)"
+          ELF="$(realpath audit/MeTABolic-linux-x64-unsigned-portable)"
+          chmod +x "$IMG"
+          mkdir audit/extract; (cd audit/extract; "$IMG" --appimage-extract >/dev/null)
+          PAYLOAD=audit/extract/squashfs-root/usr/bin/metabolic-sur
+          cmp "$ELF" "$PAYLOAD"
+          printf '%s  %s\n' e7341b64e9b2048ff38b200fb2cbc11a3f3cb8e33383592fa586e0cf69826fab "$PAYLOAD" | sha256sum -c -
+          file "$IMG" "$PAYLOAD"
+          maxglibc="$(readelf --version-info "$PAYLOAD" | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -1)"
+          test "$maxglibc" = GLIBC_2.39
+          find audit/extract/squashfs-root/usr/lib -name 'libwebkit2gtk-4.1.so*' | grep .
+          find audit/extract/squashfs-root/usr/lib -name 'libjavascriptcoregtk-4.1.so*' | grep .
+          find audit/extract/squashfs-root/usr/lib -name 'libgtk-3.so*' | grep .
+          printf '%s  %s\n' f7ac43753f21b422ff42ea19e8d928bfc6eaec8835179f3110f409ac1e2bf49b "$IMG" | sha256sum -c -
+          echo "PASS exact unsigned x86_64 type-2 AppImage, original unmodified ELF, bundled WebKitGTK/GTK, GLIBC_2.39. Genuine tested Ubuntu24.04 ordinary Mesa GLES2/GStreamer base and FUSE. No other distro or media/camera feature claim."
