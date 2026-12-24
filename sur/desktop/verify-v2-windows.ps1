@@ -6,6 +6,7 @@ if (Test-Path $root) {throw 'Expected fresh hosted-runner profile'}
 $env:WEBVIEW2_USER_DATA_FOLDER=Join-Path $env:RUNNER_TEMP 'metabolic-v2-proof-profile'
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--disable-background-networking --disable-component-update --disable-sync --remote-debugging-port=19222 --remote-debugging-address=127.0.0.1'
 $process=$null
+$wshell=New-Object -ComObject WScript.Shell
 $rules=@()
 $oldProfiles=@(Get-NetFirewallProfile|Select-Object Name,Enabled)
 function Open-App($mode) {
@@ -26,13 +27,14 @@ function Close-App {
 }
 try {
   Open-App seed
+  [void]$wshell.AppActivate($process.Id)
   $deadline=(Get-Date).AddSeconds(180)
   do {
     Start-Sleep -Seconds 3
     $s=Get-Content -Raw $state|ConvertFrom-Json
     if ($s.pending) {break}
     $diagnostic=Join-Path $root "check-outcome.json"
-    if(Test-Path $diagnostic){$d=Get-Content -Raw $diagnostic|ConvertFrom-Json;Write-Host "Native diagnostic: $($d.result), budget $($d.budget) bytes";if($d.result -ne "staged"){throw "Native updater stopped: $($d.result), budget=$($d.budget)"}}
+    if(Test-Path $diagnostic){$d=Get-Content -Raw $diagnostic|ConvertFrom-Json;Write-Host "Native diagnostic: $($d.result), budget $($d.budget) bytes";if($d.result -in @("background-cancelled","throttled")){[void]$wshell.AppActivate($process.Id)}elseif($d.result -ne "staged"){throw "Native updater stopped: $($d.result), budget=$($d.budget)"}}
   } until ((Get-Date)-gt $deadline)
   if ($s.pending.id -ne 'metabolic-f331f0b6ffcb6f08-1000352' -or $s.pending.booted) {throw "Exact current live content not staged; gate or feed changed. State: $(Get-Content -Raw $state)"}
   $manifest=Join-Path $root 'slots\metabolic-f331f0b6ffcb6f08-1000352\.sur-manifest.json'
@@ -47,6 +49,7 @@ try {
     $rules+=$name
   }
   Open-App retain
+  [void]$wshell.AppActivate($process.Id)
   $deadline=(Get-Date).AddSeconds(30)
   do {Start-Sleep -Seconds 1;$s=Get-Content -Raw $state|ConvertFrom-Json} until (($s.current -and !$s.pending) -or (Get-Date)-gt $deadline)
   if($s.current -ne 'metabolic-f331f0b6ffcb6f08-1000352' -or $s.pending){throw 'Runtime health did not commit signed staged release'}
