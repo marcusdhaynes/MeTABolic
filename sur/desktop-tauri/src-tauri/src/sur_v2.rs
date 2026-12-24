@@ -128,7 +128,7 @@ impl Store{
    }}}
    self.rollback(&p.id)?;
   }
-  if let Some(id)=self.state.current.clone(){if let Ok((dir,m))=checked_slot(&self.root,&id){return Ok(boot(dir,m,false))}}
+  if let Some(id)=self.state.current.clone(){if let Ok((dir,m))=checked_slot(&self.root,&id){return Ok(boot(dir,m,false))}self.state.current=None;self.state.etag=None;self.save()?;}
   if let Some(id)=self.state.previous.clone(){if let Ok((dir,m))=checked_slot(&self.root,&id){self.state.current=Some(id);self.state.etag=None;self.save()?;return Ok(boot(dir,m,false))}}
   Ok(Boot{root:self.factory.clone(),id:self.factory_id.clone(),provisional:false,timeout:8000,files:Some(self.factory_files.clone())})
  }
@@ -178,6 +178,12 @@ impl Store{
   }
   active()?;
   let dir=self.root.join("slots").join(&m.release_id);
+  if dir.exists()&&checked_slot(&self.root,&m.release_id).is_err(){
+      // Only an immutable disposable content slot may be repaired. The
+      // currently executing page never changes roots during its lifetime.
+      let broken=self.root.join("slots").join(format!(".corrupt-{}",nonce()?));
+      fs::rename(&dir,&broken).map_err(err)?;let _=fs::remove_dir_all(broken);
+  }
   if dir.exists(){let (_,old)=checked_slot(&self.root,&m.release_id)?;if old.build_number!=m.build_number||fs::read(dir.join(".sur-manifest.json")).map_err(err)?!=raw{return Err("release-id-collision".into())}}
   else{
    let fresh=self.root.join("slots").join(format!(".incoming-{}",nonce()?));fs::create_dir(&fresh).map_err(err)?;
