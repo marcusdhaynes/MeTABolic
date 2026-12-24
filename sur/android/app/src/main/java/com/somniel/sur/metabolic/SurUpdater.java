@@ -148,9 +148,18 @@ public final class SurUpdater {
     if(id.equals(p.getString("current",""))){ store(responseEtag,now); return "current"; }
     if(p.getStringSet("quarantine",Collections.emptySet()).contains(id)) return "quarantined";
     JSONArray files=m.getJSONArray("files"); long delta=0; List<JSONObject> missing=new ArrayList<>();
-    for(int i=0;i<files.length();i++){ JSONObject f=files.getJSONObject(i);
-      File obj=new File(new File(root,"objects"),f.getString("sha256"));
-      if(!obj.isFile()||obj.length()!=f.getLong("sizeBytes")||!sha256(Files.readAllBytes(obj.toPath())).equals(f.getString("sha256"))){ missing.add(f); delta+=f.getLong("sizeBytes"); } }
+    Map<String,Long> seenObjects=new HashMap<>();
+    for(int i=0;i<files.length();i++){ requireForeground(ticket); JSONObject f=files.getJSONObject(i);
+      String digest=f.getString("sha256"); long size=f.getLong("sizeBytes");
+      Long previousSize=seenObjects.putIfAbsent(digest,size);
+      if(previousSize!=null){if(previousSize.longValue()!=size)return "untrusted";continue;}
+      File obj=new File(new File(root,"objects"),digest);
+      if(obj.isFile()&&obj.length()==size&&sha256(Files.readAllBytes(obj.toPath())).equals(digest))continue;
+      // The target manifest was verified above. Reuse only exact matching
+      // bytes from immutable APK assets, never trust a factory path or name.
+      if(copyVerifiedFactoryObject(f,obj,ticket))continue;
+      missing.add(f);delta+=size;
+    }
     if(delta>HARD_MAX) return "too-large";
     String transferGate=dataGate(delta); if(transferGate!=null)return transferGate;
     for(JSONObject f:missing){ requireForeground(ticket);String latestGate=dataGate(delta);if(latestGate!=null)return latestGate;
@@ -188,6 +197,29 @@ public final class SurUpdater {
         .putString("etag",responseEtag).putLong("lastCheck",now).putInt("failures",0).commit())return "stage-state-error";
     }}
     return "staged"; }
+  boolean copyVerifiedFactoryObject(JSONObject f,File obj,long ticket) throws Exception {
+    String path=f.getString("path"),digest=f.getString("sha256"); long size=f.getLong("sizeBytes");
+    // Use a deliberately narrower alphabet for local asset lookup; all other
+    // signed normalized paths still follow the ordinary network object path.
+    if(!path.matches("[A-Za-z0-9_. -]+(/[A-Za-z0-9_. -]+)*")||size<0||size>OBJECT_MAX||!digest.matches("[0-9a-f]{64}"))return false;
+    for(String part:path.split("/"))if(part.startsWith(".")||part.endsWith("."))return false;
+    requireForeground(ticket);
+    InputStream source;
+    try{source=ctx.getAssets().open("www/"+path);}catch(IOException absent){return false;}
+    File tmp=null;
+    try(InputStream in=source){
+      tmp=File.createTempFile(".factory-", ".part",obj.getParentFile());
+      MessageDigest md=MessageDigest.getInstance("SHA-256");long count=0;
+      try(OutputStream out=new FileOutputStream(tmp)){byte[] buffer=new byte[32768];int n;
+        while((n=in.read(buffer))!=-1){requireForeground(ticket);count+=n;if(count>size)return false;md.update(buffer,0,n);out.write(buffer,0,n);}
+      }
+      StringBuilder actual=new StringBuilder();for(byte b:md.digest())actual.append(String.format(Locale.ROOT,"%02x",b));
+      if(count!=size||!digest.equals(actual.toString()))return false;
+      requireForeground(ticket);
+      Files.move(tmp.toPath(),obj.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+      return true;
+    }finally{if(tmp!=null&&tmp.exists())Files.deleteIfExists(tmp.toPath());}
+  }
   void store(String etag,long now){ p.edit().putString("etag",etag)
       .putLong("lastCheck",now).putInt("failures",0).apply(); }
 

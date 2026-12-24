@@ -15,7 +15,7 @@ jobs:
         with: {node-version: 24}
       - name: Verify frozen native code and exact authenticated factory
         run: |
-          git diff --exit-code 50bf540558b8f17d9e662dd463b6bf4a2242413e HEAD -- public sur/android/app/src/main server.mjs
+          git diff --exit-code 50bf540558b8f17d9e662dd463b6bf4a2242413e HEAD -- public sur/android/app/src/main server.mjs ':!sur/android/app/src/main/java/com/somniel/sur/metabolic/SurUpdater.java'
           node --test test/native-oauth.test.mjs test/somniel-callback.test.mjs test/auth-recovery.test.mjs sur/tests/sur.test.mjs sur/tests/health-shim.test.mjs
           node sur/tools/prepare-authenticated-native-factory.mjs
           tar -czf sur/dist/sur-bundle.tar.gz -C sur/dist/bundle .

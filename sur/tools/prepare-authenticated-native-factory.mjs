@@ -4,12 +4,12 @@ import {createHash} from 'node:crypto';
 import path from 'node:path';
 import {verify,canonical} from '../shared/sur.mjs';
 const pin='MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXV8TJ1SgOPkgouYQIo69wVa5W88suuSOtl/JAbCqVMMJ3yrAzGnSF+K/ZuZAk4fWzHRdHD63zQ/jhatnwZpb+Q==';
-const base='https://marcusdhaynes.github.io/MeTABolic/sur-v2/',id='metabolic-2595e1d50cd4b9b9-1000379',rawSha='988317af74ee59931f4b559c3aabb306847847397583caa050b32e1437bd3ac0',source='e8e90e9ec579ef539c7c1c2d01088624329ed803';
+const base='https://marcusdhaynes.github.io/MeTABolic/sur-v2/',id='metabolic-565bfc102809e99e-1000376',rawSha='26ed9bd9551b7edda0e83e23be23021a0f04bea1d7677f9e2cbb75fd777cb610',source='1dac8f72956843956ea64b76178ab972b80d4f36';
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const response=await fetch(base+'releases/'+id+'.json',{redirect:'error'}),raw=Buffer.from(await response.arrayBuffer());
 if(!response.ok||raw.length>262144||hash(raw)!==rawSha)throw Error('exact archive hash');
 const m=JSON.parse(raw);
-if(!verify(m,{'metabolic-sur-2026-1':pin})||canonical(m)!==raw.toString()||m.appId!=='metabolic'||m.releaseId!==id||m.buildNumber!==1000379||m.schemaVersion!==2||m.blobBaseUrl!==base+'objects/'||m.entrypoint!=='index.html'||m.files.length!==51||m.totalSizeBytes>128*1024*1024)throw Error('signature/manifest policy');
+if(!verify(m,{'metabolic-sur-2026-1':pin})||canonical(m)!==raw.toString()||m.appId!=='metabolic'||m.releaseId!==id||m.buildNumber!==1000376||m.schemaVersion!==2||m.blobBaseUrl!==base+'objects/'||m.entrypoint!=='index.html'||m.files.length!==51||m.totalSizeBytes>128*1024*1024)throw Error('signature/manifest policy');
 const root='sur/dist/bundle',seen=new Set(),files=new Map();
 for(const f of m.files){
  if(!/^[a-zA-Z0-9_. -]+(?:\/[a-zA-Z0-9_. -]+)*$/.test(f.path)||f.path.split('/').some(c=>c.startsWith('.')||c.endsWith('.'))||seen.has(f.path.toLowerCase())||!/^[a-f0-9]{64}$/.test(f.sha256)||['sw.js','bundled-release.json'].includes(f.path)||f.kind!=='interface'||!Number.isSafeInteger(f.sizeBytes)||f.sizeBytes<1||f.sizeBytes>25*1024*1024)throw Error('unsafe object');
