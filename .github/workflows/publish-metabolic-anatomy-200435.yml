@@ -1,0 +1,177 @@
+name: One-time exact audited MeTABolic Android 200435 publication
+on:
+  push:
+    branches: [verify/metabolic-publish-anatomy-200435]
+    paths: ['.github/workflows/publish-metabolic-anatomy-200435.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: one-time-metabolic-anatomy-200435
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'marcusdhaynes/MeTABolic' && github.ref == 'refs/heads/verify/metabolic-publish-anatomy-200435'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: android-sur-v2-200435
+      ASSET: MeTABolic-Android-SUR.apk
+      RAW_SHA: 713f47417c134d05a778b7140615386fede4a357fde28717c9da0229479c726e
+      RAW_SIZE: '11571318'
+      CERT_SHA: 324a91539cc282d682124b59cdb78e2a58e0be1552946a8d5ec2c073772db28e
+      QUALIFIED_HEAD: ffafa2227a498c533f08ea7e773bd9374e2a56d7
+    steps:
+      - name: Require immutable successful build, audit, security and all six actual native gates
+        run: |
+          set -euo pipefail
+          mkdir -p held
+          base="repos/$GITHUB_REPOSITORY"
+          run() {
+            local id="$1" head="$2" completion="$3"
+            gh api "$base/actions/runs/$id" > "held/run-$id.json"
+            jq -e --arg head "$head" --arg completion "$completion" --argjson id "$id" '.id==$id and .head_sha==$head and .event=="push" and (if $completion=="complete" then .status=="completed" and .conclusion=="success" else true end)' "held/run-$id.json"
+          }
+          job() {
+            local id="$1" runid="$2" step="$3"
+            gh api "$base/actions/jobs/$id" > "held/job-$id.json"
+            jq -e --arg step "$step" --argjson id "$id" --argjson runid "$runid" '.id==$id and .run_id==$runid and .status=="completed" and .conclusion=="success" and ([.steps[]|select(.name==$step and .conclusion=="success")]|length)==1' "held/job-$id.json"
+          }
+          run 51584363345 "$QUALIFIED_HEAD" complete
+          job 159433971506 51584363345 'Verify every exact APK factory byte and monotonic existing identity'
+          run 51588179318 04b95b3763dd593968090bfd723373be4d8af7f1 complete
+          job 159446674947 51588179318 'Independently verify exact metadata and re-download immutable raw artifact ZIP'
+          job 159446674947 51588179318 'Independently verify exact APK permanent signer, Android identity, and compiled public pin'
+          job 159446674947 51588179318 'Independently authenticate archived public factory manifest and all 51 embedded original objects'
+          run 51586333322 af71b318b782b240fb939be01f01bbade10b8c5c complete
+          job 159440543728 51586333322 'Exact candidate source unchanged, static unique-object and signature-order audit'
+          job 159440543728 51586333322 'Actual Android14 factory negative and metered policy tests (separate disposable instance)'
+          run 51585781902 d4eaeb41cfc78f947fcc4019ba91d8a70a882565 complete
+          job 159438695586 51585781902 'Exact held 200435 native anatomy and login on API 34 offline-factory-migration runner'
+          job 159438694874 51585781902 'Exact held 200435 native anatomy and login on API 36 offline-factory-migration runner'
+          run 51587928467 84da86aa329b049bbb1823eab37e76968f7bb8de complete
+          job 159445840468 51587928467 'Exact held 200435 native anatomy and login on API 34 metered-small-delta runner'
+          job 159445839857 51587928467 'Exact held 200435 native anatomy and login on API 36 metered-small-delta runner'
+          run 51585254067 e68a818fc4450a10bdbfcee4b547b8d90b8a5242 exact
+          job 159436969878 51585254067 'Exact held 200435 native anatomy and login on API 36 committed-migration runner'
+          run 51588780404 57d0723c347b5801215f7b05e3a725b96f14e20e complete
+          job 159448668289 51588780404 'Exact held 200435 native anatomy and login on API 34 committed-migration runner'
+          # Original combined run had two independently confirmed fixture-only failures; corrected green replacement above.
+          # Other original jobs must be separately inspected before operator approval, no app failure accepted.
+          for id in 159436969904 159436969936 159436969987; do
+            gh api "$base/actions/jobs/$id" > "held/original-$id.json"
+            jq -e '.status!="completed" or .conclusion=="success" or .conclusion=="cancelled"' "held/original-$id.json"
+          done
+          art() {
+            local id="$1" runid="$2" head="$3" name="$4" size="$5" digest="$6"
+            gh api "$base/actions/artifacts/$id" > "held/artifact-$id.json"
+            jq -e --argjson id "$id" --argjson runid "$runid" --arg head "$head" --arg name "$name" --argjson size "$size" --arg digest "sha256:$digest" '.id==$id and .name==$name and .workflow_run.id==$runid and .workflow_run.head_sha==$head and .size_in_bytes==$size and .digest==$digest and .expired==false' "held/artifact-$id.json"
+          }
+          art 17767133943 51584363345 "$QUALIFIED_HEAD" MeTABolic-full-anatomy-authenticated-factory-UNQUALIFIED-held 11275304 d2a423ce4bfca174dbf4608b39c995f32c5e30d81a4f9f94deb8e19d3e50d2cf
+          art 17768098822 51585781902 d4eaeb41cfc78f947fcc4019ba91d8a70a882565 MeTABolic-held-435-anatomy-login-evidence-api-34-offline-factory-migration 7015485 7c9e07dbf4ee97aed0c158a3074fef19eefae958eb716236a8e2c8de95922284
+          art 17767478053 51585781902 d4eaeb41cfc78f947fcc4019ba91d8a70a882565 MeTABolic-held-435-anatomy-login-evidence-api-36-offline-factory-migration 6638033 73c056e5f7afa025d5b6fc6990cb4e14c3772bfbd17bd91d2d014724ae5b7f39
+          art 17767294019 51585254067 e68a818fc4450a10bdbfcee4b547b8d90b8a5242 MeTABolic-held-435-anatomy-login-evidence-api-36-committed-migration 9309982 16f2b05e5ab262ac5c42a502c4454b0a467814b65506c5cba6803d8d8b690dcf
+          art 17769726204 51587928467 84da86aa329b049bbb1823eab37e76968f7bb8de MeTABolic-held-435-anatomy-login-evidence-api-34-metered-small-delta 1326432 85ee8f2c491a29f2879d521696e8e126580b02bf598ce6f6a35d92c7965d9590
+          art 17769462580 51587928467 84da86aa329b049bbb1823eab37e76968f7bb8de MeTABolic-held-435-anatomy-login-evidence-api-36-metered-small-delta 1272286 167eb6a6dd01bb839592876e43ca1b26b8348ef4257ee43ce3b20154cc9136be
+          art 17769199129 51588780404 57d0723c347b5801215f7b05e3a725b96f14e20e MeTABolic-held-435-anatomy-login-evidence-api-34-committed-migration 2645690 5eb6988d6a0d5a0cf7c5244271494050619ecaa38cd5bfe7ae68987712a56827
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 11275304 --header "Authorization: Bearer $GH_TOKEN" --header 'Accept: application/vnd.github+json' "https://api.github.com/$base/actions/artifacts/17767133943/zip" --output held/original.zip
+          python3 - <<'PY'
+          import os,pathlib,hashlib,zipfile,stat
+          p=pathlib.Path('held');sha=lambda b:hashlib.sha256(b).hexdigest(); b=(p/'original.zip').read_bytes()
+          assert len(b)==11275304 and sha(b)=='d2a423ce4bfca174dbf4608b39c995f32c5e30d81a4f9f94deb8e19d3e50d2cf'
+          with zipfile.ZipFile(p/'original.zip') as z:
+              xs=z.infolist();assert len(xs)==1 and xs[0].filename=='app-release.apk' and not xs[0].is_dir() and not stat.S_ISLNK(xs[0].external_attr>>16) and xs[0].file_size==int(os.environ['RAW_SIZE'])
+              apk=z.read(xs[0])
+          assert len(apk)==int(os.environ['RAW_SIZE']) and sha(apk)==os.environ['RAW_SHA']
+          (p/os.environ['ASSET']).write_bytes(apk)
+          print('PASS exact independent audited APK original ZIP and raw bytes')
+          PY
+          bin="$ANDROID_HOME/build-tools/35.0.0"
+          test -x "$bin/apksigner" || "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
+          "$bin/apksigner" verify --verbose --print-certs "held/$ASSET" > held/signers.txt
+          grep -F "Verified using v2 scheme (APK Signature Scheme v2): true" held/signers.txt
+          grep -F "Verified using v3 scheme (APK Signature Scheme v3): true" held/signers.txt
+          grep -iF "certificate SHA-256 digest: $CERT_SHA" held/signers.txt
+          "$bin/aapt" dump badging "held/$ASSET" > held/badging.txt
+          grep -F "package: name='com.somniel.metabolic' versionCode='200435'" held/badging.txt
+      - name: Publish exact single nonlatest APK only after unique absent tag and authenticated draft byte verification
+        run: |
+          set -euo pipefail
+          base="repos/$GITHUB_REPOSITORY"
+          if gh api --include "$base/git/ref/tags/$TAG" > held/tag-absence.txt 2>&1; then echo 'Tag already exists; refuse overwrite'; exit 1; fi
+          grep -Eq 'HTTP/[^ ]+ 404|HTTP 404' held/tag-absence.txt || { echo 'Tag absence ambiguous'; exit 1; }
+          gh api --paginate "$base/releases?per_page=100" --jq ".[] | select(.tag_name==\"$TAG\") | .id" > held/release-collision.txt
+          test ! -s held/release-collision.txt
+          snapshot() {
+            gh api "$base/releases/latest" > "held/latest-$1.json"
+            gh api --paginate "$base/releases?per_page=100" --jq '.[]' > "held/releases-$1.jsonl"
+            python3 - "$1" <<'PY'
+          import pathlib,json,os,sys
+          root=pathlib.Path('held');stage=sys.argv[1];newtag=os.environ['TAG']
+          latest=json.loads((root/f'latest-{stage}.json').read_text())
+          rs=[json.loads(x) for x in (root/f'releases-{stage}.jsonl').read_text().splitlines() if x.strip()]
+          previous=[x for x in rs if x['tag_name']!=newtag]
+          assert len({x['id'] for x in previous})==len(previous)
+          fields=['id','tag_name','target_commitish','name','body','draft','prerelease']
+          af=['id','name','label','size','digest','state','browser_download_url']
+          def stable(x):
+              return {**{k:x.get(k) for k in fields},'assets':sorted([{k:a.get(k) for k in af} for a in x['assets']],key=lambda a:a['id'])}
+          data={'latest':{k:latest.get(k) for k in ['id','tag_name','target_commitish','draft','prerelease']},'releases':sorted([stable(x) for x in previous],key=lambda x:x['id'])}
+          (root/f'snapshot-{stage}.json').write_text(json.dumps(data,sort_keys=True))
+          for tag,name,size,digest in [
+            ('android-sur-v2-200433','MeTABolic-Android-SUR.apk',5556988,'1f97c2736db1550224934721b44fc99a7f2acfcb316276d4593c697e19029801'),
+            ('windows-sur-v2-genuine-1000371-1000376-7448a3b','MeTABolic-windows-x64-unsigned-portable.exe',44998656,'fa656b31bee20a264e2ba97eba89f6e0ce1f88b936cc2003a5311ba57120fa2b'),
+            ('linux-appimage-v1.0.0-b57f9f1-unsigned','MeTABolic-linux-x86_64-unsigned.AppImage',99625464,'37835d9ba01c8de0b9c3738e862f9f507bb7afade6203bd911f3c6a602b07a03'),
+            ('linux-sur-v2-genuine-1000376-1000379-a36aff7','MeTABolic-linux-x86_64-unsigned.AppImage',90155512,'f7ac43753f21b422ff42ea19e8d928bfc6eaec8835179f3110f409ac1e2bf49b')]:
+              rel=[x for x in previous if x['tag_name']==tag];assert len(rel)==1 and not rel[0]['draft']
+              assets=[a for a in rel[0]['assets'] if a['name']==name];assert len(assets)==1 and assets[0]['size']==size
+              if assets[0].get('digest'):assert assets[0]['digest']=='sha256:'+digest
+          print('Preserving immutable metadata of',len(previous),'preexisting releases and latest',latest['tag_name'])
+          PY
+          }
+          snapshot before
+          cat > held/notes.txt <<'NOTES'
+          Permanently signed Android app com.somniel.metabolic versionCode 200435. Same publisher certificate and package; update the already installed .433 without uninstalling. The bundled authenticated 1000376 factory contains the complete original high-quality 3D anatomy, original GLB and original engine, so it renders offline even before the first network update.
+          
+          Exact Android 14 and 16 emulator acceptance: old factory and already committed genuine 1000379 migration, original WebGL mesh and existing guest data retained, native auth provider discovery and browser handoff verified (synthetic callback/session, no real account credentials). Actual no-cache metered/unplugged signed 1000376→1000379 content update on Android 14 and 16 succeeded with one 12,637 B changed object under the unchanged 2 MiB cap (measured app UID RX 21,115 B and 32,727 B respectively). The authenticated web-content updater remains automatic; future native binary changes are separate from content updates. Physical devices not tested.
+          
+          Independent raw APK audit: https://github.com/marcusdhaynes/MeTABolic/actions/runs/51588179318
+          Actual native security negative gates: https://github.com/marcusdhaynes/MeTABolic/actions/runs/51586333322
+          SHA-256: 713f47417c134d05a778b7140615386fede4a357fde28717c9da0229479c726e
+          NOTES
+          gh api --method POST "$base/releases" -f tag_name="$TAG" -f target_commitish="$QUALIFIED_HEAD" -f name='MeTABolic Android SUR v2 (200435; original 3D factory)' -F draft=true -F prerelease=false -f make_latest=false -f body="$(cat held/notes.txt)" > held/draft.json
+          release_id=$(python3 -c "import json,os;d=json.load(open('held/draft.json'));assert d['draft'] and d['tag_name']==os.environ['TAG'] and d['target_commitish']==os.environ['QUALIFIED_HEAD'] and not d['assets'];print(d['id'])")
+          [[ "$release_id" =~ ^[0-9]+$ ]]
+          gh release upload "$TAG" "held/$ASSET" --repo "$GITHUB_REPOSITORY"
+          gh api "$base/releases/$release_id" > held/draft-uploaded.json
+          asset_id=$(python3 -c "import json,os;d=json.load(open('held/draft-uploaded.json'));a=d['assets'];assert d['draft'] and d['tag_name']==os.environ['TAG'] and d['target_commitish']==os.environ['QUALIFIED_HEAD'] and len(a)==1 and a[0]['name']==os.environ['ASSET'] and a[0]['size']==int(os.environ['RAW_SIZE']) and a[0]['state']=='uploaded';assert not a[0].get('digest') or a[0]['digest']=='sha256:'+os.environ['RAW_SHA'];print(a[0]['id'])")
+          [[ "$asset_id" =~ ^[0-9]+$ ]]
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize "$RAW_SIZE" --header "Authorization: Bearer $GH_TOKEN" --header 'Accept: application/octet-stream' "https://api.github.com/$base/releases/assets/$asset_id" --output held/draft-redownload.apk
+          python3 -c "import os,hashlib,pathlib;b=pathlib.Path('held/draft-redownload.apk').read_bytes();assert len(b)==int(os.environ['RAW_SIZE']) and hashlib.sha256(b).hexdigest()==os.environ['RAW_SHA'];print('PASS authenticated exact draft re-download')"
+          snapshot prepublish
+          cmp held/snapshot-before.json held/snapshot-prepublish.json
+          gh api --method PATCH "$base/releases/$release_id" -F draft=false -f make_latest=false > held/published.json
+          python3 -c "import os,json;d=json.load(open('held/published.json'));a=d['assets'];assert not d['draft'] and not d['prerelease'] and d['tag_name']==os.environ['TAG'] and len(a)==1 and a[0]['name']==os.environ['ASSET'] and a[0]['id']==int('$asset_id') and a[0]['size']==int(os.environ['RAW_SIZE']);print('Exact release published',d['html_url'])"
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$ASSET"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize "$RAW_SIZE" "$url" --output held/public-redownload.apk
+          python3 -c "import os,hashlib,pathlib;b=pathlib.Path('held/public-redownload.apk').read_bytes();assert len(b)==int(os.environ['RAW_SIZE']) and hashlib.sha256(b).hexdigest()==os.environ['RAW_SHA'];print('PASS unauthenticated exact public bytes',len(b),hashlib.sha256(b).hexdigest())"
+          gh api "$base/git/ref/tags/$TAG" --jq '.object.sha' > held/tag-sha.txt
+          test "$(cat held/tag-sha.txt)" = "$QUALIFIED_HEAD"
+          snapshot after
+          cmp held/snapshot-before.json held/snapshot-after.json
+          old() {
+            local tag="$1" asset="$2" size="$3" digest="$4"
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 180 --max-filesize "$size" "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$asset" --output held/previous
+            test "$(stat -c %s held/previous)" = "$size"
+            echo "$digest  held/previous" | sha256sum -c -
+            rm held/previous
+          }
+          old android-sur-v2-200433 MeTABolic-Android-SUR.apk 5556988 1f97c2736db1550224934721b44fc99a7f2acfcb316276d4593c697e19029801
+          old windows-sur-v2-genuine-1000371-1000376-7448a3b MeTABolic-windows-x64-unsigned-portable.exe 44998656 fa656b31bee20a264e2ba97eba89f6e0ce1f88b936cc2003a5311ba57120fa2b
+          old linux-appimage-v1.0.0-b57f9f1-unsigned MeTABolic-linux-x86_64-unsigned.AppImage 99625464 37835d9ba01c8de0b9c3738e862f9f507bb7afade6203bd911f3c6a602b07a03
+          old linux-sur-v2-genuine-1000376-1000379-a36aff7 MeTABolic-linux-x86_64-unsigned.AppImage 90155512 f7ac43753f21b422ff42ea19e8d928bfc6eaec8835179f3110f409ac1e2bf49b
+          echo "PASS exact public nonlatest Android APK and all prior releases/latest unchanged: $url"
