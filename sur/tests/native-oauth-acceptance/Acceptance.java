@@ -44,11 +44,14 @@ public final class Acceptance extends Instrumentation {
  }
  private void capture(String name)throws Exception{candidateFocus(active);Thread.sleep(350);Bitmap b=getUiAutomation().takeScreenshot();if(b==null)throw new AssertionError("actual native screenshot unavailable");File dir=getTargetContext().getExternalFilesDir(null);try(FileOutputStream out=new FileOutputStream(new File(dir,name+".png"))){if(!b.compress(Bitmap.CompressFormat.PNG,100,out))throw new AssertionError("screenshot failed");}finally{b.recycle();}}
  private void close(WebView w)throws Exception{startJS(w,"document.querySelector('dialog[open] [data-account-close]').click()");waitJS(w,"!document.querySelector('.account-shell')","account modal did not remove its old dialog");}
- @Override public void onCreate(Bundle args){super.onCreate(args);start();}
+ private String expectedRelease;
+ @Override public void onCreate(Bundle args){super.onCreate(args);expectedRelease=args.getString("expectedRelease");start();}
  @Override public void onStart(){Bundle out=new Bundle();try{
   Intent launch=new Intent(Intent.ACTION_MAIN).setClassName(PKG,"com.somniel.sur.metabolic.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
   Activity a=startActivitySync(launch);active=a;AtomicReference<WebView> web=new AtomicReference<>();runOnMainSync(()->web.set(find(a.getWindow().getDecorView())));WebView w=web.get();require(w!=null,"actual native WebView absent");
   waitJS(w,"document.documentElement.dataset.appReady==='true'&&typeof SurOAuthMessage?.postMessage==='function'&&typeof window.metabolicConnect==='function'","native entry/bridge not ready");
+  require(expectedRelease!=null&&expectedRelease.matches("[A-Za-z0-9._-]+"),"missing pinned genuine release");
+  waitJS(w,"document.documentElement.dataset.surReleaseId==="+org.json.JSONObject.quote(expectedRelease),"OAuth banner proof not running exact new authenticated slot");
   // Mock public discovery and token endpoints, with actual egress disabled outside this app. No real user, provider, account or database call.
   startJS(w,"window.__guestBefore=localStorage.getItem('metabolic-v1');window.__policy={schemaVersion:1,disabled:[],enabledCustom:['custom:telegram']};window.__pkceCalls=0;window.__connected=0;window.__oldFetch=window.fetch;window.fetch=async(u,o={})=>{let p=String(u);if(p.includes('/provider-availability.json?'))return new Response(JSON.stringify(window.__policy),{status:200});if(p.endsWith('/auth/v1/settings'))return new Response(JSON.stringify({external:{google:true,github:true}}),{status:200});if(p.includes('grant_type=pkce')){window.__pkceCalls++;let b=JSON.parse(o.body);if(b.auth_code!=='synthetic-google-code'||b.code_verifier!==window.__proof)throw Error('bad synthetic proof');return new Response(JSON.stringify({access_token:'fixture-access',refresh_token:'fixture-refresh',expires_in:3600}),{status:200})}if(p.endsWith('/auth/v1/user'))return new Response(JSON.stringify({id:'synthetic-fixture-only',email:'fixture@example.invalid',identities:[]}),{status:200});return window.__oldFetch(u,o)};window.metabolicConnect=async(i,u)=>{if(u.id!=='synthetic-fixture-only')throw Error('not synthetic');window.__connected++};true");
   waitJS(w,"typeof window.__oldFetch==='function'&&window.__pkceCalls===0","synthetic fetch adapter not installed");
@@ -64,6 +67,7 @@ public final class Acceptance extends Instrumentation {
   Thread.sleep(500);require("true".equals(readJS(w,"window.__pkceCalls===0&&!!localStorage.getItem('metabolic.native.oauth.v1')")),"foreign nonce not rejected");
   mark("Telegram synthetic cancellation return");callback("nonce="+nonce+"&error=oauth_failed");
   waitJS(w,"!localStorage.getItem('metabolic.native.oauth.v1')&&window.__pkceCalls===0","Telegram synthetic cancellation not consumed");
+  waitJS(w,"!!document.getElementById('auth-recovery')&&!document.getElementById('auth-recovery').hidden","recovery banner not visible after actual native cancellation");mark("auth-recovery banner visible after cancellation");capture("native-cancelled");
   mark("close old modal and re-open with disabled provider policy");close(w);startJS(w,"window.__policy={schemaVersion:1,disabled:['google','custom:telegram'],enabledCustom:['custom:telegram']}");
   open(w);waitJS(w,"document.querySelector('[data-provider-id=google]').disabled&&document.querySelector('[data-provider-id=telegram]').disabled","dynamic disabled provider policy not applied");startJS(w,"document.querySelector('dialog[open] #socialLogin').scrollIntoView({block:'center'})");capture("native-disabled");
   mark("reopen with re-enabled providers");close(w);startJS(w,"window.__policy={schemaVersion:1,disabled:[],enabledCustom:['custom:telegram']}");
@@ -75,7 +79,8 @@ public final class Acceptance extends Instrumentation {
   require("true".equals(readJS(w,"window.__proof=JSON.parse(localStorage.getItem('metabolic.native.oauth.v1')).verifier;window.__proof.length===43")),"native verifier absent");
   mark("synthetic Google PKCE exchange");callback("nonce="+n+"&code=synthetic-google-code");
   waitJS(w,"window.__pkceCalls===1&&window.__connected===1&&localStorage.getItem('metabolic.somniel.v1')==='fixture-refresh'&&!localStorage.getItem('metabolic.native.oauth.v1')&&!location.search.includes('code')","synthetic code exchange/session persistence failed");
-  mark("auth-recovery banner after successful callback visible="+readJS(w,"!document.getElementById('auth-recovery').hidden"));capture("native-success");
+  waitJS(w,"!!document.getElementById('auth-recovery')&&document.getElementById('auth-recovery').hidden","recovery banner remained visible after successful actual native callback");
+  mark("auth-recovery banner hidden after successful callback");capture("native-success");
   callback("nonce="+n+"&code=synthetic-google-code");Thread.sleep(800);require("true".equals(readJS(w,"window.__pkceCalls===1&&window.__connected===1")),"duplicate callback replayed");
   require("true".equals(readJS(w,"window.__guestBefore===localStorage.getItem('metabolic-v1')&&!!window.SurHealthMessage&&!!window.SurChromeMessage")),"existing guest store/bridge unavailable");
   removeMonitor(monitor);

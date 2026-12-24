@@ -1,7 +1,7 @@
-name: MeTABolic held exact .433 API36 focused preflight and native qualification
+name: MeTABolic official .433 silent signed-content banner fix acceptance
 on:
   push:
-    branches: [verify/metabolic-native-social-login-held-433-api36]
+    branches: [verify/metabolic-native-banner-update-live]
 permissions:
   contents: read
   actions: read
@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [36]
+        api: [34, 36]
     runs-on: ubuntu-24.04
     timeout-minutes: 65
     steps:
@@ -24,13 +24,10 @@ jobs:
         run: |
           node --test test/native-oauth.test.mjs test/somniel-callback.test.mjs test/auth-recovery.test.mjs
           git diff --exit-code 50bf540558b8f17d9e662dd463b6bf4a2242413e HEAD -- public sur/android/app/src/main server.mjs
-      - name: Download the already-built exact held .433 APK only
-        uses: actions/download-artifact@v4
-        with:
-          name: MeTABolic-native-oauth-signed-UNQUALIFIED-held-only
-          run-id: 51520062405
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/held-apk
+      - name: Download exact public official .433 APK, no rebuild
+        run: |
+          mkdir -p "$RUNNER_TEMP/held-apk"
+          curl --fail --location --retry 3 --silent --show-error https://github.com/marcusdhaynes/MeTABolic/releases/download/android-sur-v2-200433/MeTABolic-Android-SUR.apk -o "$RUNNER_TEMP/held-apk/app-release.apk"
       - name: Pin exact existing .433 bytes and require Android fixture SDK
         run: |
           echo "1f97c2736db1550224934721b44fc99a7f2acfcb316276d4593c697e19029801  $RUNNER_TEMP/held-apk/app-release.apk" | sha256sum -c -
@@ -57,13 +54,6 @@ jobs:
           base64 --decode .github/signing/metabolic-release.p12.enc.b64 | openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:SUR_STORE_PASSWORD > "$RUNNER_TEMP/sur-release.p12"
           test -s "$RUNNER_TEMP/sur-release.p12"
           echo "SUR_KEYSTORE=$RUNNER_TEMP/sur-release.p12" >> "$GITHUB_ENV"
-      - name: Pin exact held candidate and download exact previous official .423 APK
-        run: |
-          set -euo pipefail
-          sha256sum "$RUNNER_TEMP/held-apk/app-release.apk"
-          stat --printf='%s bytes\n' "$RUNNER_TEMP/held-apk/app-release.apk"
-          curl --fail --location --retry 3 --silent --show-error https://github.com/marcusdhaynes/MeTABolic/releases/download/android-sur-v2-200423/MeTABolic-Android-SUR.apk -o "$RUNNER_TEMP/metabolic-sur-200423.apk"
-          echo "2eecb1d3fb187c1ac13ac94564ee63a6f5415829c6c0b1c7a300cf3ba04e0209  $RUNNER_TEMP/metabolic-sur-200423.apk" | sha256sum -c -
       - name: Prepare same-cert isolated instrumentation and remove decrypted key before emulator
         env:
           SUR_STORE_PASSWORD: ${{ secrets.METABOLIC_ANDROID_STORE_PASSWORD }}
@@ -72,17 +62,24 @@ jobs:
         run: |
           set -euo pipefail
           trap 'rm -f "$SUR_KEYSTORE"' EXIT
-          bash sur/tests/native-oauth-signed-acceptance.sh prepare "$RUNNER_TEMP/held-apk/app-release.apk" "$RUNNER_TEMP/metabolic-sur-200423.apk" "$RUNNER_TEMP/oauth-signed-fixture.apk"
-      - name: Require genuine signed public slot matching exact approved main modules
-        id: livegate
-        run: python3 sur/tests/wait-native-oauth-live.py
+          bash sur/tests/native-oauth-signed-acceptance.sh prepare "$RUNNER_TEMP/held-apk/app-release.apk" "$RUNNER_TEMP/oauth-signed-fixture.apk"
+      - name: Require exact root-reviewed genuinely signed new public release
+        run: |
+          set -euo pipefail
+          source sur/tests/banner-update-target.env
+          [[ "$SUR_EXPECTED_RELEASE_ID" =~ ^metabolic-[0-9a-f]+-[0-9]+$ ]]
+          [[ "$SUR_EXPECTED_MANIFEST_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          curl --fail --silent --show-error --max-time 30 "https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.json" -o "$RUNNER_TEMP/banner-approved-manifest.json"
+          echo "$SUR_EXPECTED_MANIFEST_SHA256  $RUNNER_TEMP/banner-approved-manifest.json" | sha256sum -c -
+          jq -e --arg rid "$SUR_EXPECTED_RELEASE_ID" '.appId=="metabolic" and .channel=="stable" and .signature.keyId=="metabolic-sur-2026-1" and .releaseId==$rid and .buildNumber>1000364' "$RUNNER_TEMP/banner-approved-manifest.json"
+          printf 'SUR_EXPECTED_RELEASE_ID=%s\nSUR_EXPECTED_MANIFEST_SHA256=%s\n' "$SUR_EXPECTED_RELEASE_ID" "$SUR_EXPECTED_MANIFEST_SHA256" >> "$GITHUB_ENV"
       - name: Set KVM permissions
         run: |
           test ! -e "$SUR_KEYSTORE"
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Exact held 200433 .423 migration and native social sign-in on independent API ${{ matrix.api }} runner
+      - name: Exact official 200433 automatic signed-content update and native OAuth banner on independent API ${{ matrix.api }} runner
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: ${{ matrix.api }}
@@ -92,12 +89,12 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -memory 4096 -cores 4 -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           emulator-boot-timeout: 600
-          script: bash sur/tests/native-oauth-signed-acceptance.sh run "$RUNNER_TEMP/held-apk/app-release.apk" "$RUNNER_TEMP/metabolic-sur-200423.apk" "$RUNNER_TEMP/oauth-signed-fixture.apk"
+          script: bash sur/tests/native-oauth-signed-acceptance.sh run "$RUNNER_TEMP/held-apk/app-release.apk" "$RUNNER_TEMP/oauth-signed-fixture.apk"
       - name: Preserve synthetic evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: MeTABolic-native-oauth-signed-evidence-api-${{ matrix.api }}
+          name: MeTABolic-native-banner-content-update-evidence-api-${{ matrix.api }}
           path: ${{ runner.temp }}/oauth-signed-proof/
           if-no-files-found: ignore
           retention-days: 2

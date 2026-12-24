@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
-mode="$1"; candidate=$(realpath "$2"); prior=$(realpath "$3"); fixture=$(realpath -m "$4")
+mode="$1"; candidate=$(realpath "$2"); fixture=$(realpath -m "$3")
 sdk="${ANDROID_HOME:?}"; tools=$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)
 expected=324a91539cc282d682124b59cdb78e2a58e0be1552946a8d5ec2c073772db28e
 echo "1f97c2736db1550224934721b44fc99a7f2acfcb316276d4593c697e19029801  $candidate" | sha256sum -c -
 test "$(stat -c %s "$candidate")" = 5556988
-echo "2eecb1d3fb187c1ac13ac94564ee63a6f5415829c6c0b1c7a300cf3ba04e0209  $prior" | sha256sum -c -
-for apk in "$candidate" "$prior"; do
+for apk in "$candidate"; do
   "$tools/zipalign" -c -p 4 "$apk"
   info=$("$tools/apksigner" verify --verbose --print-certs "$apk")
   grep -qi "certificate SHA-256 digest: $expected" <<<"$info"
@@ -85,19 +84,32 @@ else
   adb shell dumpsys cpuinfo > "$ev/postboot-cpu.txt"
   adb shell dumpsys connectivity > "$ev/online-connectivity-settled.txt"
   grep -E 'Active default network: [0-9]+' "$ev/online-connectivity-settled.txt"
-  adb install "$prior"; adb install "$fixture"
+  # The exact official .433 APK is installed ONCE. Only the app content updater changes thereafter.
+  adb install "$candidate"; adb install "$fixture"
   first=$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p' | head -1 | tr -d '\r'); test -n "$first"
+  last_update=$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*lastUpdateTime=//p' | head -1 | tr -d '\r'); test -n "$last_update"
+  apk_path=$(adb shell pm path "$pkg" | tr -d '\r' | sed -n 's/^package://p' | head -1)
+  test -n "$apk_path"
+  expected_apk="1f97c2736db1550224934721b44fc99a7f2acfcb316276d4593c697e19029801"
+  check_install(){
+    test "$first" = "$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p' | head -1 | tr -d '\r')"
+    test "$last_update" = "$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*lastUpdateTime=//p' | head -1 | tr -d '\r')"
+    test "$apk_path" = "$(adb shell pm path "$pkg" | tr -d '\r' | sed -n 's/^package://p' | head -1)"
+    test "$expected_apk" = "$(adb shell sha256sum "$apk_path" | awk '{print $1}' | tr -d '\r')"
+    adb shell dumpsys package "$pkg" | grep -F 'versionCode=200433'
+    echo "PASS unchanged official APK SHA, firstInstallTime and lastUpdateTime"
+  }
+  check_install
   instrument() {
     local phase=$1
-    timeout 420 adb shell am instrument -w -e mode "$phase" -e expectedRelease "$SUR_EXPECTED_RELEASE_ID" -e expectedManifestSha "$SUR_EXPECTED_MANIFEST_SHA256" com.somniel.metabolic.oauthfixture/.MigrationAcceptance | tee "$ev/$phase.txt"
+    timeout 420 adb shell am instrument -w -e mode "$phase" -e expectedFactory metabolic-d8e0db8ccf7157a3 -e expectedRelease "$SUR_EXPECTED_RELEASE_ID" -e expectedManifestSha "$SUR_EXPECTED_MANIFEST_SHA256" com.somniel.metabolic.oauthfixture/.MigrationAcceptance | tee "$ev/$phase.txt"
     grep -q "PASS MIGRATION $phase" "$ev/$phase.txt"
     adb shell am force-stop "$pkg"
     for i in $(seq 1 12); do if ! adb shell pidof "$pkg" | grep -q "[0-9]"; then break; fi; sleep 1; done
     sleep 1
   }
   instrument seed
-  # Qualify the representative committed old-app path, separately from the previous pending-slot test.
-  # Let the actual unmodified old .423 launch normally and apply its existing strict health gate.
+  # Actual official .433 factory launches the staged signed bundle via unchanged strict health gate.
   sleep 5
   adb shell am start -W -n "$pkg/com.somniel.sur.metabolic.MainActivity" | tee "$ev/old-normal-launch.txt"
   grep -F 'Status: ok' "$ev/old-normal-launch.txt"
@@ -109,12 +121,9 @@ else
   adb shell am force-stop "$pkg"
   for i in $(seq 1 15); do if ! adb shell pidof "$pkg" | grep -q '[0-9]'; then break; fi; sleep 1; done
   sleep 4
-  # No install unless the actual old .423 has committed the signed slot; no direct prefs/slot writes.
+  # Require actual committed genuine signed slot; no direct prefs/slot writes or reinstall.
   instrument reopened
-  adb install -r "$candidate"
-  test "$first" = "$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p' | head -1 | tr -d '\r')"
-  adb shell dumpsys package "$pkg" | grep -F 'versionCode=200433'
-  adb shell pm path "$pkg"
+  check_install
   adb shell am force-stop "$pkg"
   for i in $(seq 1 15); do if ! adb shell pidof "$pkg" | grep -q '[0-9]'; then break; fi; sleep 1; done
   # Actual ordinary user cold launch before instrumentation starts another process.
@@ -145,10 +154,11 @@ else
     sleep 1
   done
   grep -F 'Active default network: none' "$ev/connectivity.txt"
-  timeout 300 adb shell am instrument -w com.somniel.metabolic.oauthfixture/.Acceptance | tee "$ev/synthetic.txt"
+  timeout 300 adb shell am instrument -w -e expectedRelease "$SUR_EXPECTED_RELEASE_ID" com.somniel.metabolic.oauthfixture/.Acceptance | tee "$ev/synthetic.txt"
   adb pull /sdcard/Android/data/com.somniel.metabolic/files/. "$ev/" || true
   grep -q 'PASS actual native account modal' "$ev/synthetic.txt"
   adb shell dumpsys connectivity | grep -F 'Active default network: none'
   test "$first" = "$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p' | head -1 | tr -d '\r')"
-  echo "PASS exact .423 -> $code retained installation, genuine signed content, diary/preferences/cache/IDB, actual public discovery and synthetic OAuth on API$api"
+  check_install
+  echo "PASS exact official .433 factory -> genuine signed content with NO APK reinstall, diary/preferences/cache/IDB, actual public discovery and synthetic OAuth banner fix on API$api"
 fi
