@@ -10,5 +10,11 @@ p256={version="0.13",features=["ecdsa","pkcs8"]}
 sha2="0.10"
 base64="0.22"
 ureq={version="2",features=["tls","gzip"]}
+fs2="0.4"
+getrandom="0.2"
+chrono={version="0.4",default-features=false,features=["std"]}
+tar="0.4"
+[target.'cfg(windows)'.dependencies]
+windows={version="0.58",features=["Networking_Connectivity","Win32_Foundation","Win32_System_Power"]}
 [build-dependencies]
 tauri-build={version="2",features=[]}
