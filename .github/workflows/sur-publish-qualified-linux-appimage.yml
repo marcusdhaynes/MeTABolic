@@ -1,0 +1,103 @@
+name: Publish exact qualified MeTABolic Linux AppImage (one-time)
+on:
+  push:
+    branches: [verify/metabolic-publish-qualified-linux-appimage]
+    paths: ['.github/workflows/sur-publish-qualified-linux-appimage.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: metabolic-linux-appimage-b57f9f1-one-time
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'marcusdhaynes/MeTABolic' && github.ref == 'refs/heads/verify/metabolic-publish-qualified-linux-appimage'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: linux-appimage-v1.0.0-b57f9f1-unsigned
+      SOURCE: b57f9f1dddc8cb41565ac4fdabbdfde016bcb288
+      FILE: MeTABolic-linux-x86_64-unsigned.AppImage
+    steps:
+      - name: Verify exact successful package, actual native runtime, independent audit and artifact
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51498296766" > run.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/159150488420" > package.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/159152001062" > runtime.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51499195145" > audit-run.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/159153377326" > audit-job.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17732581986" > artifact.json
+          gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" > refs.json
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases" > releases.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17732581986/zip" > exact.zip
+          python - <<'PY'
+          import hashlib,json,os,pathlib,struct,zipfile
+          load=lambda p:json.loads(pathlib.Path(p).read_text())
+          run,pack,runtime=load('run.json'),load('package.json'),load('runtime.json')
+          audit,aj,a=load('audit-run.json'),load('audit-job.json'),load('artifact.json')
+          src,tag,file=os.environ['SOURCE'],os.environ['TAG'],os.environ['FILE']
+          assert run['id']==51498296766 and run['head_sha']==src and run['head_branch']=='verify/metabolic-desktop-v2-appimage' and run['status']=='completed' and run['conclusion']=='success'
+          for j,i,names in [(pack,159150488420,['Official AppImage bundle, preserve exact reviewed embedded ELF','Run actions/upload-artifact@v4']),(runtime,159152001062,['Standalone AppImage environment and native UI tools','Real offline first launch, bundled dashboard, no companion files and clean exit','Actual signed cached update, real preference and two offline reopens'])]:
+              assert j['id']==i and j['run_id']==run['id'] and j['head_sha']==src and j['conclusion']=='success'
+              for n in names: assert any(s['name']==n and s['conclusion']=='success' for s in j['steps']),n
+          au='35723c0ddd5f2683f9231a8a63e033837399d0d3'
+          assert audit['id']==51499195145 and audit['head_sha']==au and audit['conclusion']=='success' and audit['status']=='completed'
+          assert aj['id']==159153377326 and aj['run_id']==audit['id'] and aj['head_sha']==au and aj['conclusion']=='success'
+          assert any(s['name']=='Download exact artifact by immutable ID and independently verify ZIP' and s['conclusion']=='success' for s in aj['steps'])
+          assert a['id']==17732581986 and a['name']=='held-metabolic-linux-x86_64-appimage-package' and a['workflow_run']['id']==run['id'] and a['workflow_run']['head_sha']==src and not a['expired']
+          assert not load('refs.json'),'existing tag prefix'
+          assert not any(r['tag_name']==tag for page in load('releases.json') for r in page),'existing release'
+          h=lambda b:hashlib.sha256(b).hexdigest()
+          z=pathlib.Path('exact.zip').read_bytes()
+          assert len(z)==98990639 and h(z)=='0070ce336f7591264c6ec96bdeca08ebe75967378617ade9ab3d7f28e2e69923'
+          assert a['size_in_bytes']==len(z) and a['digest']=='sha256:'+h(z)
+          with zipfile.ZipFile('exact.zip') as zh:
+              assert zh.namelist()==[file] and zh.getinfo(file).file_size==99625464
+              x=zh.read(file)
+          assert len(x)==99625464 and h(x)=='37835d9ba01c8de0b9c3738e862f9f507bb7afade6203bd911f3c6a602b07a03'
+          assert x[:4]==b'\x7fELF' and x[4]==2 and x[5]==1 and struct.unpack_from('<H',x,18)[0]==62 and x[8:11]==b'AI\x02'
+          pathlib.Path(file).write_bytes(x)
+          pathlib.Path(file+'.sha256').write_text(h(x)+'  '+file+'\n')
+          PY
+      - name: Upload exact draft and verify independent draft readback
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$SOURCE" --draft --prerelease --latest=false --title 'MeTABolic Linux AppImage v1.0.0 (unsigned, Ubuntu 24.04 x64)' --notes 'Unsigned single-file x86-64 AppImage tested on Ubuntu 24.04 LTS / GLIBC 2.39 with standard Mesa EGL/GLES graphics and FUSE; bundled WebKit GTK and GStreamer, no system WebKit required. Actual offline app launch, authenticated signed cached delta, preference retention across two offline reopens, and clean exit verified. Full cold update, Wayland, ARM, and other distributions remain unqualified. Do not represent this as an OS-signed installer or universally compatible build.'
+          gh release upload "$TAG" "$FILE" "$FILE.sha256" --repo "$GITHUB_REPOSITORY"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,tagName,targetCommitish,assets > draft.json
+          python - <<'PY'
+          import json,os
+          r=json.load(open('draft.json'));f=os.environ['FILE']
+          assert r['isDraft'] and r['isPrerelease'] and r['tagName']==os.environ['TAG'] and r['targetCommitish']==os.environ['SOURCE']
+          assert {a['name'] for a in r['assets']}=={f,f+'.sha256'}
+          assert next(a['size'] for a in r['assets'] if a['name']==f)==99625464
+          PY
+          mkdir draft-download
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$FILE" --pattern "$FILE.sha256" --dir draft-download
+          (cd draft-download && sha256sum -c "$FILE.sha256")
+          cmp "$FILE" "draft-download/$FILE"
+          cmp "$FILE.sha256" "draft-download/$FILE.sha256"
+      - name: Publish exact prerelease and verify independent public file download
+        run: |
+          set -euo pipefail
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,tagName,assets,url > public.json
+          python - <<'PY'
+          import json,os
+          r=json.load(open('public.json'));f=os.environ['FILE']
+          assert not r['isDraft'] and r['isPrerelease'] and r['tagName']==os.environ['TAG']
+          assert {a['name'] for a in r['assets']}=={f,f+'.sha256'}
+          PY
+          mkdir public-download
+          for f in "$FILE" "$FILE.sha256"; do
+            curl --fail --silent --show-error --location --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$f" -o "public-download/$f"
+          done
+          (cd public-download && sha256sum -c "$FILE.sha256")
+          cmp "$FILE" "public-download/$FILE"
+          cmp "$FILE.sha256" "public-download/$FILE.sha256"
+          printf 'Exact public qualified unsigned AppImage SHA256: %s\n' "$(sha256sum "$FILE")"
