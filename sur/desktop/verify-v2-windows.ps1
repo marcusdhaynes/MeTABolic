@@ -31,6 +31,8 @@ try {
     Start-Sleep -Seconds 3
     $s=Get-Content -Raw $state|ConvertFrom-Json
     if ($s.pending) {break}
+    $diagnostic=Join-Path $root "check-outcome.json"
+    if(Test-Path $diagnostic){$d=Get-Content -Raw $diagnostic|ConvertFrom-Json;Write-Host "Native diagnostic: $($d.result), budget $($d.budget) bytes";if($d.result -ne "staged"){throw "Native updater stopped: $($d.result), budget=$($d.budget)"}}
   } until ((Get-Date)-gt $deadline)
   if ($s.pending.id -ne 'metabolic-f331f0b6ffcb6f08-1000352' -or $s.pending.booted) {throw "Exact current live content not staged; gate or feed changed. State: $(Get-Content -Raw $state)"}
   $manifest=Join-Path $root 'slots\metabolic-f331f0b6ffcb6f08-1000352\.sur-manifest.json'
