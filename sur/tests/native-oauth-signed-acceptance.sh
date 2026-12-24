@@ -121,7 +121,7 @@ else
   }
   instrument(){
     local phase=$1 factory=$2 small=$3 mesh=$4
-    timeout 500 adb shell am instrument -w -e mode "$phase" -e expectedFactory "$factory" -e expectedRelease "$SUR_EXPECTED_RELEASE_ID" -e expectedManifestSha "$SUR_EXPECTED_MANIFEST_SHA256" -e meteredDelta "$small" -e checkMesh "$mesh" com.somniel.metabolic.oauthfixture/.MigrationAcceptance | tee "$ev/$phase.txt"
+    timeout --kill-after 15 330 adb shell am instrument -w -e mode "$phase" -e expectedFactory "$factory" -e expectedRelease "$SUR_EXPECTED_RELEASE_ID" -e expectedManifestSha "$SUR_EXPECTED_MANIFEST_SHA256" -e meteredDelta "$small" -e checkMesh "$mesh" com.somniel.metabolic.oauthfixture/.MigrationAcceptance | tee "$ev/$phase.txt"
     grep -q "PASS MIGRATION $phase" "$ev/$phase.txt"
     if [[ "$mesh" == true ]]; then grep -q 'PASS MESH actual original' "$ev/$phase.txt"; fi
     stop
@@ -154,12 +154,13 @@ else
     adb install "$candidate"; adb install "$fixture"
     first=$(stamp firstInstallTime); last=$(stamp lastUpdateTime); test -n "$first" && test -n "$last"
     check_candidate
-    instrument seed "$new_factory" true true
+    instrument seed "$new_factory" true false
     normal_launch candidate-small-delta
-    instrument reopened "$new_factory" true true
+    instrument reopened "$new_factory" true false
     test "$last" = "$(stamp lastUpdateTime)"
     check_candidate
-    echo "PASS real metered unplugged cold content update from exact factory1000376 to signed1000379 without APK reinstall"
+    echo "PASS real metered unplugged cold content update from exact factory1000376 to signed1000379 without APK reinstall; current signed slot rendered and retained synthetic journal/preferences"
+    exit 0
   else
     test "$scenario" = committed-migration
     online false

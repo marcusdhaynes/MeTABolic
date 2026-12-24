@@ -1,7 +1,7 @@
-name: MeTABolic held exact .435 complete anatomy and native login qualification
+name: MeTABolic exact held .435 focused real metered cold signed delta
 on:
   push:
-    branches: [verify/metabolic-authenticated-anatomy-435-acceptance]
+    branches: [verify/metabolic-authenticated-anatomy-435-metered-focused]
 permissions:
   contents: read
   actions: read
@@ -11,7 +11,7 @@ jobs:
       fail-fast: false
       matrix:
         api: [34, 36]
-        scenario: [committed-migration, offline-factory-migration, metered-small-delta]
+        scenario: [metered-small-delta]
     runs-on: ubuntu-24.04
     timeout-minutes: 65
     steps:

@@ -63,6 +63,7 @@ public final class MigrationAcceptance extends Instrumentation {
   }while(System.currentTimeMillis()<readyEnd);
   ok(offline?!active:small?active&&metered&&!charging:active&&!metered&&charging,"real updater fixture required network/power state missing: "+priorState);
   for(int i=0;i<5;i++){if(!dismissPixelLauncherAnr())break;Thread.sleep(500);}
+  if(small&&seed){File root=new File(getTargetContext().getFilesDir(),"sur-v2");String[] slots=new File(root,"slots").list(),objects=new File(root,"objects").list();android.content.SharedPreferences fresh=getTargetContext().getSharedPreferences("sur-v2",0);ok((slots==null||slots.length==0)&&(objects==null||objects.length==0)&&!fresh.contains("current")&&!fresh.contains("provisional"),"metered fresh factory unexpectedly has old slot/object cache");mark("actual fresh factory has no cached SUR objects or slots before launch");}
   if("seed".equals(mode))NetworkReadiness.verify(args.getString("expectedManifestSha"),this::mark);
   long rxBefore=android.net.TrafficStats.getUidRxBytes(android.os.Process.myUid());
   mark("actual old/new app launch");Activity a=startActivitySync(new Intent(Intent.ACTION_MAIN).setClassName(PKG,"com.somniel.sur.metabolic.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
