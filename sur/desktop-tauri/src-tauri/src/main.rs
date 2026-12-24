@@ -83,7 +83,7 @@ impl Runtime {
         if ticket%2==0||self.boot.provisional&&!self.health_done.load(Ordering::Acquire)||self.store.is_none()
             ||self.checking.swap(true,Ordering::AcqRel){return}
         let r=self.clone();std::thread::spawn(move||{
-            let result=r.store.as_ref().unwrap().lock().map_err(|_|"state-lock".to_string()).and_then(|mut s|s.check(&r.generation,ticket));
+            let result=r.store.as_ref().unwrap().lock().map_err(|_|"state-lock".to_string()).and_then(|mut s|{let result=s.check(&r.generation,ticket);let category=match &result{Ok(x)=>*x,Err(e)=>match e.as_str(){"background-cancelled"|"manifest-transport"|"object-transport"|"manifest-http"|"object-http"|"manifest-policy"|"noncanonical-manifest"|"wrong-key"|"signature"|"object-hash"|"response-too-large"=>e.as_str(),_=>"local-or-verification-failed"}};s.diagnostic(category,desktop_network_budget());result});
             // Diagnostic only; never includes app data, token, URL or manifest.
             let outcome=match result{Ok(x)=>x,Err(_)=>"check-failed"};
             eprintln!("SUR v2 desktop: {outcome}");
