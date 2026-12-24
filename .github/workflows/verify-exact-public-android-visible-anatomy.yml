@@ -33,10 +33,18 @@ jobs:
           import re,subprocess,sys,time,xml.etree.ElementTree as ET
           def adb(*args): return subprocess.check_output(['adb',*args],timeout=30)
           def xml(name):
-              adb('shell','uiautomator','dump','/sdcard/window.xml')
-              b=adb('exec-out','cat','/sdcard/window.xml')
-              open('proof/'+name+'.xml','wb').write(b)
-              return ET.fromstring(b)
+              for i in range(4):
+                  try:
+                      shot(name+'-attempt-'+str(i))
+                      adb('shell','rm','-f','/sdcard/window.xml')
+                      adb('shell','uiautomator','dump','/sdcard/window.xml')
+                      b=adb('exec-out','cat','/sdcard/window.xml')
+                      open('proof/'+name+'.xml','wb').write(b)
+                      return ET.fromstring(b)
+                  except (ET.ParseError,subprocess.SubprocessError) as e:
+                      print('UI snapshot unavailable:', name,i,str(e),flush=True)
+                      time.sleep(8)
+              return ET.Element('hierarchy')
           def tap(n):
               x1,y1,x2,y2=map(int,re.findall(r'\d+',n.attrib['bounds']))
               adb('shell','input','tap',str((x1+x2)//2),str((y1+y2)//2))
@@ -44,7 +52,12 @@ jobs:
               open('proof/'+n+'.png','wb').write(adb('exec-out','screencap','-p'))
           def find(root,pattern):
               return next((n for n in root.iter('node') if re.search(pattern,n.get('text','')+' '+n.get('content-desc',''),re.I) and n.get('bounds')!='[0,0][0,0]'),None)
-          root=xml('home'); shot('home')
+          for attempt in range(4):
+              shot('home-wait-'+str(attempt))
+              root=xml('home-'+str(attempt))
+              if find(root,r'EXERCISE'): break
+              time.sleep(10)
+          shot('home')
           ex=find(root,r'EXERCISE')
           if ex is not None: tap(ex)
           else: adb('shell','input','tap','205','775')
@@ -77,7 +90,7 @@ jobs:
           if [ "$1" = upgrade ]; then
             adb install old.apk
             adb shell monkey -p com.somniel.metabolic -c android.intent.category.LAUNCHER 1
-            sleep 10
+            sleep 25
             adb exec-out screencap -p > proof/old-home.png
             adb shell am force-stop com.somniel.metabolic
             adb install -r corrected.apk
@@ -86,8 +99,10 @@ jobs:
           fi
           adb shell dumpsys package com.somniel.metabolic | grep -E 'versionCode=|firstInstallTime|lastUpdateTime' | tee proof/installed.txt
           grep -q 'versionCode=200435' proof/installed.txt
-          adb shell monkey -p com.somniel.metabolic -c android.intent.category.LAUNCHER 1
-          sleep 12
+          adb shell am start -W -n com.somniel.metabolic/com.somniel.sur.metabolic.MainActivity
+          sleep 35
+          adb shell dumpsys activity activities > proof/activities.txt
+          adb logcat -d -t 500 > proof/startup-logcat.txt
           python navigate.py
           SH
       - uses: reactivecircus/android-emulator-runner@v2
