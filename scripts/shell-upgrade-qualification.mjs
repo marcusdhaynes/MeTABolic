@@ -6,11 +6,11 @@ import {join,extname} from 'node:path';
 import http from 'node:http';
 import {versionShell} from './version-shell.mjs';
 const dir=await mkdtemp(join(tmpdir(),'metabolic-upgrade-'));
-let browser,server,secondDir;let servedDir=dir;
+let browser,server,secondDir,changedDir;let servedDir=dir;
 try{
  await cp('public',dir,{recursive:true});
  const withAnatomy=process.argv.includes('--with-anatomy');
- const {version,assets}=await versionShell(dir,'a'.repeat(40));
+ const {version,cacheVersion,assets}=await versionShell(dir,'a'.repeat(40));
  if(withAnatomy)assert.ok(assets['anatomy-engine.mjs'],'must test the packaged original 3D engine');
  let upgraded=false,networkDown=false,blockedRequests=0,documentRequests=0;const legacyWorker="self.addEventListener('install',e=>e.waitUntil(self.skipWaiting()));self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));self.addEventListener('fetch',e=>{if(e.request.url.endsWith('/app.mjs')||e.request.url.endsWith('/style.css'))e.respondWith(new Response('/* obsolete cached asset */',{headers:{'Content-Type':e.request.url.endsWith('.css')?'text/css':'text/javascript'}}))});";
  const types={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.jpg':'image/jpeg','.png':'image/png','.json':'application/json','.webmanifest':'application/manifest+json'};
@@ -24,7 +24,7 @@ try{
  // ready can refer to the legacy worker, and cache cleanup alone does
  // not establish control. Probe the actual controlling worker, wait for
  // its activation to finish, then verify the new shell is cached.
- const waitForInstalledController=page=>page.waitForFunction(async expected=>{
+ const waitForInstalledController=(page,expected=cacheVersion)=>page.waitForFunction(async expected=>{
   const controller=navigator.serviceWorker.controller;
   if(!controller||controller.state!=='activated')return false;
   const channel=new MessageChannel();
@@ -35,15 +35,15 @@ try{
   });
   channel.port1.close();
   return actual===expected&&controller===navigator.serviceWorker.controller;
- },version,{timeout:30000});
+ },expected,{timeout:30000});
  await waitForInstalledController(p);
  await p.waitForFunction(async()=>!(await caches.keys()).some(k=>k.startsWith('metabolic-shell-v9:')),{},{timeout:30000});
- const cached=await p.evaluate(async({version,assets,withAnatomy})=>{
-  const name='metabolic-aurora-shell-v10:'+encodeURIComponent(location.origin+'/')+':'+version;
+ const cached=await p.evaluate(async({cacheVersion,assets,withAnatomy})=>{
+  const name='metabolic-aurora-shell-v10:'+encodeURIComponent(location.origin+'/')+':'+cacheVersion;
   if(!(await caches.keys()).includes(name))return false;
   const cache=await caches.open(name);
   return (await Promise.all(['index.html',assets['app.mjs'],assets['style.css'],'media/workout-picker-approved-18101459.png',...(withAnatomy?[assets['anatomy-engine.mjs'],'anatomy-surface.glb','anatomy-vocabulary.json','anatomy-licenses.txt']:[])].map(path=>cache.match(new URL(path,location.origin+'/').href)))).every(response=>response?.ok);
- },{version,assets,withAnatomy});
+ },{cacheVersion,assets,withAnatomy});
  assert.equal(cached,true,'controlling release must have its complete navigation and entry assets cached');
  // The legacy page above proved real migration and controlling-worker
  // identity. A fresh DevTools-created tab may begin its first navigation
@@ -57,10 +57,10 @@ try{
  await waitForInstalledController(p);
  const beforeNavigation=documentRequests;
  const [online]=await Promise.all([p.waitForNavigation({waitUntil:'load'}),p.locator('#navigate').click()]);
- const requireCachedNavigation=async(response,label)=>{
+ const requireCachedNavigation=async(response,label,expected=cacheVersion)=>{
   assert.ok(response,label+' must have a document response');
   const marker=await response.headerValue('x-metabolic-shell');
-  assert.equal(marker,version,label+' must be served by the actual installed release; browser attribution='+response.fromServiceWorker());
+  assert.equal(marker,expected,label+' must be served by the actual installed release; browser attribution='+response.fromServiceWorker());
  };
  await requireCachedNavigation(online,'ordinary online navigation');
  assert.equal(documentRequests,beforeNavigation,'installed navigation must not fetch a document from the origin');
@@ -72,9 +72,9 @@ try{
  // Retain three real reloads under a physically unreachable origin. A
  // worker-issued cache marker is stricter than a browser attribution flag:
  // it is never emitted by the HTTP server or the legacy worker.
- const reload=async page=>{
+ const reload=async (page,expected=cacheVersion)=>{
   const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load'}),page.evaluate(()=>{location.reload()})]);
-  await requireCachedNavigation(response,'offline reload');
+  await requireCachedNavigation(response,'offline reload',expected);
   return response;
  };
  // No requests can succeed at the server, including uncached probes.
@@ -137,12 +137,21 @@ try{
   }finally{await broken.close()}
  }
  await fresh.close();
- if(!withAnatomy){
-  networkDown=false;
-  secondDir=await mkdtemp(join(tmpdir(),'metabolic-next-'));
+ // Compare complete production-packaged inputs too, including the original
+ // anatomy bundle when this qualification is invoked after its build.
+ secondDir=await mkdtemp(join(tmpdir(),'metabolic-next-'));
   await cp('public',secondDir,{recursive:true});
   const next=await versionShell(secondDir,'b'.repeat(40));
-  assert.notEqual(next.version,version);
+  assert.equal(next.version,version,'source-only commit must reuse immutable asset namespace');
+  assert.notEqual(next.cacheVersion,cacheVersion,'worker cache remains source-specific');
+  assert.deepEqual(next.assets,assets);
+  let reusedBytes=0;
+  for(const file of Object.values(assets)){const prior=await readFile(join(dir,file)),successor=await readFile(join(secondDir,file));assert.deepEqual(successor,prior,file+' changed on source-only commit');reusedBytes+=prior.length;}
+  assert.equal((await readFile(join(secondDir,'index.html'),'utf8')).replaceAll('b'.repeat(40),'a'.repeat(40)),await readFile(join(dir,'index.html'),'utf8'),'only exact release provenance marker changes in index');
+  assert.equal((await readFile(join(secondDir,'sw.js'),'utf8')).replaceAll('b'.repeat(40),'a'.repeat(40)).replaceAll(next.cacheVersion,cacheVersion),await readFile(join(dir,'sw.js'),'utf8'),'only source and cache identity change in worker');
+  console.log('PASS source-only commit reuses every versioned module/style byte',reusedBytes,'B while exact worker source cache identity changes');
+ if(!withAnatomy){
+  networkDown=false;
   // A real open tab on release A must advance to B without a user reload.
   // While a draft exists the new worker may claim control, but the page
   // must not refresh until the draft is removed.
@@ -158,7 +167,40 @@ try{
   assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('metabolic-v1')).target),2100);
   assert.equal(await p.locator('[data-schedule-design=owner-blueprint-v3]').count(),1);
   await p.waitForFunction(()=>document.documentElement.dataset.controllingRelease==='b'.repeat(40),{},{timeout:15000});
+  await waitForInstalledController(p,next.cacheVersion);
+  // Change actual shell input bytes. Old immutable module names must stay
+  // loadable from the old worker cache even when the new worker controls the
+  // still-open tab and the network is physically unreachable.
+  changedDir=await mkdtemp(join(tmpdir(),'metabolic-changed-'));
+  await cp('public',changedDir,{recursive:true});
+  const sourceCore=join(changedDir,'core.mjs');
+  await writeFile(sourceCore,(await readFile(sourceCore,'utf8'))+'\n// Changed shell content qualification fixture\n');
+  const changed=await versionShell(changedDir,'c'.repeat(40));
+  assert.notEqual(changed.version,next.version);
+  assert.notEqual(changed.cacheVersion,next.cacheVersion);
+  for(const name of Object.keys(next.assets))assert.notEqual(changed.assets[name],next.assets[name],name+' stale immutable name');
+  const oldCore=await readFile(join(secondDir,next.assets['core.mjs']),'utf8');
+  assert.notEqual(await readFile(join(changedDir,changed.assets['core.mjs']),'utf8'),oldCore);
+  await p.evaluate(()=>{const f=document.createElement('form');f.id='changed-draft-fixture';const i=document.createElement('input');f.append(i);document.body.append(f);i.value='unsaved-B';i.dispatchEvent(new Event('input',{bubbles:true}));i.focus()});
+  servedDir=changedDir;
+  await p.evaluate(async()=>{await (await navigator.serviceWorker.getRegistration()).update()});
+  await waitForInstalledController(p,changed.cacheVersion);
+  await p.waitForFunction(()=>document.documentElement.dataset.releaseState==='pending-idle-refresh',{},{timeout:30000});
+  assert.equal(await p.locator('meta[name=metabolic-build]').getAttribute('content'),'b'.repeat(40));
+  assert.equal(await p.locator('#changed-draft-fixture input').inputValue(),'unsaved-B');
+  networkDown=true;server.closeIdleConnections?.();
+  assert.equal(await p.evaluate(async()=>{try{await fetch('./uncached-changed-probe',{cache:'no-store'});return false}catch{return true}}),true);
+  const preserved=await p.evaluate(async name=>{const r=await fetch('./'+name);if(!r.ok)throw Error('old exact module unavailable');return r.text()},next.assets['core.mjs']);
+  assert.equal(preserved,oldCore,'new worker must serve exact old immutable module from prior cache offline');
+  await p.evaluate(()=>document.getElementById('changed-draft-fixture').remove());
+  await p.waitForFunction(()=>document.querySelector('meta[name=metabolic-build]')?.content==='c'.repeat(40)&&document.documentElement.dataset.appReady==='true',{},{timeout:30000});
+  await waitForInstalledController(p,changed.cacheVersion);
+  await reload(p,changed.cacheVersion);
+  await p.locator('html[data-app-ready=true]').waitFor();
+  assert.equal(await p.locator('meta[name=metabolic-build]').getAttribute('content'),'c'.repeat(40));
+  assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('metabolic-v1')).target),2100);
+  console.log('PASS changed actual source invalidates namespace; old open tab exact old module available offline; new cache reload and journal retained');
   console.log('PASS active cached tab advances to next qualified release automatically; draft protected and journal preserved');
  }
  console.log('PASS mobile upgrade from stale worker and legacy cache, three actual network-outage reloads, offline new tab and preserved journal');
-}finally{await browser?.close();if(server)await new Promise(r=>server.close(r));await rm(dir,{recursive:true,force:true});if(secondDir)await rm(secondDir,{recursive:true,force:true})}
+}finally{await browser?.close();if(server)await new Promise(r=>server.close(r));await rm(dir,{recursive:true,force:true});if(secondDir)await rm(secondDir,{recursive:true,force:true});if(changedDir)await rm(changedDir,{recursive:true,force:true})}
