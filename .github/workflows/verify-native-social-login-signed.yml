@@ -1,7 +1,7 @@
-name: MeTABolic held exact .435 complete anatomy and native login qualification
+name: MeTABolic exact .435 expanded native model screenshot proof
 on:
   push:
-    branches: [verify/metabolic-authenticated-anatomy-435-offline-migration]
+    branches: [verify/metabolic-435-native-expanded-visual]
 permissions:
   contents: read
   actions: read
@@ -102,7 +102,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: MeTABolic-held-435-anatomy-login-evidence-api-${{ matrix.api }}-${{ matrix.scenario }}
+          name: MeTABolic-435-expanded-native-visual-api-${{ matrix.api }}-${{ matrix.scenario }}
           path: ${{ runner.temp }}/oauth-signed-proof/
           if-no-files-found: ignore
           retention-days: 2
