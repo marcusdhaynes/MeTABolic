@@ -1,0 +1,60 @@
+name: Exact installed MeTABolic 200418 genuine signed web guard acceptance
+on:
+  push:
+    branches: [verify/metabolic-200418-live-web-guard-acceptance]
+permissions:
+  contents: read
+jobs:
+  exact-public:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34, 36]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {fetch-depth: 0, persist-credentials: false}
+      - name: Exact public APK, official publisher identity, unchanged source
+        run: |
+          set -euo pipefail
+          bad=$(git diff --name-only 67ba597ecdc59e201d52899e90261e7dab795c9b HEAD | grep -vE '^(sur/tests/live-web-guard/|\.github/workflows/verify-metabolic-200418-live-web-guard\.yml$)' || true)
+          test -z "$bad"
+          curl --fail --location --retry 3 --silent --show-error https://github.com/marcusdhaynes/MeTABolic/releases/download/android-sur-v2-200418/MeTABolic-Android-SUR.apk -o "$RUNNER_TEMP/metabolic-sur-200418.apk"
+          echo "2aec67e33b03c4cfea7a32698650ffc9457155f8f5c7d612d6bb32997d373b9a  $RUNNER_TEMP/metabolic-sur-200418.apk" | sha256sum -c -
+          sdkmanager --install 'platforms;android-36' 'build-tools;36.0.0' >/dev/null
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/metabolic-sur-200418.apk" | grep -F "Signer #1 certificate SHA-256 digest: 324a91539cc282d682124b59cdb78e2a58e0be1552946a8d5ec2c073772db28e"
+      - name: Use only established same-signer instrumentation route, discard decrypted key
+        env:
+          SUR_STORE_PASSWORD: ${{ secrets.METABOLIC_ANDROID_STORE_PASSWORD }}
+          SUR_KEY_PASSWORD: ${{ secrets.METABOLIC_ANDROID_KEY_PASSWORD }}
+          SUR_KEY_ALIAS: ${{ secrets.METABOLIC_ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          test -n "$SUR_STORE_PASSWORD"
+          export SUR_KEYSTORE="$RUNNER_TEMP/sur-web-guard-fixture.p12"
+          umask 077
+          trap 'rm -f "$SUR_KEYSTORE"' EXIT
+          base64 --decode .github/signing/metabolic-release.p12.enc.b64 | openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:SUR_STORE_PASSWORD > "$SUR_KEYSTORE"
+          test -s "$SUR_KEYSTORE"
+          bash sur/tests/live-web-guard/prepare.sh
+      - name: Enable disposable KVM only
+        run: |
+          test ! -e "$RUNNER_TEMP/sur-web-guard-fixture.p12"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Exact still-installed 200418 real new signed feed health-commit on Android ${{ matrix.api }}
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          emulator-boot-timeout: 600
+          script: bash sur/tests/live-web-guard/run.sh
+      - name: Cleanup synthetic signed fixture (never uploaded or published)
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/web-guard-fixture" "$RUNNER_TEMP/sur-web-guard-fixture.p12" "$RUNNER_TEMP/metabolic-sur-200418.apk"
