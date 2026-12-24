@@ -24,7 +24,7 @@ if command -v nmcli; then nmcli -t -f GENERAL.STATE,GENERAL.METERED device show 
 for p in /sys/class/power_supply/*; do if [ -d "$p" ]; then printf 'power source %s ' "$(basename "$p")"; cat "$p/type" "$p/online" 2>/dev/null || true; fi; done
 openbox >/tmp/metabolic-genuine-linux-wm.log 2>&1 & WM=$!
 APP=''
-cleanup(){ if [ -n "$APP" ]; then kill "$APP" 2>/dev/null || true; fi; kill "$WM" 2>/dev/null || true; }
+cleanup(){ local rc=$?; if [ "$rc" -ne 0 ]; then echo "Native failure diagnostics:"; test ! -f "$ROOT/state.json" || jq 'del(.install_id)' "$ROOT/state.json"; test ! -f "$ROOT/check-outcome.json" || cat "$ROOT/check-outcome.json"; cat /tmp/metabolic-genuine-linux-app.log || true; fi; if [ -n "$APP" ]; then kill "$APP" 2>/dev/null || true; fi; kill "$WM" 2>/dev/null || true; }
 trap cleanup EXIT
 launch(){ "$@" >/tmp/metabolic-genuine-linux-app.log 2>&1 & APP=$!
   for i in $(seq 1 100); do
