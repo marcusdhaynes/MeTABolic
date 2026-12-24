@@ -79,17 +79,29 @@ jobs:
           adb install "$RUNNER_TEMP/candidate/app-release.apk"
           adb install "$RUNNER_TEMP/negative-fixture.apk"
           adb shell cmd connectivity airplane-mode disable || true
-          adb shell svc data disable
+          adb shell svc data disable || true
           adb shell svc wifi enable
+          wifi_id=""
+          for i in $(seq 1 30); do
+            status=$(adb shell cmd wifi status | tr -d '\r')
+            ssid=$(sed -nE 's/.*Wifi is connected to "?([^",]+)"?.*/\1/p; s/.*SSID: "?([^",]+)"?, BSSID:.*/\1/p' <<<"$status" | sed -E 's/^[[:space:]]+|[[:space:]]+$//g' | sort -u)
+            if [ -n "$ssid" ] && [[ "$ssid" != *$'\n'* ]]; then
+              saved=$(adb shell cmd netpolicy list wifi-networks | tr -d '\r')
+              wifi_id=$(awk -F ';' -v ssid="$ssid" '$1==ssid&&($2=="none"||$2=="true"||$2=="false"){print $1}' <<<"$saved" | sort -u)
+              if [ -n "$wifi_id" ]; then break; fi
+            fi
+            sleep 2
+          done
+          test -n "$wifi_id" && [[ "$wifi_id" =~ ^[A-Za-z0-9._-]+$ ]]
+          adb shell cmd netpolicy set metered-network "$wifi_id" true || true
+          adb shell cmd netpolicy list wifi-networks | tr -d '\r' | tee /tmp/metered-networks.txt | grep -Fx "$wifi_id;true"
           sleep 8
-          adb shell cmd netpolicy list wifi-networks | tr -d '\r' | tee /tmp/wifi-networks.txt
-          while IFS= read -r row; do
-            id="${row%%;*}"
-            if [ -n "$id" ]; then adb shell cmd netpolicy set metered-network "$id" true; fi
-          done < /tmp/wifi-networks.txt
-          adb shell cmd netpolicy list wifi-networks | tr -d '\r' | tee /tmp/metered-networks.txt
-          grep -q ';true' /tmp/metered-networks.txt
-          sleep 8
+          for i in $(seq 1 60); do
+            adb shell dumpsys connectivity > /tmp/online-connectivity.txt
+            if grep -Eq 'Active default network: [0-9]+' /tmp/online-connectivity.txt; then break; fi
+            sleep 1
+          done
+          grep -E 'Active default network: [0-9]+' /tmp/online-connectivity.txt
           timeout 180 adb shell am instrument -w com.somniel.metabolic.oauthfixture/.FactoryReuseAcceptance | tee /tmp/reuse-negative.txt
           grep -q 'PASS actual factory verified exact GLB reuse' /tmp/reuse-negative.txt
           BASH
