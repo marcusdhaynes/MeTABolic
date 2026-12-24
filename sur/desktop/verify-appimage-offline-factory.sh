@@ -8,7 +8,7 @@ export XDG_CACHE_HOME="$RUNNER_TEMP/metabolic-appimage-offline-cache"
 export WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1 GDK_BACKEND=x11 GTK_ACCESSIBILITY=1 NO_AT_BRIDGE=0
 # Use direct FUSE mode where host exposes it; official AppImage automatic
 # extract-and-run fallback otherwise, still launched from one original file.
-export APPIMAGE_EXTRACT_AND_RUN="${APPIMAGE_EXTRACT_AND_RUN:-0}"
+echo "AppImage run mode: ${APPIMAGE_EXTRACT_AND_RUN:-FUSE}"
 ROOT="$XDG_DATA_HOME/com.somniel.metabolic/sur-v2-desktop"
 test ! -e "$ROOT"
 openbox >/tmp/metabolic-appimage-wm.log 2>&1 & WM=$!
@@ -39,6 +39,11 @@ for i in range(45):
  time.sleep(1)
 else:raise RuntimeError('Full offline actual UI not confirmed')
 PY
+NATIVE_PID="$(xprop -id "$WID" _NET_WM_PID | awk '{print $NF}')"
+test "$NATIVE_PID" -gt 1
+echo 'Actual native process loaded WebKit/GTK mappings:'
+grep -E 'libwebkit2gtk-4\.1|libjavascriptcoregtk-4\.1|libgtk-3\.so' "/proc/$NATIVE_PID/maps" | awk '{print $NF}' | sort -u
+grep -E '(/tmp/\.mount_|/tmp/appimage_extracted_|/tmp/appimage_extracted)[^ ]*/usr/lib/.*libwebkit2gtk-4\.1' "/proc/$NATIVE_PID/maps" >/dev/null
 jq -e '.current==null and .pending==null' "$ROOT/state.json"
 test -n "$(find "$ROOT" -path '*/factory-*/index.html' -type f -print -quit)"
 xdotool windowclose "$WID"
