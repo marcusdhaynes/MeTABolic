@@ -45,5 +45,5 @@ for(const f of m.files){
  const dest=path.join(root,'interface',f.path);await mkdir(path.dirname(dest),{recursive:true});await writeFile(dest,b);
 }
 await writeFile(path.join(root,'bundled-release.json'),oldRaw);
-await writeFile('sur/dist/genuine-delta-evidence.json',JSON.stringify({priorId:m.releaseId,priorBuild:m.buildNumber,priorSource,priorRawSha:sha(oldRaw),targetId:nextId,targetBuild:next.buildNumber,targetSha:nextSha,targetSource:nextSource,missing,delta,files:next.files}));
+await writeFile('sur/dist/genuine-delta-evidence.json',JSON.stringify({priorId:m.releaseId,priorBuild:m.buildNumber,priorSource,priorRawSha:sha(oldRaw),targetId:nextId,targetBuild:next.buildNumber,targetSha:nextSha,targetSource:nextSource,missing,delta,priorFiles:m.files,files:next.files}));
 console.log('PASS exact pinned genuine predecessor factory only; target signed manifest verified, '+missing.length+' unique missing objects '+delta+' B eligible on 2 MiB policy; zero target objects fetched/seeding');
