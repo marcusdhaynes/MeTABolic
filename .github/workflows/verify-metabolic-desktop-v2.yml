@@ -1,9 +1,9 @@
-name: Held Windows bounded-cache desktop v2 runtime qualification
+name: Held Windows native cost and power policy qualification
 on:
   push:
-    branches: [verify/metabolic-desktop-v2-win-cache]
+    branches: [verify/metabolic-desktop-v2-policy]
 concurrency:
-  group: held-metabolic-desktop-v2-win-cache
+  group: held-metabolic-desktop-v2-policy
   cancel-in-progress: true
 permissions:
   contents: read
@@ -41,7 +41,7 @@ jobs:
         run: bash sur/desktop/build-desktop.sh
       - name: Verify native path and v2 signature fixtures
         shell: bash
-        run: cargo test --release --manifest-path sur/desktop-tauri/src-tauri/Cargo.toml
+        run: cargo test --release --manifest-path sur/desktop-tauri/src-tauri/Cargo.toml -- --nocapture
       - name: Record exact executable checksum
         shell: bash
         run: python -c "import hashlib,pathlib;[(print(p.name, p.stat().st_size, hashlib.sha256(p.read_bytes()).hexdigest())) for p in pathlib.Path('sur/desktop/dist').glob('*')]"
