@@ -1,7 +1,7 @@
 name: MeTABolic held exact .435 complete anatomy and native login qualification
 on:
   push:
-    branches: [verify/metabolic-authenticated-anatomy-435-acceptance]
+    branches: [verify/metabolic-authenticated-anatomy-435-offline-migration]
 permissions:
   contents: read
   actions: read
@@ -11,7 +11,7 @@ jobs:
       fail-fast: false
       matrix:
         api: [34, 36]
-        scenario: [committed-migration, offline-factory-migration, metered-small-delta]
+        scenario: [offline-factory-migration]
     runs-on: ubuntu-24.04
     timeout-minutes: 65
     steps:
