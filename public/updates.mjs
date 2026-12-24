@@ -7,6 +7,29 @@ export const GITHUB_REPO = 'marcusdhaynes/MeTABolic';
 export const CURRENT_VERSION = '0.1.0';
 const RELEASES_URL = `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=30`;
 const dismissedKey = (v) => `updates:dismissed:${v}`;
+// SUR containers own their signed content channel; this module handles only
+// the older native APK release channel. Never compare SUR content builds to
+// legacy APK semver or offer that APK from a SUR WebView.
+export function isSurContainerContext() {
+  try {
+    const u = new URL(window.location.href);
+    if (u.username || u.password || u.port) return false;
+    if (u.origin === 'https://localhost') {
+      const release = document.documentElement?.dataset?.surReleaseId;
+      // Android native MainActivity injects the verified boot ID before module
+      // startup and serves the exact same ID in its isolated local entry route.
+      return typeof release === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(release) &&
+        !release.includes('..') && u.pathname === `/__somniel_sur_native__/${release}/index.html`;
+    }
+    // Private custom protocol in iOS/desktop; Tauri maps that protocol to
+    // a localhost-only HTTP(S) origin on Windows. Never confuse metabolic://
+    // (old Electron native) or an ordinary localhost browser with SUR.
+    const appEntry = u.pathname === '/index.html' || u.pathname === '/';
+    if (u.protocol === 'sur:' && u.hostname === 'localhost' && appEntry) return true;
+    return ['http:', 'https:'].includes(u.protocol) && u.hostname === 'sur.localhost' && appEntry &&
+      Boolean(window.__TAURI_INTERNALS__ || window.__TAURI__);
+  } catch { return false; }
+}
 // Web builds are always current: never check or show updates on plain web.
 // Native contexts only: Capacitor shell (same detection as dev-preview.mjs)
 // or the Electron desktop shell, which serves the app as metabolic://app/
@@ -16,6 +39,12 @@ export function isNativeContext() {
     return window.Capacitor?.isNativePlatform?.() === true ||
       window.location.protocol === 'metabolic:';
   } catch { return false; }
+}
+
+// Keep the original native detector for existing callers, but all legacy
+// checks, UI and actions below must pass this separate channel gate.
+export function legacyUpdatesEnabled() {
+  return isNativeContext() && !isSurContainerContext();
 }
 
 function parseSemver(v) {
@@ -30,11 +59,11 @@ function isNewer(candidate, current) {
   return false;
 }
 export async function checkForUpdate() {
-  if (!isNativeContext()) return null;
+  if (!legacyUpdatesEnabled()) return null;
   const res = await fetch(RELEASES_URL, { headers: { Accept: 'application/vnd.github+json' } });
-  if (!res.ok) return null;
+  if (!res.ok || !legacyUpdatesEnabled()) return null;
   const releases = await res.json();
-  if (!Array.isArray(releases)) return null;
+  if (!Array.isArray(releases) || !legacyUpdatesEnabled()) return null;
   for (const rel of releases) {
     if (rel?.draft || rel?.prerelease) continue;
     const tag = String(rel?.tag_name || '');
@@ -55,12 +84,19 @@ function isDismissed(v) { try { return localStorage.getItem(dismissedKey(v)) !==
 function dismiss(v) { try { localStorage.setItem(dismissedKey(v), '1'); } catch { /* ignore */ } }
 function applyUpdate(info) {
   // Android still requires the user's install tap; hand the APK to the OS.
-  if (info?.downloadUrl) window.open(info.downloadUrl, '_blank', 'noopener');
+  if (legacyUpdatesEnabled() && info?.downloadUrl) window.open(info.downloadUrl, '_blank', 'noopener');
 }
 
 let latestInfo = null;
 const sectionRenderers = [];
+function clearSurLegacyUi() {
+  if (!isSurContainerContext()) return;
+  latestInfo = null;
+  document.getElementById('somniel-update-ribbon')?.remove();
+  document.getElementById('somniel-updates')?.remove();
+}
 function showRibbon(info) {
+  if (!legacyUpdatesEnabled()) { clearSurLegacyUi(); return; }
   if (!info || isDismissed(info.version) || document.getElementById('somniel-update-ribbon')) return;
   const bar = document.createElement('div');
   bar.id = 'somniel-update-ribbon';
@@ -78,6 +114,7 @@ function showRibbon(info) {
   document.body.appendChild(bar);
 }
 function updatesSection() {
+  if (!legacyUpdatesEnabled()) { clearSurLegacyUi(); return null; }
   const sec = document.createElement('section');
   sec.id = 'somniel-updates';
   sec.innerHTML = '<h2>Updates</h2>' +
@@ -90,6 +127,7 @@ function updatesSection() {
   const notes = sec.querySelector('[data-updates-notes]');
   const apply = sec.querySelector('[data-updates-apply]');
   const render = () => {
+    if (!legacyUpdatesEnabled()) { clearSurLegacyUi(); return; }
     if (latestInfo) {
       status.textContent = `Update available: v${latestInfo.version}`;
       notes.textContent = latestInfo.notes;
@@ -101,6 +139,7 @@ function updatesSection() {
     }
   };
   sec.querySelector('[data-updates-check]').addEventListener('click', async () => {
+    if (!legacyUpdatesEnabled()) { clearSurLegacyUi(); return; }
     status.textContent = 'Checking for updates…';
     latestInfo = await checkForUpdate().catch(() => null);
     render(); showRibbon(latestInfo);
@@ -112,19 +151,24 @@ function updatesSection() {
 }
 
 function mountUpdates() {
+  if (!legacyUpdatesEnabled()) { clearSurLegacyUi(); return; }
   const main = document.getElementById('main');
   if (!main) return;
   const tryMount = () => {
+    if (!legacyUpdatesEnabled()) { clearSurLegacyUi(); return; }
     // Settings page re-renders #main; re-append Updates at its very bottom.
     if (document.getElementById('somniel-updates')) return;
     if (!main.textContent.includes('Your account and personal plan')) return;
-    main.appendChild(updatesSection());
+    const section = updatesSection();
+    if (section) main.appendChild(section);
   };
   tryMount();
   new MutationObserver(tryMount).observe(main, { childList: true });
 }
 
-if (isNativeContext()) {
+if (isSurContainerContext()) {
+  clearSurLegacyUi();
+} else if (legacyUpdatesEnabled()) {
   mountUpdates();
   checkForUpdate().then((info) => { latestInfo = info; showRibbon(info); sectionRenderers.forEach((r) => r()); }).catch(() => {});
 }
