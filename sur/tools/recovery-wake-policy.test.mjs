@@ -12,7 +12,7 @@ const reservation={id:17738900001,name:'sur-recovery-reserved-'+source,expired:f
 const evidence=()=>structuredClone({source,head:source,origin:original,recovery,latest:successor,runs:[successor,original],totalCount:2,markers:[reservation],startedAt:iso(55),accepted:204,now:Date.parse(iso(58))});
 const good=freshRecoveryDecision(evidence());const receipt=good.receipt;
 const got={id:17738900002,name:'sur-recovery-dispatched-'+source+'-'+successor.id+'-1',expired:false,digest:'sha256:'+'b'.repeat(64),workflow_run:{id:recovery.id,head_sha:source}};
-const provenance=()=>structuredClone({receipt,artifact:got,markers:[reservation],source,head:source,origin:original,recovery,fresh:successor,latest:successor,callerRun:String(recovery.id),callerAttempt:'1',originEventId:String(original.id),originEventAttempt:'1',now:Date.parse(iso(59))});
+const provenance=()=>structuredClone({receipt,artifact:got,markers:[reservation],source,head:source,origin:original,recovery,fresh:successor,latest:successor,runs:[successor,original],totalCount:2,callerRun:String(recovery.id),callerAttempt:'1',originEventId:String(original.id),originEventAttempt:'1',now:Date.parse(iso(59))});
 test('exact observed accepted recovery successor produces one immutable receipt',()=>{assert.equal(good.decision,'observe');assert.equal(receipt.fresh_run,String(successor.id));assert.equal(receipt.fresh_attempt,'1');assert.ok(validateRecoveryWake(provenance()));});
 test('still exact origin latest means only bounded waiting; no dispatch',()=>{let e=evidence();e.latest=original;e.runs=[original];e.totalCount=1;assert.equal(freshRecoveryDecision(e).decision,'wait')});
 for(const [name,mutate] of Object.entries({
@@ -51,7 +51,9 @@ for(const [name,mutate] of Object.entries({
  'reservation ambiguity':e=>e.markers.push({...reservation,id:7}),
  'completed recovery caller':e=>e.recovery.status='completed',
  'expired wake window':e=>e.now+=21*60_000,
- 'changed receipt date':e=>e.receipt.fresh_created_at=iso(57)
+ 'changed receipt date':e=>e.receipt.fresh_created_at=iso(57),
+ 'another late observed dispatch':e=>{const other={...successor,id:51515981956,created_at:iso(57)};e.runs.unshift(other);e.latest=other;e.totalCount++},
+ 'unexpected extra receipt field':e=>e.receipt.untrusted='x'
 }))test('protected wake provenance rejects '+name,()=>{const e=provenance();mutate(e);assert.equal(validateRecoveryWake(e),false)});
 test('unchanged exact wakeDecision still requires active publisher + gates + immutable request and refuses prior reservation',()=>{
  const names=['browser','package','live-catalog','deploy','Public delivery / apex','Public delivery / www'];
