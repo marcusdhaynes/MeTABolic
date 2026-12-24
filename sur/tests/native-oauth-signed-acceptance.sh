@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-mode="$1"; candidate=$(realpath "$2"); prior=$(realpath "$3"); fixture=$(realpath -m "$4")
+mode="$1"; candidate=$(realpath "$2"); prior=$(realpath "$3"); fixture=$(realpath -m "$4"); scenario="${5:-migration}"
 sdk="${ANDROID_HOME:?}"; tools=$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)
 expected=324a91539cc282d682124b59cdb78e2a58e0be1552946a8d5ec2c073772db28e
 echo "1f97c2736db1550224934721b44fc99a7f2acfcb316276d4593c697e19029801  $candidate" | sha256sum -c -
@@ -29,7 +29,7 @@ if [[ "$mode" == prepare ]]; then
 </manifest>
 XML
   jar="$sdk/platforms/android-36/android.jar"
-  javac -source 17 -target 17 -classpath "$jar" -d "$tmp/classes" sur/tests/native-oauth-acceptance/{Acceptance,MigrationAcceptance,LiveAcceptance}.java
+  javac -source 17 -target 17 -classpath "$jar" -d "$tmp/classes" sur/tests/native-oauth-acceptance/{Acceptance,MigrationAcceptance,LiveAcceptance,NetworkReadiness}.java
   jar cf "$tmp/classes.jar" -C "$tmp/classes" .
   "$tools/d8" --min-api 26 --lib "$jar" --output "$tmp/dex" "$tmp/classes.jar"
   "$tools/aapt2" link -o "$tmp/fixture.apk" --manifest "$tmp/AndroidManifest.xml" -I "$jar"
@@ -40,7 +40,7 @@ XML
 else
   test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 || test "$(adb shell getprop ro.boot.qemu | tr -d '\r')" = 1
   test -n "${SUR_EXPECTED_RELEASE_ID:?}" && test -n "${SUR_EXPECTED_MANIFEST_SHA256:?}"
-  api=$(adb shell getprop ro.build.version.sdk | tr -d '\r'); ev="$RUNNER_TEMP/oauth-signed-proof/api-$api"; mkdir -p "$ev"
+  api=$(adb shell getprop ro.build.version.sdk | tr -d '\r'); ev="$RUNNER_TEMP/oauth-signed-proof/api-$api-$scenario"; mkdir -p "$ev"
   trap 'rc=$?; if [ "$rc" -ne 0 ]; then adb logcat -d -b crash > "$ev/crash.txt" 2>&1 || true; adb logcat -d -b main -b system -s AndroidRuntime chromium ActivityManager ActivityTaskManager libc DEBUG > "$ev/runtime.txt" 2>&1 || true; adb logcat -d -b events -s am_proc_died am_kill am_crash am_anr am_proc_start > "$ev/process-events.txt" 2>&1 || true; adb shell dumpsys activity exit-info com.somniel.metabolic > "$ev/exit-info.txt" 2>&1 || true; adb shell screencap -p /sdcard/native-oauth-failure.png && adb pull /sdcard/native-oauth-failure.png "$ev/" || true; fi; adb shell dumpsys battery reset || true' EXIT
   curl --fail --silent --show-error --max-time 20 'https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.json' -o "$ev/live-manifest.json"
   echo "$SUR_EXPECTED_MANIFEST_SHA256  $ev/live-manifest.json" | sha256sum -c -
@@ -75,11 +75,36 @@ else
     sleep 2
   done
   grep -E 'Active default network: [0-9]+' "$ev/online-connectivity.txt"
+  if [ "$scenario" = fresh-live ]; then
+    adb install "$candidate"
+    adb install "$fixture"
+    adb logcat -c || true
+    timeout 260 adb shell am instrument -w -e expectedManifestSha "$SUR_EXPECTED_MANIFEST_SHA256" com.somniel.metabolic.oauthfixture/.LiveAcceptance | tee "$ev/live.txt"
+    grep -q 'PASS LIVE public discovery' "$ev/live.txt"
+    adb shell am force-stop "$pkg"
+    for i in $(seq 1 15); do if ! adb shell pidof "$pkg" | grep -q '[0-9]'; then break; fi; sleep 1; done
+    adb shell cmd connectivity airplane-mode enable || true
+    adb shell settings put global airplane_mode_on 1 || true
+    adb shell svc wifi disable || true; adb shell svc data disable || true
+    for i in $(seq 1 30); do
+      adb shell dumpsys connectivity > "$ev/connectivity.txt"
+      if grep -F 'Active default network: none' "$ev/connectivity.txt"; then break; fi
+      sleep 1
+    done
+    grep -F 'Active default network: none' "$ev/connectivity.txt"
+    timeout 220 adb shell am instrument -w com.somniel.metabolic.oauthfixture/.Acceptance | tee "$ev/synthetic.txt"
+    adb pull /sdcard/Android/data/com.somniel.metabolic/files/. "$ev/" || true
+    grep -q 'PASS actual native account modal' "$ev/synthetic.txt"
+    adb shell dumpsys connectivity | grep -F 'Active default network: none'
+    echo "PASS fresh-live exact held .433 actual public discovery and synthetic OAuth on API$api (NOT migration proof)"
+    exit 0
+  fi
+  test "$scenario" = migration
   adb install "$prior"; adb install "$fixture"
   first=$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p' | head -1 | tr -d '\r'); test -n "$first"
   instrument() {
     local phase=$1
-    timeout 260 adb shell am instrument -w -e mode "$phase" -e expectedRelease "$SUR_EXPECTED_RELEASE_ID" com.somniel.metabolic.oauthfixture/.MigrationAcceptance | tee "$ev/$phase.txt"
+    timeout 340 adb shell am instrument -w -e mode "$phase" -e expectedRelease "$SUR_EXPECTED_RELEASE_ID" -e expectedManifestSha "$SUR_EXPECTED_MANIFEST_SHA256" com.somniel.metabolic.oauthfixture/.MigrationAcceptance | tee "$ev/$phase.txt"
     grep -q "PASS MIGRATION $phase" "$ev/$phase.txt"
     adb shell am force-stop "$pkg"
     for i in $(seq 1 12); do if ! adb shell pidof "$pkg" | grep -q "[0-9]"; then break; fi; sleep 1; done
@@ -110,7 +135,7 @@ else
   sleep 5
   instrument upgrade
   adb logcat -c || true
-  timeout 240 adb shell am instrument -w com.somniel.metabolic.oauthfixture/.LiveAcceptance | tee "$ev/live.txt"
+  timeout 260 adb shell am instrument -w -e expectedManifestSha "$SUR_EXPECTED_MANIFEST_SHA256" com.somniel.metabolic.oauthfixture/.LiveAcceptance | tee "$ev/live.txt"
   grep -q 'PASS LIVE public discovery' "$ev/live.txt"
   adb shell am force-stop "$pkg"
   # Now disconnect every route before exchanging only synthetic authorization codes.

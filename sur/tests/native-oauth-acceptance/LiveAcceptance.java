@@ -39,8 +39,10 @@ public final class LiveAcceptance extends Instrumentation {
  }
  @Override public void onCreate(Bundle b){super.onCreate(b);args=b;start();}
  @Override public void onStart(){Bundle out=new Bundle();try{
+  String expected=args.getString("expectedManifestSha");if(expected!=null)NetworkReadiness.verify(expected,this::mark);
   mark("actual native live launch");Activity a=startActivitySync(new Intent(Intent.ACTION_MAIN).setClassName(PKG,"com.somniel.sur.metabolic.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));active=a;AtomicReference<WebView> ref=new AtomicReference<>();runOnMainSync(()->ref.set(find(a.getWindow().getDecorView())));WebView w=ref.get();ok(w!=null,"native WebView absent");
   mark("actual native entry ready");waitJS(w,"document.documentElement.dataset.appReady==='true'&&typeof SurOAuthMessage?.postMessage==='function'","actual native app not ready");
+  mark("actual authenticated app entry release="+js(w,"document.documentElement.dataset.surReleaseId"));
   ok("true".equals(js(w,"!localStorage.getItem('metabolic.somniel.v1')")),"expected synthetic guest only");
   mark("actual real public discovery in account modal");candidateFocus(a);js(w,"document.querySelector('.profile-shortcut').click()");
   waitJS(w,"!!document.querySelector('[data-provider-id=google]')&&!document.querySelector('[data-provider-id=google]').disabled&&!document.querySelector('[data-provider-id=telegram]').disabled","actual public central policy/settings do not enable Google and Telegram");

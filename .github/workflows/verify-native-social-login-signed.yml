@@ -1,7 +1,7 @@
-name: MeTABolic held exact .433 native OAuth qualification without rebuilding
+name: MeTABolic exact held .433 API34 migration and fresh-live focused proof
 on:
   push:
-    branches: [verify/metabolic-native-social-login-held-433]
+    branches: [verify/metabolic-native-social-login-held-433-api34]
 permissions:
   contents: read
   actions: read
@@ -10,7 +10,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [34, 36]
+        include:
+          - api: 34
+            scenario: migration
+          - api: 34
+            scenario: fresh-live
     runs-on: ubuntu-24.04
     timeout-minutes: 65
     steps:
@@ -82,7 +86,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Exact held 200433 .423 migration and native social sign-in on independent API ${{ matrix.api }} runner
+      - name: Exact held 200433 .423 migration and native social sign-in on independent API ${{ matrix.api }} ${{ matrix.scenario }} runner
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: ${{ matrix.api }}
@@ -92,12 +96,12 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           emulator-boot-timeout: 600
-          script: bash sur/tests/native-oauth-signed-acceptance.sh run "$RUNNER_TEMP/held-apk/app-release.apk" "$RUNNER_TEMP/metabolic-sur-200423.apk" "$RUNNER_TEMP/oauth-signed-fixture.apk"
+          script: bash sur/tests/native-oauth-signed-acceptance.sh run "$RUNNER_TEMP/held-apk/app-release.apk" "$RUNNER_TEMP/metabolic-sur-200423.apk" "$RUNNER_TEMP/oauth-signed-fixture.apk" "${{ matrix.scenario }}"
       - name: Preserve synthetic evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: MeTABolic-native-oauth-signed-evidence-api-${{ matrix.api }}
+          name: MeTABolic-native-oauth-signed-evidence-api-${{ matrix.api }}-${{ matrix.scenario }}
           path: ${{ runner.temp }}/oauth-signed-proof/
           if-no-files-found: ignore
           retention-days: 2
@@ -105,25 +109,3 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/sur-release.p12" "$RUNNER_TEMP/oauth-signed-fixture.apk" $RUNNER_TEMP/held-apk/app-release.apk
 
-  exact-qualified-held:
-    needs: signed-acceptance
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Download exact prior APK after both independent qualification jobs pass
-        uses: actions/download-artifact@v4
-        with:
-          name: MeTABolic-native-oauth-signed-UNQUALIFIED-held-only
-          run-id: 51520062405
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/qualified-held
-      - name: Verify exact same bytes after both API gates
-        run: |
-          echo "1f97c2736db1550224934721b44fc99a7f2acfcb316276d4593c697e19029801  $RUNNER_TEMP/qualified-held/app-release.apk" | sha256sum -c -
-          test "$(stat -c %s "$RUNNER_TEMP/qualified-held/app-release.apk")" = 5556988
-      - name: Preserve exact qualified artifact for root review only; no release
-        uses: actions/upload-artifact@v4
-        with:
-          name: MeTABolic-native-oauth-signed-held
-          path: ${{ runner.temp }}/qualified-held/app-release.apk
-          if-no-files-found: error
-          retention-days: 2

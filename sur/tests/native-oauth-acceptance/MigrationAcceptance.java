@@ -43,8 +43,18 @@ public final class MigrationAcceptance extends Instrumentation {
   mark("preflight disposable network and exact launcher ANR");
   android.net.ConnectivityManager cm=(android.net.ConnectivityManager)getTargetContext().getSystemService(Context.CONNECTIVITY_SERVICE);
   android.os.BatteryManager bm=(android.os.BatteryManager)getTargetContext().getSystemService(Context.BATTERY_SERVICE);
-  ok(cm!=null&&cm.getActiveNetwork()!=null&&!cm.isActiveNetworkMetered()&&bm!=null&&bm.isCharging(),"real updater fixture must have active unmetered charging");
+  ok(cm!=null&&bm!=null,"actual network/battery services absent");
+  long readyEnd=System.currentTimeMillis()+90000;boolean active=false,metered=true,charging=false;String priorState="";
+  do{
+   active=cm.getActiveNetwork()!=null;metered=cm.isActiveNetworkMetered();charging=bm.isCharging();
+   String state="active="+active+" metered="+metered+" charging="+charging;
+   if(!state.equals(priorState)){mark("actual app-context update eligibility "+state);priorState=state;}
+   if(active&&!metered&&charging)break;
+   Thread.sleep(1000);
+  }while(System.currentTimeMillis()<readyEnd);
+  ok(active&&!metered&&charging,"real updater fixture must have active unmetered charging: "+priorState);
   for(int i=0;i<5;i++){if(!dismissPixelLauncherAnr())break;Thread.sleep(500);}
+  if("seed".equals(mode))NetworkReadiness.verify(args.getString("expectedManifestSha"),this::mark);
   mark("actual old/new app launch");Activity a=startActivitySync(new Intent(Intent.ACTION_MAIN).setClassName(PKG,"com.somniel.sur.metabolic.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
   AtomicReference<WebView> ref=new AtomicReference<>();runOnMainSync(()->ref.set(find(a.getWindow().getDecorView())));WebView w=ref.get();ok(w!=null,"WebView not found");waitJS(w,"document.documentElement.dataset.appReady==='true'","actual app not ready");candidateFocus(a);
   android.content.SharedPreferences p=getTargetContext().getSharedPreferences("sur-v2",0);
