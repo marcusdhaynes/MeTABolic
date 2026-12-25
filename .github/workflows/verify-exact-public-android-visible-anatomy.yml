@@ -1,7 +1,7 @@
-name: Exact published Android automatic content adoption (diagnosis only)
+name: Exact Android .435 mobile UI content-only adoption (diagnosis only)
 on:
   push:
-    branches: [verify/metabolic-200435-visible-anatomy]
+    branches: [verify/metabolic-mobile-ui-silent-20261225]
 permissions:
   contents: read
 jobs:
@@ -23,9 +23,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p proof
-          curl -fsSL --retry 3 https://github.com/marcusdhaynes/MeTABolic/releases/download/android-sur-v2-200433/MeTABolic-Android-SUR.apk -o old.apk
-          echo "1f97c2736db1550224934721b44fc99a7f2acfcb316276d4593c697e19029801  old.apk" | sha256sum -c
+          curl -fsSL --retry 3 https://github.com/marcusdhaynes/MeTABolic/releases/download/android-sur-v2-200435/MeTABolic-Android-SUR.apk -o old.apk
+          echo "713f47417c134d05a778b7140615386fede4a357fde28717c9da0229479c726e  old.apk" | sha256sum -c
           sha256sum old.apk > proof/apk-sha256.txt
+          curl -fsSL --retry 3 https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.json -o proof/public-manifest.json
+          echo "764d379c1075ef766945c96edc2d822f8111f3e5f44830c43994feeb3c1c142b  proof/public-manifest.json" | sha256sum -c
+          jq -e '.appId=="metabolic" and .channel=="stable" and .signature.keyId=="metabolic-sur-2026-1" and .buildNumber>1000379' proof/public-manifest.json
       - name: Set KVM permissions
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -104,31 +107,119 @@ jobs:
               time.sleep(3); shot('fitness-scroll-'+str(i))
           sys.exit('Anatomy maximize not located; inspect actual native screenshots')
           PY
+          cat > journal.py <<'PY'
+          import re,subprocess,sys,time,xml.etree.ElementTree as ET
+          def adb(*a,timeout=30): return subprocess.check_output(['adb',*a],timeout=timeout)
+          def shot(n): open('proof/'+n+'.png','wb').write(adb('exec-out','screencap','-p',timeout=40))
+          def tree(n):
+              for i in range(5):
+                  try:
+                      adb('shell','rm','-f','/sdcard/window.xml')
+                      adb('shell','uiautomator','dump','/sdcard/window.xml',timeout=25)
+                      b=adb('exec-out','cat','/sdcard/window.xml')
+                      open('proof/'+n+'.xml','wb').write(b)
+                      return ET.fromstring(b)
+                  except (ET.ParseError,subprocess.SubprocessError): time.sleep(2)
+              raise RuntimeError('UI accessibility dump unavailable: '+n)
+          def label(n):
+              a=' '.join(n.get('text','').split());b=' '.join(n.get('content-desc','').split())
+              return a if a==b or not b else b if not a else a+' '+b
+          def bounds(n):return list(map(int,re.findall(r'\d+',n.get('bounds',''))))
+          def click(root,pat):
+              candidates=[]
+              for n in root.iter('node'):
+                  b=bounds(n)
+                  if len(b)==4 and b[2]>b[0] and b[3]>b[1] and re.search(pat,label(n),re.I):
+                      candidates.append(((b[2]-b[0])*(b[3]-b[1]),b))
+              assert candidates,'Visible control not found: '+pat
+              _,b=min(candidates)
+              adb('shell','input','tap',str((b[0]+b[2])//2),str((b[1]+b[3])//2));time.sleep(2)
+          def read_total(root):
+              vals=[label(n) for n in root.iter('node') if re.search(r'\d[\d,.]*\s*/\s*\d',label(n))]
+              assert vals,'Water total not visible'
+              return min(vals,key=len)
+          def summary(root):return ' '.join(label(n) for n in root.iter('node'))
+          phase=sys.argv[1]
+          root=tree(phase+'-home')
+          if "Pixel Launcher isn't responding" in summary(root):
+              click(root,r'^Close app$');time.sleep(4);root=tree(phase+'-home-retry')
+          click(root,r'\bWater\b')
+          root=tree(phase+'-water')
+          if phase=='seed':
+              before=read_total(root)
+              if not any(re.search(r'^Add water$',label(n),re.I) and n.get('enabled')=='true' for n in root.iter('node')):
+                  click(root,r'^Use number entry$');root=tree('entry-mode')
+              click(root,r'^Add water$')
+              root=tree('seed-saved')
+              after=read_total(root)
+              assert before!=after,(before,after)
+              open('proof/water-synthetic.txt','w').write(after)
+              shot('seed-saved-water')
+          else:
+              after=read_total(root)
+              assert after==open('proof/water-synthetic.txt').read(),after
+              shot('same-water-after-update')
+          click(root,r'^Close$')
+          if phase=='verify':
+              root=tree('updated-home')
+              click(root,r'^Set up your plan$')
+              root=tree('updated-plan')
+              assert re.search(r'Your Basics|Equation coefficient',summary(root),re.I) and re.search(r'\bAge\b',summary(root),re.I),summary(root)
+              shot('new-plan-setup')
+              click(root,r'^Close plan setup$')
+              print('PASS live signed content changed TABs setup entry and preserved synthetic water record')
+          PY
           cat > run-screen.sh <<'SH'
-          set -e
+          set -euo pipefail
+          pkg=com.somniel.metabolic
           adb shell wm size 720x1600
           adb shell wm density 280
           adb shell cmd connectivity airplane-mode disable
           adb shell svc wifi enable
           adb shell svc data disable
-          adb shell dumpsys battery set ac 1
-          adb shell dumpsys battery set status 2
-          sleep 5
-          adb shell dumpsys connectivity > proof/connectivity-before.txt
+          wifi_id=""
+          for i in $(seq 1 30); do
+            status=$(adb shell cmd wifi status | tr -d '\r')
+            ssid=$(sed -nE 's/.*Wifi is connected to "?([^",]+)"?.*/\1/p; s/.*SSID: "?([^",]+)"?, BSSID:.*/\1/p' <<<"$status" | sed -E 's/^[[:space:]]+|[[:space:]]+$//g' | sort -u)
+            if [ -n "$ssid" ] && [[ "$ssid" != *$'\n'* ]]; then
+              wifi_id=$(adb shell cmd netpolicy list wifi-networks | tr -d '\r' | awk -F ';' -v ssid="$ssid" '$1==ssid&&($2=="none"||$2=="true"||$2=="false"){print $1}' | sort -u)
+              if [ -n "$wifi_id" ]; then break; fi
+            fi
+            sleep 2
+          done
+          test -n "$wifi_id" && [[ "$wifi_id" =~ ^[A-Za-z0-9._-]+$ ]]
+          adb shell cmd netpolicy set metered-network "$wifi_id" true
+          adb shell cmd netpolicy list wifi-networks | tr -d '\r' | tee proof/metered.txt | grep -Fx "$wifi_id;true"
+          adb shell dumpsys battery unplug
+          adb shell dumpsys battery set status 3
           adb shell dumpsys battery > proof/battery.txt
-          adb install old.apk
-          adb shell dumpsys package com.somniel.metabolic | grep -E 'versionCode=|firstInstallTime|lastUpdateTime' | tee proof/before-update.txt
-          grep -q 'versionCode=200433' proof/before-update.txt
-          adb shell am start -W -n com.somniel.metabolic/com.somniel.sur.metabolic.MainActivity
-          sleep 100
-          adb exec-out screencap -p > proof/before-reopen.png
-          adb shell am force-stop com.somniel.metabolic
-          adb shell am start -W -n com.somniel.metabolic/com.somniel.sur.metabolic.MainActivity
+          grep -F 'AC powered: false' proof/battery.txt
+          grep -F 'status: 3' proof/battery.txt
+          adb shell dumpsys connectivity > proof/connectivity-before.txt
+          grep -E 'Active default network: [0-9]+' proof/connectivity-before.txt
           sleep 30
-          adb shell dumpsys package com.somniel.metabolic | grep -E 'versionCode=|firstInstallTime|lastUpdateTime' | tee proof/installed.txt
+          adb install old.apk
+          adb shell dumpsys package "$pkg" | grep -E 'versionCode=|firstInstallTime|lastUpdateTime' | tee proof/before-update.txt
+          grep -q 'versionCode=200435' proof/before-update.txt
+          apk_path=$(adb shell pm path "$pkg" | tr -d '\r' | sed -n 's/^package://p' | head -1)
+          adb shell sha256sum "$apk_path" | tee proof/installed-before-sha.txt
+          grep -q '713f47417c134d05a778b7140615386fede4a357fde28717c9da0229479c726e' proof/installed-before-sha.txt
+          adb shell am start -W -n "$pkg/com.somniel.sur.metabolic.MainActivity"
+          sleep 15
+          python journal.py seed
+          # Native updater remains enabled; foreground time allows real signed staged content.
+          sleep 110
+          adb shell am force-stop "$pkg"
+          adb shell am start -W -n "$pkg/com.somniel.sur.metabolic.MainActivity"
+          sleep 30
+          adb shell dumpsys package "$pkg" | grep -E 'versionCode=|firstInstallTime|lastUpdateTime' | tee proof/installed.txt
           cmp proof/before-update.txt proof/installed.txt
+          adb shell sha256sum "$apk_path" | tee proof/installed-after-sha.txt
+          cmp proof/installed-before-sha.txt proof/installed-after-sha.txt
+          adb shell dumpsys connectivity > proof/connectivity-after.txt
           adb shell dumpsys activity activities > proof/activities.txt
           adb logcat -d -t 500 > proof/startup-logcat.txt
+          python journal.py verify
           python navigate.py
           SH
       - uses: reactivecircus/android-emulator-runner@v2
@@ -146,3 +237,4 @@ jobs:
           name: actual-mobile-ui-${{ matrix.api }}-${{ matrix.gpu }}-${{ matrix.mode }}
           path: proof/
           if-no-files-found: error
+
