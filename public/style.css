@@ -2571,3 +2571,34 @@ dialog.workout-deck-viewer{height:min(620px,calc(100dvh - 32px));inset:0}
 .aurora-home .dashboard-summary-stack .schedule-blueprint .schedule-week-nav small{font-size:2.9cqw;font-weight:750;letter-spacing:-.02em}
 .aurora-home .dashboard-summary-stack .schedule-blueprint .planner-schedule-title{left:38%;right:3%;gap:.4cqw}
 .aurora-home .dashboard-summary-stack .schedule-blueprint .planner-head{right:63%}
+
+/* Mobile interaction polish: inner libraries keep their own scrolling, but
+   blank/short content and the ends of lists can chain to the page. */
+.aurora-home .meal-board :is(.meal-saved-content,#food-favorites,#results),
+#fitness-workouts .workout-board>.planner-pool,
+.fitness-search-window>#fitness-discovery:not([data-fitness-expanded]) .fit-integrated-results .fit-core-scroll {
+ touch-action:pan-y;overscroll-behavior-y:auto;
+}
+.aurora-home :is(.planner-pool,.planner-empty,.planner-scroller-shell,.planner-pool-cards) {
+ overscroll-behavior-y:auto;
+}
+.fit-layout-animating,.fit-layout-animating :is(#fitness-map,.fit-anatomy-sidebar){will-change:transform}
+.fit-layout-animating *{transition:none!important}
+.fitness-search-window>#fitness-discovery[data-fitness-expanded]::backdrop{backdrop-filter:none}
+/* Equal outer lanes preserve the exact device center, even when Reset is on. */
+:root[data-page=today]:not([data-plan-screen]) .horizon-top[data-has-reset]{
+ grid-template-columns:minmax(0,40px) minmax(0,34px) minmax(0,1fr) minmax(0,34px) minmax(0,40px);
+}
+:root[data-page=today]:not([data-plan-screen]) .horizon-top[data-has-reset] .aurora-brand{
+ grid-column:3;min-width:0;justify-self:center;
+}
+:root[data-theme=calm][data-page=today]:not([data-plan-screen]) .horizon-top[data-has-reset] .profile-shortcut,
+:root[data-page=today]:not([data-plan-screen]) .horizon-top[data-has-reset] .profile-shortcut{grid-column:5}
+:root[data-page=today]:not([data-plan-screen]) .horizon-top[data-has-reset] .counter-daily-reset{grid-column:4}
+@media(max-width:380px){
+ :root[data-page=today]:not([data-plan-screen]) .horizon-top[data-has-reset]{grid-template-columns:30px 28px minmax(0,1fr) 28px 30px;gap:2px}
+ :root[data-page=today]:not([data-plan-screen]) .horizon-top[data-has-reset] .counter-daily-reset{width:27px;min-width:27px;height:27px;min-height:27px}
+ :root[data-page=today]:not([data-plan-screen]) .horizon-top[data-has-reset] :is(#header-quick,.profile-shortcut){width:30px;min-width:30px;height:30px;min-height:30px}
+ :root[data-page=today]:not([data-plan-screen]) .horizon-top[data-has-reset] #app-page-title{font-size:clamp(20px,7vw,26px)}
+ :root[data-page=today]:not([data-plan-screen]) .horizon-top[data-has-reset] .aurora-brand small{font-size:6px;letter-spacing:.12em}
+}
