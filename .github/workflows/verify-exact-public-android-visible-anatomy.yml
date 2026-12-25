@@ -198,9 +198,13 @@ jobs:
           adb shell dumpsys battery > proof/battery.txt
           grep -F 'AC powered: false' proof/battery.txt
           grep -F 'status: 3' proof/battery.txt
-          adb shell dumpsys connectivity > proof/connectivity-before.txt
+          for i in $(seq 1 60); do
+            adb shell dumpsys connectivity > proof/connectivity-before.txt
+            if grep -Eq 'Active default network: [0-9]+' proof/connectivity-before.txt; then break; fi
+            sleep 2
+          done
           grep -E 'Active default network: [0-9]+' proof/connectivity-before.txt
-          sleep 30
+          sleep 60
           adb install old.apk
           adb shell dumpsys package "$pkg" | grep -E 'versionCode=|firstInstallTime|lastUpdateTime' | tee proof/before-update.txt
           grep -q 'versionCode=200435' proof/before-update.txt
