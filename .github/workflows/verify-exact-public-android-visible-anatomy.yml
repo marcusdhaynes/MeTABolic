@@ -170,25 +170,28 @@ jobs:
               print('PASS live signed content changed TABs setup entry and preserved synthetic water record')
           PY
           cat > run-screen.sh <<'SH'
-          set -euo pipefail
+          set -euxo pipefail
           pkg=com.somniel.metabolic
           adb shell wm size 720x1600
           adb shell wm density 280
-          adb shell cmd connectivity airplane-mode disable
-          adb shell svc wifi enable
-          adb shell svc data disable
+          adb shell cmd connectivity airplane-mode disable || true
+          adb shell svc wifi enable || true
+          adb shell svc data disable || true
+          sleep 20
           wifi_id=""
           for i in $(seq 1 30); do
-            status=$(adb shell cmd wifi status | tr -d '\r')
+            status=$(adb shell cmd wifi status 2>&1 | tr -d '\r' || true)
+            printf '%s\n' "$status" > proof/wifi-status.txt
             ssid=$(sed -nE 's/.*Wifi is connected to "?([^",]+)"?.*/\1/p; s/.*SSID: "?([^",]+)"?, BSSID:.*/\1/p' <<<"$status" | sed -E 's/^[[:space:]]+|[[:space:]]+$//g' | sort -u)
             if [ -n "$ssid" ] && [[ "$ssid" != *$'\n'* ]]; then
-              wifi_id=$(adb shell cmd netpolicy list wifi-networks | tr -d '\r' | awk -F ';' -v ssid="$ssid" '$1==ssid&&($2=="none"||$2=="true"||$2=="false"){print $1}' | sort -u)
+              wifi_id=$(adb shell cmd netpolicy list wifi-networks 2>&1 | tr -d '\r' | tee proof/wifi-networks.txt | awk -F ';' -v ssid="$ssid" '$1==ssid&&($2=="none"||$2=="true"||$2=="false"){print $1}' | sort -u || true)
               if [ -n "$wifi_id" ]; then break; fi
             fi
             sleep 2
           done
           test -n "$wifi_id" && [[ "$wifi_id" =~ ^[A-Za-z0-9._-]+$ ]]
-          adb shell cmd netpolicy set metered-network "$wifi_id" true
+          adb shell cmd netpolicy set metered-network "$wifi_id" true || true
+          sleep 3
           adb shell cmd netpolicy list wifi-networks | tr -d '\r' | tee proof/metered.txt | grep -Fx "$wifi_id;true"
           adb shell dumpsys battery unplug
           adb shell dumpsys battery set status 3
