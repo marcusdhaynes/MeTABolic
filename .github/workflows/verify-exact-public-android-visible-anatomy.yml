@@ -1,13 +1,13 @@
-name: Exact Android .435 mobile UI content-only adoption (diagnosis only)
+name: Existing Android .435 signed-slot update and throttle diagnosis
 on:
   push:
-    branches: [verify/metabolic-mobile-ui-silent-20261225]
+    branches: [verify/metabolic-warm-update-20261225]
 permissions:
   contents: read
 jobs:
   real-screen:
     runs-on: ubuntu-24.04
-    timeout-minutes: 22
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -29,6 +29,46 @@ jobs:
           curl -fsSL --retry 3 https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.json -o proof/public-manifest.json
           echo "764d379c1075ef766945c96edc2d822f8111f3e5f44830c43994feeb3c1c142b  proof/public-manifest.json" | sha256sum -c
           jq -e '.appId=="metabolic" and .channel=="stable" and .signature.keyId=="metabolic-sur-2026-1" and .buildNumber>1000379' proof/public-manifest.json
+      - name: Reconstruct prior exact signed content slot for isolated warmed-install fixture
+        run: |
+          set -euo pipefail
+          printf '%s' 'eyJhcHBJZCI6Im1ldGFib2xpYyIsImJsb2JCYXNlVXJsIjoiaHR0cHM6Ly9tYXJjdXNkaGF5bmVzLmdpdGh1Yi5pby9NZVRBQm9saWMvc3VyLXYyL29iamVjdHMvIiwiYnJpZGdlIjp7Im1heCI6MSwibWluIjoxfSwiYnVpbGROdW1iZXIiOjEwMDAzNzksImNoYW5uZWwiOiJzdGFibGUiLCJjcmVhdGVkQXQiOiIyMDI2LTEyLTI0VDA5OjMzOjUxWiIsImVudHJ5cG9pbnQiOiJpbmRleC5odG1sIiwiZXhwaXJlc0F0IjpudWxsLCJmaWxlcyI6W3sia2luZCI6ImludGVyZmFjZSIsInBhdGgiOiJhbmF0b215LWVuZ2luZS1yZWxlYXNlLWExYzhmYTlkYzU3ZWM4YTYubWpzIiwic2hhMjU2IjoiMjVhZjc2Yzg3ZDkxNzRmOTg0NmVhMzg1ZDdhZmFiZjQ0NzcxMGUxZTNmZjFjZWJlZGY1NTQxMzRkYTFlNDc0OCIsInNpemVCeXRlcyI6NTc3NjExfSx7ImtpbmQiOiJpbnRlcmZhY2UiLCJwYXRoIjoiYW5hdG9teS1saWNlbnNlcy50eHQiLCJzaGEyNTYiOiI2M2VlNWU0OGE0YzZkNjgwOTRjMTQ5NWZlZjI3Y2YyNzUyZDQ3MDIzMDU4YzU4NzkwNjViMjhhNzZmMmRjNTBjIiwic2l6ZUJ5dGVzIjoyMzMyMH0seyJraW5kIjoiaW50ZXJmYWNlIiwicGF0aCI6ImFuYXRvbXktc3VyZmFjZS5nbGIiLCJzaGEyNTYiOiJjZTk4NTlkZTAxM2MyZWU5NzEzZGJlMzE1ODI3NTIwOGI1N2JlMWI0ZmYzMTk1N2VjYTg3MTk1Yjk5MWMwYWIxIiwic2l6ZUJ5dGVzIjo0MzU3MzA0fSx7ImtpbmQiOiJpbnRlcmZhY2UiLCJwYXRoIjoiYW5hdG9teS12b2NhYnVsYXJ5Lmpzb24iLCJzaGEyNTYiOiJkYTkzMGU4OWRkNzBhYzY1YjJhOTYwZGYzYmYyMDMyMTg5OGE1MTcxNzE2NDAwYTE0ZGM2MjBlNmRlZGM5ODgzIiwic2l6ZUJ5dGVzIjo1MTYzNX0seyJraW5kIjoiaW50ZXJmYWNlIiwicGF0aCI6ImFwcC1yZWxlYXNlLWExYzhmYTlkYzU3ZWM4YTYubWpzIiwic2hhMjU2IjoiODU0ZWVkZGE1MmFlMmY2MGJhZWI1ZWNiYWY5OTcwMzFlNjFlNzYxMmNlYjlmZjVlZGZhY2IyYzExMjc1ZjkwYyIsInNpemVCeXRlcyI6MTQzNTM1fSx7ImtpbmQiOiJpbnRlcmZhY2UiLCJwYXRoIjoiYXVyb3JhLXJlbGVhc2UtYTFjOGZhOWRjNTdlYzhhNi5tanMiLCJzaGEyNTYiOiI1ZWMzMmY0NWFlYTEyZjMyOGEyNmI5MzE3YjUxMjVlMTkwZTAxNTBhNDhhNDVhNTU1MTI0YzU1MTQ1ZmQyZjZlIiwic2l6ZUJ5dGVzIjoxMzQ3N30seyJraW5kIjoiaW50ZXJmYWNlIiwicGF0aCI6ImJhcmNvZGUtbGljZW5zZXMudHh0Iiwic2hhMjU2IjoiNjFjNDA5MzgwZWFhMDkyYzE2NTMyZTc2ODFiMzNiNWNlZDU2OTJlZDY4M2I3YzgwOTc3ZmMxOTEwYTA3Mzg0MyIsInNpemVCeXRlcyI6MTQ0MjJ9LHsia2luZCI6ImludGVyZmFjZSIsInBhdGgiOiJicmFuZC1kYXJrLnN2ZyIsInNoYTI1NiI6ImI4MTMyMmNlN2RmMGViYzM5MDFhN2EwYWFlYzczMDg5ZWMxZTJiOWNhN2U0ZTUwNmM3Y2M5YWRjMzU1M2FiNDYiLCJzaXplQnl0ZXMiOjM2NjJ9LHsia2luZCI6ImludGVyZmFjZSIsInBhdGgiOiJicmFuZC5zdmciLCJzaGEyNTYiOiIxYTAxMGY4MjUyYjA3ZmU1ZDc3NWM1NTgxNWRlNDc3ZWYxZDQ5N2U1ZTc5ZTNlYWE0MzM0ODM2MWEyYmFmYWIzIiwic2l6ZUJ5dGVzIjozNjYyfSx7ImtpbmQiOiJpbnRlcmZhY2UiLCJwYXRoIjoiY2F0YWxvZy1jb25maWctcmVsZWFzZS1hMWM4ZmE5ZGM1N2VjOGE2Lm1qcyIsInNoYTI1NiI6IjJmYWNiZWM5OGJhY2FjYWYzM2NkYmUyZTY2Y2U4NGMxZTU3NDk2ZTE0YjQ5ZDM5N2I1ZTI2MTY4MzZiMjNmODgiLCJzaXplQnl0ZXMiOjQzN30seyJraW5kIjoiaW50ZXJmYWNlIiwicGF0aCI6ImNhdGFsb2ctcmVsZWFzZS1hMWM4ZmE5ZGM1N2VjOGE2Lm1qcyIsInNoYTI1NiI6IjgxMDZjM2NkMTE5YjIzNDNmZDFhYmUyNmZhMjMxNmE5NzM5ZjljODZmODdlNjkyMDY3MTJkN2RhNWQ5ZjJlOWYiLCJzaXplQnl0ZXMiOjI0MTMyfSx7ImtpbmQiOiJpbnRlcmZhY2UiLCJwYXRoIjoiY2F0YWxvZy5qc29uIiwic2hhMjU2IjoiZWU5M2U5NmEyZGJkMjU4MTU2OTJhYmI5NmFkOWM0MzFkZWIxMWYxNjU2ZTlkNzI3YjdlMTY3YTFiODM1MTE2NiIsInNpemVCeXRlcyI6MjQ5Njc3MjB9LHsia2luZCI6ImludGVyZmFjZSIsInBhdGgiOiJjb3JlLXJlbGVhc2UtYTFjOGZhOWRjNTdlYzhhNi5tanMiLCJzaGEyNTYiOiI2MTgzYzY1NTg3YWQ4ZGY5ZjgxM2I2YjRlMjU3ODhjZDBiYzczZGJlNmJlZDI5NmMwOTFhZTZkOWIyYzg0OGYxIiwic2l6ZUJ5dGVzIjoxODA5NX0seyJraW5kIjoiaW50ZXJmYWNlIiwicGF0aCI6ImRldi1wcmV2aWV3LXJlbGVhc2UtYTFjOGZhOWRjNTdlYzhhNi5tanMiLCJzaGEyNTYiOiIwNjI1YjNmNGE4MzIyZjM4YTU4NGRhNGE5M2I4MzFmMzA5YjY5ZjBiNjliMWNkYWFjZDA1MWE3MmVhY2YzYjk0Iiwic2l6ZUJ5dGVzIjozMDQwfSx7ImtpbmQiOiJpbnRlcmZhY2UiLCJwYXRoIjoiZXhlcmNpc2Utc2NvcmUtcmVsZWFzZS1hMWM4ZmE5ZGM1N2VjOGE2Lm1qcyIsInNoYTI1NiI6ImMyMzJjZDNiMWM1NzY0NWZlMDZjYzExOTFhNTUzMDgwZGIxMmE1MTE3NjYyOGE5MTUyMzA0YzllNGRmNDdkNDYiLCJzaXplQnl0ZXMiOjExMzM0fSx7ImtpbmQiOiJpbnRlcmZhY2UiLCJwYXRoIjoiZXhlcmNpc2VzLmpzb24iLCJzaGEyNTYiOiJlMmM4ODEyN2UxYWZkZDU2ODJkMzY4ZWY3YjYxNWVmNzQyYmM3ZjQ5YzA1NTNjNjk4NjE2YmU0YmM2MGYxMjgwIiwic2l6ZUJ5dGVzIjo4NzI3MDN9LHsia2luZCI6ImludGVyZmFjZSIsInBhdGgiOiJmaXRuZXNzLWFuYXRvbXktcmVsZWFzZS1hMWM4ZmE5ZGM1N2VjOGE2Lm1qcyIsInNoYTI1NiI6ImU3OTRmNmNmMDEwMzExMzM3MzFkYTE3ZDQxYjA4ZWJkNjI2MjI4Y2NjZDQxYTZmMTEzNWMxMmJhOTFjOGIwYzIiLCJzaXplQnl0ZXMiOjE3NTM2fSx7ImtpbmQiOiJpbnRlcmZhY2UiLCJwYXRoIjoiZml0bmVzcy1mYWNldHMtcmVsZWFzZS1hMWM4ZmE5ZGM1N2VjOGE2LmNzcyIsInNoYTI1NiI6ImU2NjFhM2FjM2M4YmVlN2ZiNjUzOTA1YzMwYzg0Y2I0NzM4NGYwODRmMzlhZmJmMTBkYjNiODMyMTNjZGM4ZjciLCJzaXplQnl0ZXMiOjEwNDV9LHsia2luZCI6ImludGVyZmFjZSIsInBhdGgiOiJmaXRuZXNzLWZhY2V0cy1yZWxlYXNlLWExYzhmYTlkYzU3ZWM4YTYubWpzIiwic2hhMjU2IjoiZDliYjRhZjA3ZTA5MzM0NGViNmY3ZjQ1ODhkNmRmNjkyZDBlZTMzMWMxYTA0YTE1MTM2MWNkMzQ2M2U1YTk3MCIsInNpemVCeXRlcyI6MjI1MDJ9LHsia2luZCI6ImludGVyZmFjZSIsInBhdGgiOiJmaXRuZXNzLXNlYXJjaC1yZWxlYXNlLWExYzhmYTlkYzU3ZWM4YTYubWpzIiwic2hhMjU2IjoiZmM2MTcxMGI3MzNkYmMwOTBhYTczZjJkMjY3YTQ3NGY5YWY4YzkzN2Y0ODc3ZjUxNDI1NjFiN2VkN2UzMDhiMSIsInNpemVCeXRlcyI6MTM3NjV9LHsia2luZCI6ImludGVyZmFjZSIsInBhdGgiOiJmaXRuZXNzLXRheG9ub215LXJlbGVhc2UtYTFjOGZhOWRjNTdlYzhhNi5tanMiLCJzaGEyNTYiOiIyZWRjMGUxZDA1YTczYTU5ZjBhY2VjMDYzMTFlZjVjZDIzNGM0OGJkOWFiZTI5OWViNmZhNDk2ZDJkZWYwNzU2Iiwic2l6ZUJ5dGVzIjo0MTI3OH0seyJraW5kIjoiaW50ZXJmYWNlIiwicGF0aCI6ImZpdG5lc3MtdWktcmVsZWFzZS1hMWM4ZmE5ZGM1N2VjOGE2Lm1qcyIsInNoYTI1NiI6IjM0NGE0MzljNWFiZTY5YmM2YWFkNzFjMzM2MTNjNTYyY2I1ZDU2ODUxZWY3NzAyNTk0YWJiOTdiNmU1MTc0NDMiLCJzaXplQnl0ZXMiOjYxOTk4fSx7ImtpbmQiOiJpbnRlcmZhY2UiLCJwYXRoIjoiaWNvbi5zdmciLCJzaGEyNTYiOiI5ODJmNzZkMjE0NTgwZTMzMmYzYWUwMjFiYzJhMzJhMDU1ZmQ2ZjEzMDI2YzgzMjYzYWY1NzhmYTAzZWM5ZjNmIiwic2l6ZUJ5dGVzIjozNTR9LHsia2luZCI6ImludGVyZmFjZSIsInBhdGgiOiJpbmRleC5odG1sIiwic2hhMjU2IjoiNTUzZDBiMjg4ZTk1ZTM5YjU3M2VhNDcyNDUxY2RmYWYwNDgxNGE1Y2JhZWUxYzFjMThkMmYwZjY4NzU3ODU2YSIsInNpemVCeXRlcyI6MTI2Mzd9LHsia2luZCI6ImludGVyZmFjZSIsInBhdGgiOiJqb3VybmFsLXN5bmMtcmVsZWFzZS1hMWM4ZmE5ZGM1N2VjOGE2Lm1qcyIsInNoYTI1NiI6IjdlZmViMmU0NjczOTdmMDQ1YzNmOThlZTZjYzc3MTgzZjJhNDZmYTM4MmRjNWQzYWQwNTBiM2Q3OTViODNiOWQiLCJzaXplQnl0ZXMiOjMzNDV9LHsia2luZCI6ImludGVyZmFjZSIsInBhdGgiOiJtYW5pZmVzdC53ZWJtYW5pZmVzdCIsInNoYTI1NiI6ImRjNzQyMDI0ZDkwODIxMGMwMmIzMDUxYzgxZjE3MmFkOGNhNjJiMTM1YTVlMTZiNzI4OGJkMzRmMDNiMjNlYWMiLCJzaXplQnl0ZXMiOjMyNn0seyJraW5kIjoiaW50ZXJmYWNlIiwicGF0aCI6Im1lYWwtdmlzaW9uLXJlbGVhc2UtYTFjOGZhOWRjNTdlYzhhNi5tanMiLCJzaGEyNTYiOiI0ZmU4YzI4MWJiMmZmNGE2NDhjYmRjNzRmNDkwYWMzN2JjNmNiYzMxMzkwYjljMzE1YzU2MzJlZDgwZTI2M2YyIiwic2l6ZUJ5dGVzIjoyMzI1M30seyJraW5kIjoiaW50ZXJmYWNlIiwicGF0aCI6Im1lZGlhL0FUVFJJQlVUSU9OLnR4dCIsInNoYTI1NiI6ImMxY2JkMTY0OTcwMjVhZDM0ODBlZjMxNWZiZWRjNDU4ZmVkNWVjNTJmNDg2YmFhMjk1M2QwNjA5MmNkZGRiNjQiLCJzaXplQnl0ZXMiOjI5OX0seyJraW5kIjoiaW50ZXJmYWNlIiwicGF0aCI6Im1lZGlhL2F1cm9yYS5zdmciLCJzaGEyNTYiOiJhNTBmMjFmODQ2ZGRhMmNjZTc2YWQ3MDJkNTc4ODY1YzE2OGZmNGQxODlmYzJkMWNhNDYzNzhmMmEzOWEzNGE2Iiwic2l6ZUJ5dGVzIjoxNTE4fSx7ImtpbmQiOiJpbnRlcmZhY2UiLCJwYXRoIjoibWVkaWEvYm9keXdlaWdodC5qcGciLCJzaGEyNTYiOiI4ZTY3NTdhZTBkYzFkNTBhMzBmMGVhNjdjZGIzMzA5OTQ5NDc3MTZhMTA2NDUxODYwY2Y3MzYyYmNkMTVmOWY0Iiwic2l6ZUJ5dGVzIjo2Njc4Nn0seyJraW5kIjoiaW50ZXJmYWNlIiwicGF0aCI6Im1lZGlhL2NhcmRpby5qcGciLCJzaGEyNTYiOiI3OGVkOTJjOWYyZWVhMjVjMTY3NTI4ODM0M2QxYTFiYTE0NWY0NDdiMDJlNWQ1YzFkZmM4MGFiMDUyNDE5ZmMxIiwic2l6ZUJ5dGVzIjo3OTkwM30seyJraW5kIjoiaW50ZXJmYWNlIiwicGF0aCI6Im1lZGlhL2xvd2VyLWJvZHkuanBnIiwic2hhMjU2IjoiYWIzZDU2YjBiNDRlODJkMTg5ZGZkODhkZTI4MzgyMjA0NDVjYjI0NWZhZThhMGYxNTg2ZGFhNjczNTU2MDRkNCIsInNpemVCeXRlcyI6NTU0NjB9LHsia2luZCI6ImludGVyZmFjZSIsInBhdGgiOiJtZWRpYS9zdHJlbmd0aC5qcGciLCJzaGEyNTYiOiI0ZGY5OTc3YjBlODVhMWVjYmUwN2NjYTY4NDZkM2EyMDQ5ZTNlNjVhM2U4OTllZGRjY2ZkNTYyZjU2ZWNlYWRjIiwic2l6ZUJ5dGVzIjo2NTIyOH0seyJraW5kIjoiaW50ZXJmYWNlIiwicGF0aCI6Im1lZGlhL3dvcmtvdXQtcGlja2VyLWFwcHJvdmVkLTE4MTAxNDU5LnBuZyIsInNoYTI1NiI6IjE4MTAxNDU5YTcwZjExNDIyZGIzMjNjZDYzZDhjM2JiMTNjYTU3ZTc5MWRhYTAwMDBmZDFjZDA5OTMzZTkwMWIiLCJzaXplQnl0ZXMiOjE3NDYyMzl9LHsia2luZCI6ImludGVyZmFjZSIsInBhdGgiOiJtZXRhYm9saWMtaW5kZXgtcmVsZWFzZS1hMWM4ZmE5ZGM1N2VjOGE2Lm1qcyIsInNoYTI1NiI6IjVkMDRjNjRjNjA4MTU2MzMwNjM4Mjg0YjZlYmU0ZGZmZjUxYTZlMmQyMzhlZmIzOGRiZWFkYTc5MGQzYmI2NGYiLCJzaXplQnl0ZXMiOjE3NDI5fSx7ImtpbmQiOiJpbnRlcmZhY2UiLCJwYXRoIjoibWV0YWJvbGljLWluZGV4LXVpLXJlbGVhc2UtYTFjOGZhOWRjNTdlYzhhNi5tanMiLCJzaGEyNTYiOiJhYjQ4MWFkZmZkMjcyN2U3YWZkMjc2MTJlMjAxZTAzYTM0ZjhmNTIxODg3NDRmZWIzYzAxODMyMjM5ZjU4ODE4Iiwic2l6ZUJ5dGVzIjoxODk3Nn0seyJraW5kIjoiaW50ZXJmYWNlIiwicGF0aCI6Im1ldGFib2xpYy1zY29yZS1yZWxlYXNlLWExYzhmYTlkYzU3ZWM4YTYuY3NzIiwic2hhMjU2IjoiYmNiMTIyN2Y5ODc3N2U3MGVkMzg0NzhjYjQ1YzljZGY4ZmJjZTgwYjgyODE2N2Y0MjI5NTQxZWViY2UyZTRiOSIsInNpemVCeXRlcyI6NjgzOH0seyJraW5kIjoiaW50ZXJmYWNlIiwicGF0aCI6Im1ldGFib2xpYy1zY29yZS1yZWxlYXNlLWExYzhmYTlkYzU3ZWM4YTYubWpzIiwic2hhMjU2IjoiOGQzYjAyZjg5YTcxNmI2YTA2MjRjNThmYjk0ZjYzZmJlM2FmYWI3NmFmOGRiNzJmZWFlOTk4ZDQ2ZWY3NzgxYSIsInNpemVCeXRlcyI6MTEzMjd9LHsia2luZCI6ImludGVyZmFjZSIsInBhdGgiOiJtZXRhYm9saXNtLXJlbGVhc2UtYTFjOGZhOWRjNTdlYzhhNi5tanMiLCJzaGEyNTYiOiI1NDFmMDZkMzcyZGIzZmI2NmMxY2JkOWZiOWJlMjBmODgxODJkNDNhZjQwZDhmNjA1NDNiN2M0YjdkYzUwODVmIiwic2l6ZUJ5dGVzIjo4Njc0fSx7ImtpbmQiOiJpbnRlcmZhY2UiLCJwYXRoIjoibW90aW9uLXJlbGVhc2UtYTFjOGZhOWRjNTdlYzhhNi5tanMiLCJzaGEyNTYiOiI5YjQ0YTcyMTJhY2M2MzgyNTg5NzM5MTYzZDFhNmI5Yjg5NzNkMzU0M2U3M2Q2OGQ0NGRkNWE1YzQ3ODliOGUyIiwic2l6ZUJ5dGVzIjozNDU0fSx7ImtpbmQiOiJpbnRlcmZhY2UiLCJwYXRoIjoicGxhbm5lci1yZWxlYXNlLWExYzhmYTlkYzU3ZWM4YTYubWpzIiwic2hhMjU2IjoiZjk4YmQzOTRkZGNkNzIxYjFkYjlkZDVlMTI5YmRkMjJiYjViMjIxN2YzODViZTE3Nzk4ZjE0NmM3M2RhNWM1ZiIsInNpemVCeXRlcyI6MTE5NjA5fSx7ImtpbmQiOiJpbnRlcmZhY2UiLCJwYXRoIjoic2Nhbm5lci1yZWxlYXNlLWExYzhmYTlkYzU3ZWM4YTYubWpzIiwic2hhMjU2IjoiMWE5MzRmNDQwOWRmMDUxMzExOTg0ZTFhMWIwOWMyZjE1N2ViM2Y5ZWIwMjg5M2MxMTBiMWM5MTUxYmIwNTRjNyIsInNpemVCeXRlcyI6MzIwN30seyJraW5kIjoiaW50ZXJmYWNlIiwicGF0aCI6InNvbW5pZWwtYWNjb3VudC1tYW5hZ2VyLXJlbGVhc2UtYTFjOGZhOWRjNTdlYzhhNi5tanMiLCJzaGEyNTYiOiIyNDYwNjZkZDc1OWU5NGE3NTU2NTkzODhhOTk2ODQyMjRiZDRiYmE5YzEyYmVlNTU3OWMwNDBlMDZlM2I3NGY3Iiwic2l6ZUJ5dGVzIjo3ODM5fSx7ImtpbmQiOiJpbnRlcmZhY2UiLCJwYXRoIjoic29tbmllbC1pZGVudGl0eS1yZWxlYXNlLWExYzhmYTlkYzU3ZWM4YTYubWpzIiwic2hhMjU2IjoiNjk4YzYyYWU3NDk3M2MzZmUwMDYzNmQwNjcyNTNjMzczNzgzZGIxMjVmYjc0MDVlZDkwMDRhNmZhOGRjZGU5YSIsInNpemVCeXRlcyI6ODUwMX0seyJraW5kIjoiaW50ZXJmYWNlIiwicGF0aCI6InNvbW5pZWwtbmF0aXZlLW9hdXRoLXJlbGVhc2UtYTFjOGZhOWRjNTdlYzhhNi5tanMiLCJzaGEyNTYiOiIyYzUxMjkzN2M4ZjAxODc4NWEwMmQyZmIwZWFjODdlOGQwZjhlYjQ2YjEwNWNjYzkwZmE3YWFkYTQxZGQ2NTg3Iiwic2l6ZUJ5dGVzIjo1MzA0fSx7ImtpbmQiOiJpbnRlcmZhY2UiLCJwYXRoIjoic29tbmllbC1wYW5lbC1yZWxlYXNlLWExYzhmYTlkYzU3ZWM4YTYubWpzIiwic2hhMjU2IjoiYTQ0MjU5MDExZjVjNWEwOTEyY2Q2NDcwZjcxMGQxYTI2OWQ5MmNhMzFlYzc5ZWMwZmM2NzQzZWRkZTE2ZDc0OCIsInNpemVCeXRlcyI6NTI1MjB9LHsia2luZCI6ImludGVyZmFjZSIsInBhdGgiOiJzb21uaWVsLXJlbGVhc2UtYTFjOGZhOWRjNTdlYzhhNi5tanMiLCJzaGEyNTYiOiI2Yjc2OTYyNDgwZWEwYzlmMzYwMGI5NGJhZWYyNmU5OTRhMDU3M2Q5OTg3OTMzODkyNTRkNDg4OGRjYjZjMTYzIiwic2l6ZUJ5dGVzIjoxMDkzNX0seyJraW5kIjoiaW50ZXJmYWNlIiwicGF0aCI6InN0eWxlLXJlbGVhc2UtYTFjOGZhOWRjNTdlYzhhNi5jc3MiLCJzaGEyNTYiOiJmYmM3NmNiOGQxODUxYzlmNGNlMGE4OTkyYTg1NDY2MGQwZDIxNWNiYTAxY2ExMDA0YzVmYWZhN2FiNmM1YmQ1Iiwic2l6ZUJ5dGVzIjozODY2MDR9LHsia2luZCI6ImludGVyZmFjZSIsInBhdGgiOiJ1cGRhdGVzLXJlbGVhc2UtYTFjOGZhOWRjNTdlYzhhNi5tanMiLCJzaGEyNTYiOiJlNzIxMzFmZDU0ZGQ4M2IzNWZjMmJkNDc2Njk2YTNkOWVkOGEzZTA5ZjZkNmFlMDgyNTRlY2U3NjIyNzQxYzRkIiwic2l6ZUJ5dGVzIjo4MjA5fSx7ImtpbmQiOiJpbnRlcmZhY2UiLCJwYXRoIjoid2VhcmFibGVzLXJlbGVhc2UtYTFjOGZhOWRjNTdlYzhhNi5tanMiLCJzaGEyNTYiOiI4Mzg5MzEyY2QxZmUyZjg1YjJjMmExMGQ0NmIxYzU2NjhlMjNmNTY4MTRkZGE5NjEzYWRmNGEyODU4YmU0MTIwIiwic2l6ZUJ5dGVzIjozMzg3fSx7ImtpbmQiOiJpbnRlcmZhY2UiLCJwYXRoIjoienhpbmctYnJvd3Nlci5taW4uanMiLCJzaGEyNTYiOiJiNWFkM2RmOTIwNzM4Y2E3YWRjYjc0NTA4ZDdlNmI2YTViOTAyNDk5M2ZiOWEwYzcwMmRhMWFkODk2NGVjYTA3Iiwic2l6ZUJ5dGVzIjozOTUwNjJ9XSwiaGVhbHRoIjp7InJlcXVpcmVkQ2hlY2tzIjpbImJvb3RlZCIsImZpcnN0LXJlbmRlciJdLCJ0aW1lb3V0TXMiOjgwMDB9LCJtaW5OYXRpdmVWZXJzaW9uIjoiMS4wLjAiLCJtaW5TdXJWZXJzaW9uIjoiMC4xLjAiLCJyZWxlYXNlSWQiOiJtZXRhYm9saWMtMjU5NWUxZDUwY2Q0YjliOS0xMDAwMzc5Iiwicm9sbG91dCI6eyJwZXJjZW50IjoxMDB9LCJzY2hlbWFWZXJzaW9uIjoyLCJzaWduYXR1cmUiOnsiYWxnb3JpdGhtIjoiZWNkc2EtcDI1Ni1zaGEyNTYiLCJrZXlJZCI6Im1ldGFib2xpYy1zdXItMjAyNi0xIiwidmFsdWUiOiJNRVVDSVFEUTdVSFRyeHVIRHBvc1hrTjJLb0MrclpOc0Y1MUNySm1OcUdrTldmaldpQUlnUEpqRlRJNVp1VGVJNGt5MHgyVjJOWGNKNnNTWC9pRHVnMFV6MXhpd2k3TT0ifSwidG90YWxTaXplQnl0ZXMiOjM0MzY3NDM2LCJ2ZXJzaW9uIjoiMS4wLjAifQ==' | base64 -d > proof/previous-public-manifest.json
+          echo "988317af74ee59931f4b559c3aabb306847847397583caa050b32e1437bd3ac0  proof/previous-public-manifest.json" | sha256sum -c
+          python - <<'PYTHON'
+          import hashlib,base64,re,zipfile,json,pathlib,subprocess,urllib.request,concurrent.futures,shutil
+          z=zipfile.ZipFile('old.apk')
+          pin=None
+          for n in z.namelist():
+              if not n.endswith('.dex'):continue
+              for b in re.findall(rb'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE[A-Za-z0-9+/=]{60,120}',z.read(n)):
+                  try:
+                      raw=base64.b64decode(b,validate=True)
+                      if hashlib.sha256(raw).hexdigest()=='c89c840d0abe2292058531e725476758aae704fef5d182365213091e362483aa':pin=raw
+                  except ValueError:pass
+          assert pin
+          pathlib.Path('pin.der').write_bytes(pin)
+          subprocess.run(['openssl','pkey','-pubin','-inform','DER','-in','pin.der','-out','pin.pem'],check=True)
+          for name in ['previous-public-manifest','public-manifest']:
+              raw=pathlib.Path('proof/'+name+'.json').read_bytes();m=json.loads(raw);sig=m.pop('signature')
+              assert sig['keyId']=='metabolic-sur-2026-1' and m['appId']=='metabolic' and m['channel']=='stable'
+              pathlib.Path('signature.der').write_bytes(base64.b64decode(sig['value']))
+              pathlib.Path('canonical.json').write_bytes(json.dumps(m,sort_keys=True,separators=(',',':'),ensure_ascii=False).encode())
+              subprocess.run(['openssl','dgst','-sha256','-verify','pin.pem','-signature','signature.der','canonical.json'],check=True)
+          raw=pathlib.Path('proof/previous-public-manifest.json').read_bytes();m=json.loads(raw)
+          assert m['buildNumber']==1000379 and m['releaseId']=='metabolic-2595e1d50cd4b9b9-1000379'
+          root=pathlib.Path('warm-seed');objects=root/'objects';objects.mkdir(parents=True,exist_ok=True)
+          slot=root/'slots'/m['releaseId'];slot.mkdir(parents=True,exist_ok=True)
+          def get(f):
+              p=f['path'];assert not p.startswith('/') and '..' not in p.split('/')
+              digest=f['sha256'];data=urllib.request.urlopen(m['blobBaseUrl']+digest,timeout=50).read()
+              assert len(data)==f['sizeBytes'] and hashlib.sha256(data).hexdigest()==digest
+              (objects/digest).write_bytes(data);dst=slot/p;dst.parent.mkdir(parents=True,exist_ok=True);dst.write_bytes(data)
+          with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:list(pool.map(get,m['files']))
+          (slot/'.sur-manifest.json').write_bytes(raw);(slot/'.complete').write_bytes(b'')
+          new=json.load(open('proof/public-manifest.json'));oldhash={f['sha256'] for f in m['files']}
+          delta=sum(f['sizeBytes'] for f in {f['sha256']:f for f in new['files'] if f['sha256'] not in oldhash}.values())
+          print('Verified authentic prior slot; metered delta',delta);assert delta<=2*1024*1024
+          PYTHON
       - name: Set KVM permissions
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -174,6 +214,67 @@ jobs:
               click(root,r'^Close plan setup$')
               print('PASS live signed content changed TABs setup entry and preserved synthetic water record')
           PY
+          cat > state.py <<'PY'
+          import sys,subprocess,time,xml.etree.ElementTree as ET,pathlib,uuid
+          pkg='com.somniel.metabolic';path='/data/user/0/'+pkg+'/shared_prefs/sur-v2.xml'
+          old='metabolic-2595e1d50cd4b9b9-1000379';new='metabolic-076faf978f96feab-1000383'
+          def adb(*args):
+              return subprocess.check_output(['adb',*args],timeout=50)
+          def read():
+              raw=adb('shell','cat',path);return ET.fromstring(raw),raw
+          def values(root):
+              return {e.attrib['name']:e.attrib.get('value',e.text) for e in root if e.tag!='set'}
+          def snap(n):
+              root,raw=read();pathlib.Path('proof/'+n+'.xml').write_bytes(raw);return values(root)
+          def push(root):
+              # Only isolated emulator app state. Never use on a real handset.
+              assert adb('shell','getprop','ro.kernel.qemu').strip()==b'1'
+              fp=pathlib.Path('test-prefs.xml');fp.write_bytes(ET.tostring(root,encoding='utf-8',xml_declaration=True))
+              owner=adb('shell','stat','-c','%u:%g','/data/user/0/'+pkg).decode().strip()
+              assert owner.split(':')[0].isdigit()
+              adb('push',str(fp),'/data/local/tmp/metabolic-test-prefs.xml')
+              adb('shell','mkdir','-p','/data/user/0/'+pkg+'/shared_prefs')
+              adb('shell','cp','/data/local/tmp/metabolic-test-prefs.xml',path)
+              adb('shell','chown',owner,path,'/data/user/0/'+pkg+'/shared_prefs')
+              adb('shell','chmod','600',path)
+              adb('shell','restorecon','-RF','/data/user/0/'+pkg+'/shared_prefs')
+          mode=sys.argv[1]
+          if mode=='seed':
+              m=ET.Element('map')
+              ET.SubElement(m,'string',name='installId').text=str(uuid.uuid4())
+              ET.SubElement(m,'string',name='current').text=old
+              ET.SubElement(m,'int',name='buildNumber',value='1000379')
+              ET.SubElement(m,'long',name='lastCheck',value=str(int(time.time()*1000)))
+              push(m);p=snap('prior-signed-slot');assert p['current']==old
+          elif mode=='throttled':
+              p=snap('recent-check-throttle');prior=values(ET.fromstring(pathlib.Path('proof/prior-signed-slot.xml').read_bytes()))
+              assert p['current']==old and 'provisional' not in p and p['lastCheck']==prior['lastCheck'],p
+              print('PASS recent real check suppresses another check for existing installation')
+          elif mode=='elapsed':
+              root,_=read();p=values(root);assert p['current']==old and 'provisional' not in p
+              # Model the passage of six hours on the disposable test device.
+              # Production binary, policy, and actual phone remain untouched.
+              for e in root:
+                  if e.get('name')=='lastCheck':e.set('value',str(int(time.time()*1000)-21600000-120000))
+              push(root);snap('synthetic-elapsed-six-hours')
+          elif mode=='wait-stage':
+              for attempt in range(80):
+                  p=snap('staging-state')
+                  if p.get('provisional')==new:break
+                  time.sleep(3)
+              assert p['current']==old and p.get('provisional')==new,p
+              raw=adb('shell','cat','/data/user/0/'+pkg+'/files/sur-v2/slots/'+new+'/.sur-manifest.json')
+              import hashlib
+              assert hashlib.sha256(raw).hexdigest()=='764d379c1075ef766945c96edc2d822f8111f3e5f44830c43994feeb3c1c142b'
+              print('PASS genuine signed newest content staged; old active UI remains until full launch')
+          elif mode=='committed':
+              for attempt in range(20):
+                  p=snap('committed-state')
+                  if p.get('current')==new and 'provisional' not in p:break
+                  time.sleep(3)
+              assert p.get('current')==new and p.get('buildNumber')=='1000383' and 'provisional' not in p,p
+              print('PASS newest signed content health-committed on normal cold launch')
+          PY
           cat > run-screen.sh <<'SH'
           set -euxo pipefail
           pkg=com.somniel.metabolic
@@ -210,7 +311,22 @@ jobs:
           done
           grep -E 'Active default network: [0-9]+' proof/connectivity-before.txt
           sleep 60
+          test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
+          adb root
+          adb wait-for-device
+          adb shell id | grep -F 'uid=0(root)'
           adb install old.apk
+          # Seed only an authenticated older slot and matching object cache
+          # into an isolated fresh test installation; no code or key changes.
+          adb shell am force-stop "$pkg"
+          adb push warm-seed /data/local/tmp/metabolic-warm-seed
+          owner=$(adb shell stat -c '%u:%g' "/data/user/0/$pkg" | tr -d '\r')
+          [[ "$owner" =~ ^[0-9]+:[0-9]+$ ]]
+          adb shell mkdir -p "/data/user/0/$pkg/files/sur-v2"
+          adb shell cp -a /data/local/tmp/metabolic-warm-seed/. "/data/user/0/$pkg/files/sur-v2/"
+          adb shell chown -R "$owner" "/data/user/0/$pkg/files"
+          adb shell restorecon -RF "/data/user/0/$pkg/files"
+          python state.py seed
           adb shell dumpsys package "$pkg" | grep -E 'versionCode=|firstInstallTime|lastUpdateTime' | tee proof/before-update.txt
           grep -q 'versionCode=200435' proof/before-update.txt
           apk_path=$(adb shell pm path "$pkg" | tr -d '\r' | sed -n 's/^package://p' | head -1)
@@ -219,11 +335,15 @@ jobs:
           adb shell am start -W -n "$pkg/com.somniel.sur.metabolic.MainActivity"
           sleep 15
           python journal.py seed
-          # Native updater remains enabled; foreground time allows real signed staged content.
-          sleep 110
+          python state.py throttled
+          adb shell am force-stop "$pkg"
+          python state.py elapsed
+          adb shell am start -W -n "$pkg/com.somniel.sur.metabolic.MainActivity"
+          python state.py wait-stage
           adb shell am force-stop "$pkg"
           adb shell am start -W -n "$pkg/com.somniel.sur.metabolic.MainActivity"
           sleep 30
+          python state.py committed
           adb shell dumpsys package "$pkg" | grep -E 'versionCode=|firstInstallTime|lastUpdateTime' | tee proof/installed.txt
           cmp proof/before-update.txt proof/installed.txt
           adb shell sha256sum "$apk_path" | tee proof/installed-after-sha.txt
@@ -249,4 +369,5 @@ jobs:
           name: actual-mobile-ui-${{ matrix.api }}-${{ matrix.gpu }}-${{ matrix.mode }}
           path: proof/
           if-no-files-found: error
+
 
