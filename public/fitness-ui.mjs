@@ -192,7 +192,7 @@ export function createFitness({exerciseIds=()=>[],toggleExercise=()=>false,impor
 
   if(menuKey==='equipment'){refreshEquipment();const all=root()?.querySelector('[data-fit=equipment-all]');if(all){all.setAttribute('aria-pressed',String(!disabledEquipment.size));all.querySelector('.fit-menu-check').textContent=disabledEquipment.size?'':'✓'}root()?.querySelectorAll('.fit-equipment-option').forEach(b=>{b.querySelector('.fit-menu-check').textContent=disabledEquipment.has(b.dataset.value)?'':'✓'})}else if(menuKey){renderMenu();positionMenu()}
  }
- let poolObserver=null,observedPool=null,overlayAnimation=null;
+ let poolObserver=null,observedPool=null,overlayAnimation=null,overlayParts=[],overlayFrame=0;
  function syncPoolHeight(){
   const r=root(),windowBox=r?.closest('.fitness-search-window'),pool=windowBox?.parentElement.querySelector(':scope > .planner-pool');if(!pool||!windowBox)return;
   const resize=()=>{if(pool.isConnected&&windowBox.isConnected){const h=pool.getBoundingClientRect().height+'px';windowBox.style.setProperty('--fitness-pool-height',h);document.querySelector('.aurora-home .meal-board')?.style.setProperty('--meal-search-height',h)}};
@@ -203,8 +203,15 @@ export function createFitness({exerciseIds=()=>[],toggleExercise=()=>false,impor
  function setExpanded(expanded,animate=true){
   const r=root(),panel=r?.querySelector('.fit-map-panel'),button=panel?.querySelector('[data-fit=layout-toggle]');if(!r||!panel||!button)return;
   if(expanded===!splitAnatomy)return;
-  closeMenu();overlayAnimation?.cancel();overlayAnimation=null;
-  const from=r.getBoundingClientRect();splitAnatomy=!expanded;
+  // Capture the rendered positions before cancelling a reversed animation.
+  // Layout and WebGL backing-store size change once, not on every frame.
+  const parts=[panel.querySelector('#fitness-map'),panel.querySelector('.fit-anatomy-sidebar')].filter(Boolean);
+  const from=r.getBoundingClientRect(),partFrom=parts.map(el=>el.getBoundingClientRect());
+  closeMenu();cancelAnimationFrame(overlayFrame);overlayFrame=0;
+  const previous=overlayAnimation;overlayAnimation=null;previous?.cancel();overlayParts.forEach(a=>a.cancel());overlayParts=[];
+  const useMotion=animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&typeof r.animate==='function';
+  r.classList.toggle('fit-layout-animating',useMotion);
+  splitAnatomy=!expanded;
   if(!expanded&&typeof r.hidePopover==='function'&&r.matches(':popover-open'))r.hidePopover();
   r.toggleAttribute('data-fitness-expanded',expanded);
   panel.classList.toggle('fit-split',splitAnatomy);
@@ -212,11 +219,39 @@ export function createFitness({exerciseIds=()=>[],toggleExercise=()=>false,impor
   const label=expanded?'Minimize anatomy':'Maximize anatomy';button.setAttribute('aria-label',label);button.title=label;button.innerHTML=glyph(expanded?'contract':'expand');
   if(expanded){r.setAttribute('role','region');r.setAttribute('aria-label','Expanded fitness search');if(typeof r.showPopover==='function'){r.setAttribute('popover','manual');try{r.showPopover()}catch{r.removeAttribute('popover')}}}
   else{r.removeAttribute('popover');r.removeAttribute('role');r.removeAttribute('aria-label');syncPoolHeight()}
-  if(animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&r.animate){const to=r.getBoundingClientRect();if(to.width&&to.height){overlayAnimation=r.animate([{transform:'translate('+(from.left-to.left)+'px,'+(from.top-to.top)+'px) scale('+from.width/to.width+','+from.height/to.height+')',transformOrigin:'top left',opacity:.85},{transform:'none',transformOrigin:'top left',opacity:1}],{duration:240,easing:'cubic-bezier(.22,1,.36,1)'});overlayAnimation.onfinish=()=>overlayAnimation=null}}
+  if(useMotion){
+   const to=r.getBoundingClientRect();
+   if(from.width&&from.height&&to.width&&to.height){
+    const sx=from.width/to.width,sy=from.height/to.height,partTo=parts.map(el=>el.getBoundingClientRect());
+    const transform=(x,y,xscale,yscale)=>'translate3d('+x+'px,'+y+'px,0) scale('+xscale+','+yscale+')';
+    const frames=start=>[{transform:start,transformOrigin:'top left'},{transform:transform(0,0,1,1),transformOrigin:'top left'}];
+    const timing={duration:360,easing:'cubic-bezier(.2,.55,.25,1)',fill:'both'};
+    const animation=r.animate(frames(transform(from.left-to.left,from.top-to.top,sx,sy)),timing);
+    overlayAnimation=animation;
+    // The compact map and sidebar reflow from side-by-side to stacked on
+    // phones. Compensate their initial positions for the outer transform
+    // so they travel from the actual old geometry instead of jumping.
+    overlayParts=parts.flatMap((el,i)=>{
+     const f=partFrom[i],t=partTo[i];
+     if(!f.width||!f.height||!t.width||!t.height)return [];
+     const deltaX=(f.left-from.left)/sx-(t.left-to.left),deltaY=(f.top-from.top)/sy-(t.top-to.top);
+     return [el.animate(frames(transform(deltaX,deltaY,f.width/(t.width*sx),f.height/(t.height*sy))),timing)];
+    });
+    const all=[animation,...overlayParts];
+    for(const a of all){a.pause();a.currentTime=0}
+    // Let new layout and the one-time renderer resize settle before the
+    // compositor clock starts; slow WebViews otherwise skip initial frames.
+    overlayFrame=requestAnimationFrame(()=>{overlayFrame=requestAnimationFrame(()=>{
+     overlayFrame=0;if(overlayAnimation===animation)for(const a of all)a.play();
+    })});
+    const finish=()=>{if(overlayAnimation===animation){overlayAnimation=null;overlayParts=[];r.classList.remove('fit-layout-animating');for(const a of all)a.cancel()}};
+    animation.onfinish=finish;
+   }else r.classList.remove('fit-layout-animating');
+  }
   button.focus({preventScroll:true});
  }
  function toggleAnatomyLayout(){setExpanded(splitAnatomy)}
- function beforeRender(){if(!splitAnatomy)setExpanded(false,false);poolObserver?.disconnect();observedPool=null}
+ function beforeRender(){if(!splitAnatomy)setExpanded(false,false);else if(overlayAnimation){cancelAnimationFrame(overlayFrame);overlayFrame=0;const previous=overlayAnimation;overlayAnimation=null;previous.cancel();overlayParts.forEach(a=>a.cancel());overlayParts=[];root()?.classList.remove('fit-layout-animating')}poolObserver?.disconnect();observedPool=null}
  document.addEventListener('pointerdown',e=>{
   const r=root();if(splitAnatomy||!r||e.target.closest?.('dialog[open],.fit-facet-popover'))return;
   const b=r.getBoundingClientRect(),outside=!r.contains(e.target)||e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom;
