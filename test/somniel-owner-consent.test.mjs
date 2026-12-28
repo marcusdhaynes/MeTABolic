@@ -4,7 +4,7 @@ const fn=source.slice(source.indexOf('async function beginOAuth('),source.indexO
 function fixture({native=false,owner=true}={}){
  const calls=[],storage=new Map();const st={setItem:(k,v)=>storage.set(k,v),getItem:k=>storage.get(k),removeItem:k=>storage.delete(k)};
  const context={nativeClient:native?{begin:async(...args)=>calls.push(['native',...args])}:null,nativeRestoring:false,user:null,identity:{signedIn:false},hosted:!native,
- encode:b=>Buffer.from(b).toString('base64url'),crypto:webcrypto,Date,window:{top:{sessionStorage:st,location:{assign:v=>calls.push(['navigate',v])}}},localStorage:st,PENDING:'p',VERIFIER:'v',CALLBACK:'https://fixture.invalid/callback/',ownerAdapter:owner?{capture:v=>calls.push(['capture',v])}:null,
+ encode:b=>Buffer.from(b).toString('base64url'),crypto:webcrypto,TextEncoder,Date,window:{top:{sessionStorage:st,location:{assign:v=>calls.push(['navigate',v])}}},localStorage:st,PENDING:'p',VERIFIER:'v',CALLBACK:'https://fixture.invalid/callback/',ownerAdapter:owner?{capture:v=>calls.push(['capture',v])}:null,
  api:{oauthURL:(...args)=>{calls.push(['oauth',...args]);return 'https://fixture.invalid/oauth'}}};
  vm.createContext(context);vm.runInContext(fn,context);return{begin:context.beginOAuth,calls,storage};
 }
