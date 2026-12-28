@@ -63,10 +63,26 @@ await work.evaluate(el=>el.scrollIntoView({block:'start'}));await source.scrollI
  const visibleDates=await p.locator('.planner-day').evaluateAll(es=>es.map(e=>e.dataset.value));const weeklyDates=await p.locator('.planner-week-builder [data-board=schedule-drop]').evaluateAll(es=>es.map(e=>e.dataset.id));const sharedDates=weeklyDates.filter(x=>visibleDates.includes(x));if(sharedDates.length<2){await p.locator('.planner-month-nav [data-board=today]').click();}const scheduleDates=await p.locator('.planner-week-builder [data-board=schedule-drop]').evaluateAll(es=>es.map(e=>e.dataset.id));const monthDates=await p.locator('.planner-day').evaluateAll(es=>es.map(e=>e.dataset.value));const dates=scheduleDates.filter(x=>monthDates.includes(x));await p.locator('.schedule-pool [data-id=Workout]').click();await p.locator('.planner-week-builder [data-id="'+dates[0]+'"]').click();assert.equal(await p.locator('.schedule-token.workout').count(),1);
  const assignedDate=dates[0],assignedCell=p.locator('.planner-day[data-value="'+assignedDate+'"]');
  assert.equal(await assignedCell.getAttribute('data-schedule-type'),'Workout');assert.equal(await p.locator('.planner-day.schedule-mark-workout').count(),1);
- assert.equal(await assignedCell.evaluate(el=>getComputedStyle(el).backgroundImage),await p.locator('.schedule-token.workout').evaluate(el=>getComputedStyle(el).backgroundImage));
+ // Logged days deliberately combine the schedule and energy-balance colors.
+ const assertCalendarFill=async(cell,kind)=>{
+  const rendered=await cell.evaluate(el=>{
+   const style=getComputedStyle(el),logged=el.matches('.deficit,.surplus');
+   if(!logged)return {actual:style.backgroundImage,logged};
+   const read=name=>style.getPropertyValue(name).trim();
+   const colors=['--schedule-start','--schedule-mid','--logged-start','--logged-end'].map(read);
+   const probe=document.createElement('span');
+   probe.style.backgroundImage='linear-gradient(135deg,'+colors[0]+' 0%,'+colors[1]+' 44%,'+colors[2]+' 56%,'+colors[3]+' 100%)';
+   el.append(probe);const expected=getComputedStyle(probe).backgroundImage;probe.remove();
+   return {actual:style.backgroundImage,expected,logged,colors};
+  });
+  if(rendered.logged){assert.ok(rendered.colors.every(Boolean));assert.notEqual(rendered.expected,'none');assert.equal(rendered.actual,rendered.expected);}
+  else assert.equal(rendered.actual,await p.locator('.schedule-token.'+kind).evaluate(el=>getComputedStyle(el).backgroundImage));
+ };
+ await assertCalendarFill(assignedCell,'workout');
  if(dates.length>1){const lightDate=dates[1];
  await p.locator('.schedule-pool [data-id=Light]').click();await p.locator('.planner-week-builder [data-id="'+lightDate+'"]').click();
  assert.equal(await p.locator('.planner-day[data-value="'+lightDate+'"]').getAttribute('data-schedule-type'),'Light');
+ await assertCalendarFill(p.locator('.planner-day[data-value="'+lightDate+'"]'),'light');
  await p.locator('.planner-week-builder [data-id="'+assignedDate+'"]').click();await p.locator('.planner-week-builder [data-id="'+lightDate+'"]').click();
  assert.equal(await assignedCell.getAttribute('data-schedule-type'),'Light');assert.equal(await p.locator('.planner-day[data-value="'+lightDate+'"]').getAttribute('data-schedule-type'),'Workout');
  await p.locator('.planner-week-builder [data-id="'+assignedDate+'"]').click();await p.locator('.schedule-pool [data-id=Light]').click();
