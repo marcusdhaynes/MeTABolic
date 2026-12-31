@@ -1,0 +1,109 @@
+name: Held MeTABolic current authenticated Linux AppImage same-path migration
+on:
+  push:
+    branches: [verify/metabolic-linux-current-factory]
+permissions: {contents: read}
+jobs:
+  input:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with: {node-version: '24'}
+      - name: Require exact app-specific current factory and old public native evidence
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          expected={'.github/workflows/verify-metabolic-linux-current-factory.yml','sur/desktop-tauri/src-tauri/src/main.rs','sur/desktop-tauri/src-tauri/src/sur_v2.rs','sur/desktop/verify-current-factory-linux.sh','sur/tools/prepare-current-native-factory.mjs','sur/tools/prepare-older-committed-fixture.mjs'}
+          actual=set(subprocess.check_output(['git','diff','--name-only','8f951c6ee3e95c264bd91c181258ebbac3966b2d','HEAD'],text=True).splitlines());assert actual==expected,(actual,expected)
+          PY
+          node sur/tools/prepare-current-native-factory.mjs metabolic-8958004233172233-1000402 c92a6f9f12b691af362cfa606c9a234837c83364a3ab54138500bb096c8c395f 1d7a31f7dc9d2e6dbcffde1f73e4da419c5249b4
+          tar -czf sur/dist/sur-bundle.tar.gz -C sur/dist/bundle .
+          mkdir -p held/previous held/new
+          cp sur/dist/bundle/bundled-release.json held/new/
+          node sur/tools/prepare-older-committed-fixture.mjs held
+          curl -fsSL --retry 3 --max-time 180 --max-filesize 90155512 https://github.com/marcusdhaynes/MeTABolic/releases/download/linux-sur-v2-genuine-1000376-1000379-a36aff7/MeTABolic-linux-x86_64-unsigned.AppImage -o held/previous/MeTABolic.AppImage
+          echo 'f7ac43753f21b422ff42ea19e8d928bfc6eaec8835179f3110f409ac1e2bf49b  held/previous/MeTABolic.AppImage' | sha256sum -c -
+          test "$(stat -c %s held/previous/MeTABolic.AppImage)" = 90155512
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: exact-final-linux-factory, path: sur/dist/sur-bundle.tar.gz, if-no-files-found: error}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: exact-linux-previous-and-history-evidence, path: held, if-no-files-found: error}
+  build:
+    needs: input
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with: {node-version: '24'}
+      - uses: actions/download-artifact@v4
+        with: {name: exact-final-linux-factory, path: sur/dist}
+      - name: Build exact current native runtime and run security tests
+        run: |
+          bash sur/desktop/build-desktop.sh
+          cargo test --release --manifest-path sur/desktop-tauri/src-tauri/Cargo.toml -- --nocapture
+      - name: Preserve reviewed exact ELF and package official standalone AppImage
+        run: |
+          mkdir exact
+          cp sur/desktop/dist/MeTABolic-linux-x64-unsigned-portable exact/
+          export EXPECTED="$(sha256sum exact/MeTABolic-linux-x64-unsigned-portable | cut -d' ' -f1)"
+          bash sur/desktop/package-genuine-linux-appimage.sh
+          mkdir -p held/app held/evidence
+          cp "$RUNNER_TEMP/metabolic-appimage-only/MeTABolic-linux-x86_64-unsigned.AppImage" held/app/
+          python3 - <<'PY'
+          import pathlib,json,hashlib,os
+          p=pathlib.Path('held');img=p/'app/MeTABolic-linux-x86_64-unsigned.AppImage';elf=pathlib.Path('exact/MeTABolic-linux-x64-unsigned-portable')
+          def entry(f):
+              b=f.read_bytes();return {'sha256':hashlib.sha256(b).hexdigest(),'size':len(b)}
+          j={'exe':entry(elf),'appimage':entry(img),'head':os.environ['GITHUB_SHA']}
+          assert j['exe']['sha256']==os.environ['EXPECTED']
+          (p/'evidence/package.json').write_text(json.dumps(j,sort_keys=True));print(j)
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: exact-final-linux-native-elf-HELD, path: exact/MeTABolic-linux-x64-unsigned-portable, if-no-files-found: error}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: exact-final-linux-appimage-HELD, path: held/, if-no-files-found: error}
+  actual:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [factory, committed]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with: {name: exact-linux-previous-and-history-evidence, path: held}
+      - uses: actions/download-artifact@v4
+        with: {name: exact-final-linux-appimage-HELD, path: held/new}
+      - name: Fresh standard Ubuntu host and exact native AppImage identity, no system WebKitGTK
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb openbox xdotool jq iproute2 dbus-x11 x11-utils python3-pyatspi at-spi2-core libfuse2t64 libegl1 libgl1 libgles2 gstreamer1.0-plugins-base libegl-mesa0 libgl1-mesa-dri libgbm1 libdrm2 libglvnd0 libglx0 libglx-mesa0 libopengl0 libxkbcommon0 libwayland-client0
+          IMG="$PWD/held/new/app/MeTABolic-linux-x86_64-unsigned.AppImage";E="$PWD/held/new/evidence/package.json"
+          chmod +x "$IMG" held/previous/MeTABolic.AppImage
+          printf '%s  %s\n' "$(jq -r .appimage.sha256 "$E")" "$IMG"|sha256sum -c -
+          test "$(stat -c %s "$IMG")" = "$(jq .appimage.size "$E")"
+          test "$(jq -r .head "$E")" = "$GITHUB_SHA"
+          if dpkg-query -W libwebkit2gtk-4.1-0; then echo 'Unexpected system WebKitGTK installed'; exit 1; fi
+          INSPECT="$RUNNER_TEMP/metabolic-current-linux-inspect";mkdir -p "$INSPECT";(cd "$INSPECT";"$IMG" --appimage-extract >/dev/null)
+          APPDIR="$INSPECT/squashfs-root"
+          printf '%s  %s\n' "$(jq -r .exe.sha256 "$E")" "$APPDIR/usr/bin/metabolic-sur"|sha256sum -c -
+          LD_LIBRARY_PATH="$APPDIR/usr/lib:$APPDIR/usr/lib/x86_64-linux-gnu" ldd "$APPDIR/usr/bin/metabolic-sur"|tee "$INSPECT/ldd.txt"
+          if grep 'not found' "$INSPECT/ldd.txt";then exit 1;fi
+          rm -rf "$INSPECT"
+          echo "NEW_APPIMAGE=$IMG" >> "$GITHUB_ENV"
+          echo "PRIOR_APPIMAGE=$PWD/held/previous/MeTABolic.AppImage" >> "$GITHUB_ENV"
+          echo "CURRENT_MANIFEST=$PWD/held/new/bundled-release.json" >> "$GITHUB_ENV"
+          echo "HISTORY_FIXTURE=$PWD/held/prior" >> "$GITHUB_ENV"
+          if [ -c /dev/fuse ] && [ -w /dev/fuse ]; then echo 'FUSE device exposed; direct launch'; else echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"; fi
+      - name: Actual old public AppImage same-path replacement and both offline reopens
+        env:
+          SCENARIO: ${{ matrix.scenario }}
+        run: dbus-run-session -- xvfb-run -a bash sur/desktop/verify-current-factory-linux.sh

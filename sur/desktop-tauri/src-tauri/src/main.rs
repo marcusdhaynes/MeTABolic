@@ -16,31 +16,49 @@ mod sur_v2;
 // signed SUR slots still take precedence over the factory copy.
 static FACTORY_TAR: &[u8] = include_bytes!("../../factory.tar");
 fn extract_factory(root: &std::path::Path) -> std::io::Result<(std::path::PathBuf,std::collections::BTreeMap<String,sur_v2::FileSpec>)> {
-    use std::{fs,io::Read,collections::BTreeMap};
+    use std::{fs,io,collections::BTreeMap};
     fs::create_dir_all(root)?;
     let lock=fs::OpenOptions::new().read(true).write(true).create(true).open(root.join("factory-extract.lock"))?;
     fs2::FileExt::lock_exclusive(&lock)?;
     let factory = root.join(format!("factory-{}",sur_v2::digest(FACTORY_TAR)));
     let mut archive=tar::Archive::new(FACTORY_TAR);
     let mut files=BTreeMap::new();
-    let mut contents=BTreeMap::new();
+    let mut total=0u64;
     for e in archive.entries()?{
         let mut e=e?;
         if !e.header().entry_type().is_file(){return Err(std::io::Error::other("embedded non-regular path"))}
         let path=e.path()?.to_str().ok_or_else(||std::io::Error::other("embedded path"))?.to_string();
         if path!="bundled-release.json"&&!sur_v2::safe_path(&path){return Err(std::io::Error::other("embedded unsafe path"))}
-        if e.size()>25*1024*1024||contents.len()>=512||contents.keys().any(|k:&String|k.eq_ignore_ascii_case(&path)){return Err(std::io::Error::other("embedded limits"))}
-        let mut bytes=Vec::new();e.read_to_end(&mut bytes)?;
-        files.insert(path.clone(),sur_v2::factory_spec(path.clone(),&bytes));contents.insert(path,bytes);
+        if files.len()>=4097||files.keys().any(|k:&String|k.eq_ignore_ascii_case(&path)){return Err(io::Error::other("embedded path inventory"))}
+        let declared=e.size();
+        let spec=sur_v2::factory_spec_reader(path.clone(),&mut e).map_err(io::Error::other)?;
+        if sur_v2::factory_spec_size(&spec)!=declared{return Err(io::Error::other("embedded declared size mismatch"))}
+        total=total.checked_add(declared).ok_or_else(||io::Error::other("embedded size overflow"))?;
+        files.insert(path,spec);
     }
     if !files.contains_key("index.html")||!files.contains_key("bundled-release.json"){return Err(std::io::Error::other("embedded required files"))}
     if files.iter().all(|(p,s)|sur_v2::factory_file_matches(&factory.join(p),s)){
         return Ok((factory,files));
     }
+    // Exact immutable embedded bytes, no artificial per-resource or aggregate
+    // content cap. Staging cannot consume all actual available disk space.
+    if fs2::available_space(root)?<total.checked_add(16*1024*1024).ok_or_else(||io::Error::other("embedded disk size overflow"))?{
+        return Err(io::Error::other("insufficient real factory staging storage"));
+    }
     let tmp=root.join(format!(".factory-incoming-{}",sur_v2::nonce().map_err(std::io::Error::other)?));
     fs::create_dir(&tmp)?;
     let result=(||{
-        for (path,bytes) in &contents{let dest=tmp.join(path);fs::create_dir_all(dest.parent().unwrap())?;fs::write(dest,bytes)?;}
+        let mut incoming=tar::Archive::new(FACTORY_TAR);
+        for entry in incoming.entries()?{
+            let mut entry=entry?;
+            let name=entry.path()?.to_str().ok_or_else(||io::Error::other("embedded path"))?.to_string();
+            let spec=files.get(&name).ok_or_else(||io::Error::other("embedded inventory mismatch"))?;
+            let dest=tmp.join(&name);fs::create_dir_all(dest.parent().unwrap())?;
+            let mut file=fs::OpenOptions::new().write(true).create_new(true).open(&dest)?;
+            if io::copy(&mut entry,&mut file)?!=sur_v2::factory_spec_size(spec){return Err(io::Error::other("embedded size mismatch"))}
+            file.sync_all()?;drop(file);
+            if !sur_v2::factory_file_matches(&dest,spec){return Err(io::Error::other("embedded hash mismatch"))}
+        }
         if factory.exists(){fs::remove_dir_all(&factory)?;}
         fs::rename(&tmp,&factory)?;
         Ok::<_,std::io::Error>(())
