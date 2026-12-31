@@ -51,7 +51,7 @@ impl Broker{
   let url=authorize_url(provider,&nonce,&challenge,port)?;
   {
    let mut p=self.pending.lock().map_err(|_|"Sign-in busy")?;
-   if p.as_ref().is_some_and(|p|p.started.elapsed()<Duration::from_secs(2)){return Err("Sign-in is already opening".into())}
+   if p.as_ref().is_some_and(|p|p.started.elapsed()<TTL&&(p.result.is_some()||p.started.elapsed()<Duration::from_secs(2))){return Err("Sign-in is already opening".into())}
    *p=Some(Pending{nonce:nonce.clone(),verifier,started:Instant::now(),result:None});
   }
   let broker=self.clone();let n=nonce.clone();thread::spawn(move||broker.listen(listener,port,n));
@@ -84,7 +84,7 @@ impl Broker{
      if !peer.ip().is_loopback(){continue}
      if let Some(raw)=read_request(&mut stream){
       if let Some(result)=parse(&raw,port,&nonce){
-       if self.receive(&nonce,result){write_page(&mut stream,200);return}
+       if self.receive(&nonce,result){write_page(&mut stream,200);break}
       }
      }
      write_page(&mut stream,400);
@@ -93,6 +93,17 @@ impl Broker{
     Err(_)=>{let _=self.cancel(&nonce);return}
    }
   }
+  drop(listener);
+  // Close the network listener immediately after a result, but expire the
+  // matching pending secret even if the app never calls take/cancel again.
+  while self.waiting_for_expiry(&nonce){thread::sleep(Duration::from_millis(250))}
+ }
+ fn waiting_for_expiry(&self,nonce:&str)->bool{
+  let Ok(mut lock)=self.pending.lock()else{return false};
+  let Some(p)=lock.as_ref()else{return false};
+  if p.nonce!=nonce{return false}
+  if p.started.elapsed()>=TTL{*lock=None;return false}
+  true
  }
 }
 fn read_request(s:&mut TcpStream)->Option<Vec<u8>>{
@@ -141,5 +152,6 @@ fn write_page(s:&mut TcpStream,status:u16){
  #[test]fn exact_host_path_nonce_code_and_error(){let path=format!("/metabolic-oauth-callback/{N}?code=fixture-1");assert!(matches!(parse(&req(&path,"127.0.0.1:54321"),54321,N),Some(Return::Code(c))if c=="fixture-1"));assert!(parse(&req(&path,"localhost:54321"),54321,N).is_none());assert!(parse(&req(&path,"127.0.0.1:54322"),54321,N).is_none());assert!(parse(&req(&path.replace(N,"BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"),"127.0.0.1:54321"),54321,N).is_none());assert!(matches!(parse(&req(&path.replace("code=fixture-1","error=oauth_failed"),"127.0.0.1:54321"),54321,N),Some(Return::Cancelled)));for suffix in ["&code=duplicate","&error=oauth_failed","%2F","&x=1","#oops"]{assert!(parse(&req(&(path.clone()+suffix),"127.0.0.1:54321"),54321,N).is_none());}}
  #[test]fn duplicate_host_body_and_method_rejected(){let r=format!("GET /metabolic-oauth-callback/{N}?code=fixture HTTP/1.1\r\nHost: 127.0.0.1:54321\r\nHost: 127.0.0.1:54321\r\n\r\n");assert!(parse(r.as_bytes(),54321,N).is_none());for header in ["Content-Length: 1","Transfer-Encoding: chunked"]{let s=format!("GET /metabolic-oauth-callback/{N}?code=fixture HTTP/1.1\r\nHost: 127.0.0.1:54321\r\n{header}\r\n\r\n");assert!(parse(s.as_bytes(),54321,N).is_none())}let r=req(&format!("/metabolic-oauth-callback/{N}?code=fixture"),"127.0.0.1:54321");assert!(parse(String::from_utf8(r).unwrap().replace("GET ","POST ").as_bytes(),54321,N).is_none());}
  #[test]fn authorize_only_fixed_provider_https_callback(){let c="A".repeat(43);for provider in ["google","custom:telegram"]{let u=tauri::Url::parse(&authorize_url(provider,N,&c,54321).unwrap()).unwrap();assert_eq!(u.host_str(),Some("tbrqqjrzknhdnwcpkqro.supabase.co"));let pairs:std::collections::HashMap<_,_>=u.query_pairs().collect();assert_eq!(pairs["provider"],provider);assert_eq!(pairs["code_challenge"],c);assert_eq!(pairs["code_challenge_method"],"s256");let cb=tauri::Url::parse(&pairs["redirect_to"]).unwrap();assert_eq!(cb.host_str(),Some("metabolic.somniel.com"));assert_eq!(cb.path(),"/desktop-oauth-callback.html");}assert!(authorize_url("https://evil.invalid",N,&c,54321).is_err());}
+ #[test]fn pending_expiry_cleanup_never_erases_replacement(){let b=Broker::new().unwrap();let other="B".repeat(32);*b.pending.lock().unwrap()=Some(Pending{nonce:other.clone(),verifier:"A".repeat(43),started:Instant::now()-TTL,result:Some(Return::Code("old".into()))});assert!(!b.waiting_for_expiry(N));assert!(b.pending.lock().unwrap().is_some());assert!(!b.waiting_for_expiry(&other));assert!(b.pending.lock().unwrap().is_none());*b.pending.lock().unwrap()=Some(Pending{nonce:N.into(),verifier:"A".repeat(43),started:Instant::now()-Duration::from_secs(3),result:Some(Return::Code("ready".into()))});assert!(b.start("google").is_err());assert!(b.waiting_for_expiry(N));assert!(matches!(b.take(N).unwrap(),Reply::Callback{..}));assert!(!b.waiting_for_expiry(N));}
  #[test]fn nonce_consumption_gate_expiry_and_replay(){let b=Broker::new().unwrap();assert!(b.dispatch(Request::Start{gate:"evil".into(),provider:"google".into()}).is_err());{*b.pending.lock().unwrap()=Some(Pending{nonce:N.into(),verifier:"A".repeat(43),started:Instant::now(),result:None});}assert!(b.receive(N,Return::Code("one".into())));assert!(!b.receive(N,Return::Code("two".into())));assert!(matches!(b.take(N).unwrap(),Reply::Callback{code,..}if code=="one"));assert!(matches!(b.take(N).unwrap(),Reply::Expired));*b.pending.lock().unwrap()=Some(Pending{nonce:N.into(),verifier:"A".repeat(43),started:Instant::now()-TTL,result:None});assert!(matches!(b.take(N).unwrap(),Reply::Expired));}
 }
