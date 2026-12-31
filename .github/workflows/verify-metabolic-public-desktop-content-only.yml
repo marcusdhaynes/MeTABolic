@@ -1,0 +1,63 @@
+name: Actual public unchanged Windows and Linux automatic signed content-only update
+on:
+  push:
+    branches: [verify/metabolic-public-desktop-content-only]
+permissions: {contents: read}
+jobs:
+  input:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with: {node-version: '24'}
+      - name: Verify exact signed target only and unchanged native sources
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          expected={'.github/workflows/verify-metabolic-public-desktop-content-only.yml','sur/PUBLIC-CONTENT-ONLY-PIN.json','sur/tools/verify-public-content-only-target.mjs','sur/desktop/verify-public-windows-content-only.ps1','sur/desktop/verify-public-linux-content-only.sh','sur/desktop/verify-v2-linux-preference.py','sur/desktop/verify-genuine-v2-windows-page.mjs'}
+          assert set(subprocess.check_output(['git','diff','--name-only','28336124624bbe9f1935471f9ae27053ebf0441c','HEAD'],text=True).splitlines())==expected
+          PY
+          node sur/tools/verify-public-content-only-target.mjs
+  windows:
+    needs: input
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with: {node-version: '24'}
+      - name: Download exact already-public qualified current Windows EXE, no native build
+        shell: bash
+        run: |
+          node sur/tools/verify-public-content-only-target.mjs
+          mkdir public-native
+          curl -fsSL --retry 3 --max-time 180 --max-filesize 45063168 https://github.com/marcusdhaynes/MeTABolic/releases/download/windows-sur-v2-current-1000402-2833612/MeTABolic-windows-x64-unsigned-portable.exe -o public-native/MeTABolic-windows-x64-unsigned-portable.exe
+          echo 'fc8b36389ddbcbd262d66141486fdcfce2e3669ef00654f6c4ab25c3d09ca00c  public-native/MeTABolic-windows-x64-unsigned-portable.exe'|sha256sum -c -
+      - name: Actual unchanged public Windows EXE normal automatic content staging and retained offline data
+        shell: pwsh
+        run: ./sur/desktop/verify-public-windows-content-only.ps1
+  linux:
+    needs: input
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with: {node-version: '24'}
+      - name: Standard Ubuntu graphics and exact already-public qualified Linux AppImage, no native build
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb openbox xdotool jq iproute2 dbus-x11 x11-utils python3-pyatspi at-spi2-core libfuse2t64 libegl1 libgl1 libgles2 gstreamer1.0-plugins-base libegl-mesa0 libgl1-mesa-dri libgbm1 libdrm2 libglvnd0 libglx0 libglx-mesa0 libopengl0 libxkbcommon0 libwayland-client0
+          if dpkg-query -W libwebkit2gtk-4.1-0;then echo 'Unexpected system WebKitGTK installed';exit 1;fi
+          node sur/tools/verify-public-content-only-target.mjs
+          mkdir public-native
+          curl -fsSL --retry 3 --max-time 180 --max-filesize 90163704 https://github.com/marcusdhaynes/MeTABolic/releases/download/linux-sur-v2-current-1000402-9428283/MeTABolic-linux-x86_64-unsigned.AppImage -o public-native/MeTABolic-linux-x86_64-unsigned.AppImage
+          echo '273dd7247e6415bf6dfedef4105c8c81fdb87e8db60d3b06788df9307b39cd8e  public-native/MeTABolic-linux-x86_64-unsigned.AppImage'|sha256sum -c -
+          chmod +x public-native/MeTABolic-linux-x86_64-unsigned.AppImage
+          if [ -c /dev/fuse ] && [ -w /dev/fuse ];then echo 'FUSE device exposed; direct launch';else echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV";fi
+      - name: Actual unchanged public Linux AppImage normal automatic content staging and retained offline data
+        run: dbus-run-session -- xvfb-run -a bash sur/desktop/verify-public-linux-content-only.sh
