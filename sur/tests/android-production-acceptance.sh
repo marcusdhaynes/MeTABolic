@@ -188,9 +188,26 @@ public final class Acceptance extends Instrumentation {
   if(mode.equals("production-partial")){
     // Use the actual production pin and actual content-addressed object. Cancel
     // a real native range download so only its untrusted prefix remains.
-    java.net.HttpURLConnection manifest=(java.net.HttpURLConnection)new java.net.URL("https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.json").openConnection();
-    manifest.setConnectTimeout(10000);manifest.setReadTimeout(30000);
-    byte[] signed;try(java.io.InputStream in=manifest.getInputStream()){signed=in.readAllBytes();}finally{manifest.disconnect();}
+    byte[] signed=null;java.io.IOException last=null;
+    // Emulator Wi-Fi reclassification can become visible before DNS routing
+    // is ready. Wait for the actual public HTTPS route with no host override.
+    long readyDeadline=android.os.SystemClock.elapsedRealtime()+90000;
+    do{
+      java.net.HttpURLConnection manifest=(java.net.HttpURLConnection)new java.net.URL("https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.json").openConnection();
+      manifest.setConnectTimeout(10000);manifest.setReadTimeout(15000);manifest.setUseCaches(false);
+      try(java.io.InputStream in=manifest.getInputStream()){signed=in.readAllBytes();break;}
+      catch(java.io.IOException unavailable){
+        last=unavailable;
+        android.net.ConnectivityManager cm=(android.net.ConnectivityManager)c.getSystemService(Context.CONNECTIVITY_SERVICE);
+        android.net.Network network=cm==null?null:cm.getActiveNetwork();
+        android.net.NetworkCapabilities caps=network==null?null:cm.getNetworkCapabilities(network);
+        android.net.LinkProperties link=network==null?null:cm.getLinkProperties(network);
+        progress("HTTPS readiness retry: "+unavailable.getClass().getSimpleName()+" active="+(network!=null)+" validated="+(caps!=null&&caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED))+" dnsServers="+(link==null?0:link.getDnsServers().size()));
+        Thread.sleep(2000);
+      }
+      finally{manifest.disconnect();}
+    }while(android.os.SystemClock.elapsedRealtime()<readyDeadline);
+    if(signed==null)throw last==null?new java.io.IOException("Public manifest DNS route not ready"):last;
     org.json.JSONObject m=new org.json.JSONObject(new String(signed,java.nio.charset.StandardCharsets.UTF_8));
     require(args.getString("productionReleaseId","").equals(m.getString("releaseId")),"public release changed during acceptance");
     Class<?> u=Class.forName("com.somniel.sur.metabolic.SurUpdater");
