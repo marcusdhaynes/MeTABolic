@@ -1,0 +1,70 @@
+name: Actual public unchanged APK 200443 automatic content-only update acceptance
+on:
+  push:
+    branches: [verify/metabolic-public-android-content-only]
+permissions: {contents: read}
+jobs:
+  actual:
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34, 36]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with: {node-version: '24'}
+      - name: Verify unchanged public native sources and exact new signed public content-only input
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          expected={'.github/workflows/verify-metabolic-public-android-content-only.yml','sur/PUBLIC-CONTENT-ONLY-PIN.json','sur/tests/android-public-content-only-acceptance.sh','sur/tools/verify-public-content-only-target.mjs'}
+          actual=set(subprocess.check_output(['git','diff','--name-only','4fc4eb3727a3ae3d9abf1534bb8c797696d8acbf','HEAD'],text=True).splitlines());assert actual==expected,(actual,expected)
+          PY
+          node sur/tools/verify-public-content-only-target.mjs
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 120 --max-filesize 11579510 https://github.com/marcusdhaynes/MeTABolic/releases/download/android-sur-v2-200443/MeTABolic-Android-SUR.apk -o "$RUNNER_TEMP/public-200443.apk"
+          echo "8371138af50b426ebcd0c36b9fced9ecbd1cfc68612431ed81e92285c36e7626  $RUNNER_TEMP/public-200443.apk"|sha256sum -c -
+          test "$(stat -c %s "$RUNNER_TEMP/public-200443.apk")" = 11579510
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-36" "build-tools;35.0.0"
+      - name: Prepare test instrumentation only with existing same signer and discard temporary key (never build public APK)
+        env:
+          SUR_STORE_PASSWORD: ${{ secrets.METABOLIC_ANDROID_STORE_PASSWORD }}
+          SUR_KEY_PASSWORD: ${{ secrets.METABOLIC_ANDROID_KEY_PASSWORD }}
+          SUR_KEY_ALIAS: ${{ secrets.METABOLIC_ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          trap 'rm -f "$RUNNER_TEMP/sur-release.p12"' EXIT
+          base64 --decode .github/signing/metabolic-release.p12.enc.b64 | openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:SUR_STORE_PASSWORD > "$RUNNER_TEMP/sur-release.p12"
+          export SUR_KEYSTORE="$RUNNER_TEMP/sur-release.p12"
+          bash sur/tests/android-public-content-only-acceptance.sh prepare "$RUNNER_TEMP/public-200443.apk" "$RUNNER_TEMP/fixture.apk"
+      - name: Pin actual production content and enable emulator acceleration
+        run: |
+          node sur/tools/verify-public-content-only-target.mjs
+          echo "TARGET_ID=$(jq -r .releaseId sur/PUBLIC-CONTENT-ONLY-PIN.json)" >> "$GITHUB_ENV"
+          echo "TARGET_MANIFEST_SHA=$(jq -r .manifestSha256 sur/PUBLIC-CONTENT-ONLY-PIN.json)" >> "$GITHUB_ENV"
+          echo "TARGET_SOURCE=$(jq -r .sourceSha sur/PUBLIC-CONTENT-ONLY-PIN.json)" >> "$GITHUB_ENV"
+          echo "TARGET_INDEX_SHA=$(jq -r .indexSha256 sur/PUBLIC-CONTENT-ONLY-PIN.json)" >> "$GITHUB_ENV"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Actual single install exact public APK 200443, ordinary foreground automatic staging metered unplugged, actual close/reopen and retained data/providers
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          emulator-boot-timeout: 600
+          script: bash sur/tests/android-public-content-only-acceptance.sh run "$RUNNER_TEMP/public-200443.apk" "$RUNNER_TEMP/fixture.apk"
+      - name: Keep exact old and updated synthetic guest screen screenshots only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: actual-public-android-${{ matrix.api }}-login-guest-screens
+          path: ${{ runner.temp }}/public-native-guest-proof/*.png
+          if-no-files-found: error
+          retention-days: 7
