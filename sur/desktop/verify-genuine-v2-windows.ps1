@@ -64,14 +64,38 @@ try {
  $script:process=Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -PassThru
  $deadline=(Get-Date).AddSeconds(300)
  $saved=0
+ $activated=$false
+ $lastReport=''
+ $diagnostic=Join-Path $root 'check-outcome.json'
+ $completedObject=Join-Path $root ('objects\'+$large[0].sha256)
  do {
-   if($process.HasExited){throw 'Native closed before interrupted transfer'}
-   [void]$wshell.AppActivate($process.Id)
+   if($process.HasExited){throw "Native closed before interrupted transfer ($($process.ExitCode))"}
+   if(!$activated){
+     $process.Refresh()
+     if($process.MainWindowHandle -ne 0){
+       $activated=$wshell.AppActivate($process.Id)
+       if($activated){Write-Host 'Native app activated once; leave foreground stable during transfer'}
+     }
+   }
+   if(Test-Path $diagnostic){
+     $d=Get-Content -Raw $diagnostic|ConvertFrom-Json
+     $report="$($d.result) resume=$($d.resumedBytes) missing=$($d.missingBytes)"
+     if($lastReport -ne $report){Write-Host "Actual native check: $report";$lastReport=$report}
+   }
+   if(Test-Path -LiteralPath $completedObject -PathType Leaf){Write-Host 'Native completed exact catalog before interruption';break}
    if(Test-Path -LiteralPath $part -PathType Leaf){$saved=(Get-Item -LiteralPath $part).Length;if($saved -ge 4194304 -and $saved -lt $large[0].sizeBytes){Stop-Process -Id $process.Id -Force;$process.WaitForExit(15000)|Out-Null;break}}
    Start-Sleep -Milliseconds 50
  } until ((Get-Date)-gt $deadline)
- if(!$process.HasExited -or $saved -lt 4194304 -or !(Test-Path -LiteralPath $part)){throw 'Did not interrupt real large object transfer'}
+ if(!$process.HasExited -or $saved -lt 4194304 -or !(Test-Path -LiteralPath $part)){
+  if(Test-Path $diagnostic){Write-Host (Get-Content -Raw $diagnostic)}
+  $ss=Get-Content -Raw $state|ConvertFrom-Json
+  Write-Host "Native state floor=$($ss.floor) pending=$($ss.pending.id) last check=$($ss.last_check) backoff=$($ss.backoff_until)"
+  Write-Host "Process exited=$($process.HasExited) activated=$activated partial=$saved target=$($large[0].sizeBytes)"
+  if(Test-Path (Join-Path $root 'objects')){Get-ChildItem (Join-Path $root 'objects')|Select-Object Name,Length|Format-Table -AutoSize|Out-String|Write-Host}
+  throw 'Did not interrupt real large object transfer'
+ }
  $script:process=$null
+ Start-Sleep -Seconds 2
  $saved=(Get-Item -LiteralPath $part).Length
  if($saved -ge $large[0].sizeBytes){throw 'Expected persisted partial not full object'}
  Write-Host "Actual interrupted signed object retained $saved bytes"
