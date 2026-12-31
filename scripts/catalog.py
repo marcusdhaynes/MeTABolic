@@ -1,4 +1,5 @@
-import json,zipfile,urllib.request,io,math,pathlib,time,csv,re
+import json,zipfile,urllib.request,io,math,pathlib,time,csv,re,os
+from catalog_snapshot import restore_snapshot
 from global_foods import extend_catalog
 SOURCES=[
  ("SR Legacy","https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_sr_legacy_food_json_2018-04.zip"),
@@ -40,6 +41,14 @@ def portion_records(p):
   if 'quantity not specified' in desc.lower() or 'not specified' in desc.lower():continue
   out.append({'label':desc,'amount':weight,'unit':'g','kind':'source'})
  return out
+
+# An ordinary application deployment must not generate a new ~25 MB catalog
+# just because an upstream optional provider changed or had a transient outage.
+# Regeneration is an intentional data-maintenance operation; publish and pin
+# the validated result before the next ordinary web/native build.
+if os.environ.get('METABOLIC_REFRESH_CATALOG') != '1':
+ restore_snapshot(pathlib.Path('public'),fetch)
+ raise SystemExit(0)
 
 out=[];counts={}
 for name,url in SOURCES:
