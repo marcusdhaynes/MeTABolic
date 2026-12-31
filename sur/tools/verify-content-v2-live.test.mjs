@@ -65,7 +65,7 @@ test('bounded size, fixed origin, redirect denial and manifest cap reject before
  await assert.rejects(()=>redirect.gate(pointer,sha256(next),next.length),/unexpected live redirect/);
 });
 test('actual verifier preserves bootstrap/history-only and rejects missing after candidate',async()=>{
- const root=fs.mkdtempSync(path.join(os.tmpdir(),'metabolic-live-cache-'));
+ const root=fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()),'metabolic-live-cache-'));
  try{
   const web=path.join(root,'web'),feed=path.join(root,'absent');fs.mkdirSync(web);
   const html=Buffer.from('<meta name="metabolic-build" content="'+source+'"><script src="app-release-abc.mjs"></script>');
@@ -78,7 +78,7 @@ test('actual verifier preserves bootstrap/history-only and rejects missing after
  }finally{fs.rmSync(root,{recursive:true,force:true})}
 });
 test('actual after verifier validates synthetic signed manifest, retries prior CDN response, verifies every referenced object',async()=>{
- const root=fs.mkdtempSync(path.join(os.tmpdir(),'metabolic-live-signed-')),old=process.env.METABOLIC_SUR_V2_PUBLIC_KEY_B64;
+ const root=fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()),'metabolic-live-signed-')),old=process.env.METABOLIC_SUR_V2_PUBLIC_KEY_B64;
  try{
   const web=path.join(root,'web'),feed=path.join(root,'feed');fs.mkdirSync(web);fs.mkdirSync(path.join(feed,'objects'),{recursive:true});fs.mkdirSync(path.join(feed,'releases'));
   const html=Buffer.from('<meta name="metabolic-build" content="'+source+'"><script src="app-release-abc.mjs"></script>'),js=Buffer.from('console.log("synthetic");');
