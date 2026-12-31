@@ -34,7 +34,7 @@ if(m.files.find(f=>f.path==='catalog.json')?.sha256!=='ee93e96a2dbd25815692abb96
 const known=new Set(m.files.map(f=>f.sha256));
 const missing=[...new Map(next.files.filter(f=>!known.has(f.sha256)).map(f=>[f.sha256,f])).values()];
 const delta=missing.reduce((a,f)=>a+f.sizeBytes,0);
-if(delta<1||delta>2*1024*1024)throw Error('genuine delta not eligible on unknown/metered: '+delta);
+if(delta<=2*1024*1024)throw Error('test requires genuine large signed delta exceeding the old policy: '+delta);
 const root='sur/dist/proof-bundle';
 for(const f of m.files){
  const r=await fetch(m.blobBaseUrl+f.sha256,{redirect:'error'});
@@ -46,4 +46,4 @@ for(const f of m.files){
 }
 await writeFile(path.join(root,'bundled-release.json'),oldRaw);
 await writeFile('sur/dist/genuine-delta-evidence.json',JSON.stringify({priorId:m.releaseId,priorBuild:m.buildNumber,priorSource,priorRawSha:sha(oldRaw),targetId:nextId,targetBuild:next.buildNumber,targetSha:nextSha,targetSource:nextSource,missing,delta,priorFiles:m.files,files:next.files}));
-console.log('PASS exact pinned genuine predecessor factory only; target signed manifest verified, '+missing.length+' unique missing objects '+delta+' B eligible on 2 MiB policy; zero target objects fetched/seeding');
+console.log('PASS exact pinned genuine predecessor factory only; target signed manifest verified, '+missing.length+' unique missing objects '+delta+' B (exceeds old 2 MiB policy); zero target objects fetched/seeding');

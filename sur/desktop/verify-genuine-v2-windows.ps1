@@ -3,7 +3,9 @@ $exe=(Get-Item 'sur/desktop/dist/MeTABolic-windows-x64-unsigned-portable.exe').F
 $exeHash=(Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
 $exeSize=(Get-Item $exe).Length
 $e=Get-Content -Raw 'sur/dist/genuine-delta-evidence.json'|ConvertFrom-Json
-if($e.priorId -ne 'metabolic-dd340c0aa33838af-1000371' -or $e.delta -lt 1 -or $e.delta -gt 2097152){throw 'Unqualified evidence'}
+if($e.priorId -ne 'metabolic-dd340c0aa33838af-1000371' -or $e.delta -le 2097152){throw 'Expected verified large content delta'}
+$large=@($e.missing|Where-Object {$_.path -eq 'catalog.json'})
+if($large.Count -ne 1 -or $large[0].sizeBytes -le 8388608){throw 'Expected genuine large catalog object'}
 $state=Join-Path $env:APPDATA 'com.somniel.metabolic\sur-v2-desktop\state.json'
 $root=Split-Path -Parent $state
 if(Test-Path $root){throw 'Expected genuinely untouched native state/cache; no seeding permitted'}
@@ -38,6 +40,10 @@ function Close-App {
 try {
  # First launch has genuine prior signed factory only, no object cache,
  # no preinstalled slot, no preseeded state, and no network overrides.
+ Set-NetFirewallProfile -Profile Domain,Private,Public -Enabled True
+ $seedRule='metabolic-genuine-seed-'+[guid]::NewGuid().ToString()
+ New-NetFirewallRule -Name $seedRule -DisplayName $seedRule -Direction Outbound -Action Block -Program $exe -Profile Any -Enabled True|Out-Null
+ $rules+=$seedRule
  Open-App seed $e.priorSource
  $factory=@(Get-ChildItem -LiteralPath $root -Directory -Filter 'factory-*')
  if($factory.Count -ne 1){throw 'Expected exactly one embedded factory'}
@@ -49,8 +55,29 @@ try {
  $s=Get-Content -Raw $state|ConvertFrom-Json
  $install=$s.install_id
  if(!$install -or $s.current -or $s.floor -ne $e.priorBuild){throw 'Expected actual baseline factory, no committed successor'}
- [void]$wshell.AppActivate($process.Id)
- $deadline=(Get-Date).AddSeconds(240)
+ Close-App
+ Remove-NetFirewallRule -Name $seedRule
+ $rules=@($rules|Where-Object {$_ -ne $seedRule})
+ # Actual app resumes from its unseeded factory. Interrupt its real range
+ # download, then reopen the same EXE/profile and confirm resumed offset.
+ $part=Join-Path $root ('objects\'+$large[0].sha256+'.partial')
+ $script:process=Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -PassThru
+ $deadline=(Get-Date).AddSeconds(300)
+ $saved=0
+ do {
+   if($process.HasExited){throw 'Native closed before interrupted transfer'}
+   [void]$wshell.AppActivate($process.Id)
+   if(Test-Path -LiteralPath $part -PathType Leaf){$saved=(Get-Item -LiteralPath $part).Length;if($saved -ge 4194304 -and $saved -lt $large[0].sizeBytes){Stop-Process -Id $process.Id -Force;$process.WaitForExit(15000)|Out-Null;break}}
+   Start-Sleep -Milliseconds 50
+ } until ((Get-Date)-gt $deadline)
+ if(!$process.HasExited -or $saved -lt 4194304 -or !(Test-Path -LiteralPath $part)){throw 'Did not interrupt real large object transfer'}
+ $script:process=$null
+ $saved=(Get-Item -LiteralPath $part).Length
+ if($saved -ge $large[0].sizeBytes){throw 'Expected persisted partial not full object'}
+ Write-Host "Actual interrupted signed object retained $saved bytes"
+ Assert-File $exe $exeHash $exeSize
+ Open-App retain $e.priorSource
+ $deadline=(Get-Date).AddSeconds(300)
  do {
   Start-Sleep -Seconds 3
   $s=Get-Content -Raw $state|ConvertFrom-Json
@@ -58,12 +85,13 @@ try {
   if(Test-Path $diagnostic){
    $d=Get-Content -Raw $diagnostic|ConvertFrom-Json
    Write-Host "Actual native outcome $($d.result), native selected budget $($d.budget) bytes, pinned missing body bytes $($e.delta)"
-   if($d.result -in @('background-cancelled','throttled')){[void]$wshell.AppActivate($process.Id)}
+   if($d.result -in @('background-cancelled','throttled','backoff','manifest-transport')){[void]$wshell.AppActivate($process.Id)}
    elseif($d.result -ne 'staged'){throw "Native updater safely stopped: $($d.result), cap=$($d.budget); no policy override"}
   }
   if($s.pending -and $d -and $d.result -eq 'staged'){break}
  } until ((Get-Date)-gt $deadline)
- if($s.pending.id -ne $e.targetId -or $s.pending.booted -or $s.install_id -ne $install -or $d.result -ne 'staged' -or $d.budget -lt $e.delta){throw 'Exact current real content not staged under native policy'}
+ if($s.pending.id -ne $e.targetId -or $s.pending.booted -or $s.install_id -ne $install -or $d.result -ne 'staged' -or $d.resumedBytes -lt $saved){throw 'Exact current real content not staged under native policy'}
+ if(Test-Path -LiteralPath $part){throw 'Partial file not atomically promoted'}
  foreach($f in $e.missing){Assert-File (Join-Path $root ('objects\'+$f.sha256)) $f.sha256 $f.sizeBytes}
  $slot=Join-Path $root ('slots\'+$e.targetId)
  if((Get-FileHash (Join-Path $slot '.sur-manifest.json') -Algorithm SHA256).Hash.ToLowerInvariant() -ne $e.targetSha){throw 'Exact staged signed manifest mismatch'}
