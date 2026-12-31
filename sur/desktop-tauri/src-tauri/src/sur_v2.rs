@@ -117,9 +117,9 @@ fn copy_verified(src:&Path,dst:&Path,s:&FileSpec,active:&impl Fn()->R<()>)->R<()
 fn partial_size(p:&Path,size:u64)->R<u64>{
  match fs::symlink_metadata(p){Ok(m)=>{if !m.file_type().is_file(){return Err("partial-shape".into())}if m.len()>size{fs::remove_file(p).map_err(err)?;Ok(0)}else{Ok(m.len())}},Err(e) if e.kind()==std::io::ErrorKind::NotFound=>Ok(0),Err(e)=>Err(err(e))}
 }
-fn fetch_object(agent:&ureq::Agent,root:&Path,s:&FileSpec,active:&impl Fn()->R<()>)->R<()>{
+fn fetch_object(agent:&ureq::Agent,root:&Path,s:&FileSpec,active:&impl Fn()->R<()>,accepted:&mut u64)->R<()>{
  let dst=root.join(&s.sha256);let part=root.join(format!("{}.partial",s.sha256));
- let mut start=partial_size(&part,s.size_bytes)?;
+ let mut start=partial_size(&part,s.size_bytes)?;let resume_start=start;if resume_start==0{*accepted=0;}
  if !part.exists(){fs::OpenOptions::new().create_new(true).write(true).open(&part).map_err(err)?;}
  while start<s.size_bytes{
   active()?;let count=CHUNK.min(s.size_bytes-start);let end=start+count-1;
@@ -129,6 +129,10 @@ fn fetch_object(agent:&ureq::Agent,root:&Path,s:&FileSpec,active:&impl Fn()->R<(
   let expected=format!("bytes {start}-{end}/{}",s.size_bytes);
   if !entire&&(r.status()!=206||r.header("content-range")!=Some(expected.as_str())){return Err("object-range".into())}
   if r.header("content-encoding").is_some_and(|v|!v.eq_ignore_ascii_case("identity")){return Err("object-encoding".into())}
+  // Count only the exact server-acknowledged offset at the beginning of a
+  // resumed partial object, not an estimate from ordinary subsequent ranges.
+  // Keep the largest accepted offset per digest across foreground retries.
+  if resume_start>0&&start==resume_start&&r.status()==206{*accepted=(*accepted).max(resume_start);}
   let mut input=r.into_reader();let mut out=fs::OpenOptions::new().append(true).open(&part).map_err(err)?;let mut remaining=count;
   let mut buf=[0u8;65536];while remaining>0{active()?;let want=(buf.len() as u64).min(remaining) as usize;let n=input.read(&mut buf[..want]).map_err(err)?;if n==0{return Err("object-short-range".into())}out.write_all(&buf[..n]).map_err(err)?;remaining-=n as u64;}
   out.sync_all().map_err(err)?;if input.read(&mut buf[..1]).map_err(err)?!=0{out.set_len(start).map_err(err)?;return Err("object-range-overflow".into())}
@@ -151,7 +155,7 @@ fn checked_slot(root:&Path,id:&str)->R<(PathBuf,Manifest)>{
  Ok((dir,m))
 }
 fn boot(dir:PathBuf,m:Manifest,attempt:u8)->Boot{Boot{root:dir,id:m.release_id,provisional:attempt>0,attempt,timeout:m.health.timeout_ms,files:Some(m.files.into_iter().map(|f|(f.path.clone(),f)).collect())}}
-pub struct Store{root:PathBuf,factory:PathBuf,factory_id:String,factory_files:BTreeMap<String,FileSpec>,state:State,_lock:fs::File,resumed_bytes:u64}
+pub struct Store{root:PathBuf,factory:PathBuf,factory_id:String,factory_files:BTreeMap<String,FileSpec>,state:State,_lock:fs::File,resume_target:Option<String>,accepted_offsets:BTreeMap<String,u64>}
 pub fn factory_spec(path:String,b:&[u8])->FileSpec{FileSpec{path,kind:"interface".into(),sha256:digest(b),size_bytes:b.len() as u64}}
 pub fn factory_file_matches(path:&Path,s:&FileSpec)->bool{read_verified(path,s).is_ok()}
 impl Store{
@@ -165,13 +169,21 @@ impl Store{
   let floor=factory_meta["buildNumber"].as_u64().unwrap_or(0);
   let state=if p.exists(){serde_json::from_slice::<State>(&read_bounded(fs::File::open(&p).map_err(err)?,MAX_MANIFEST,&||Ok(()))?).map_err(err)?}else{State{current:None,previous:None,floor,pending:None,last_check:0,etag:None,install_id:nonce()?,quarantine:BTreeSet::new(),failures:0,backoff_until:0}};
   if !safe_id(&state.install_id)||state.current.as_deref().is_some_and(|s|!safe_id(s))||state.previous.as_deref().is_some_and(|s|!safe_id(s))||state.pending.as_ref().is_some_and(|x|!safe_id(&x.id)){return Err("state-policy".into())}
-  let mut s=Self{root,factory,factory_id,factory_files,state,_lock:lock,resumed_bytes:0};if !p.exists(){s.save()?}Ok(s)
+  let mut s=Self{root,factory,factory_id,factory_files,state,_lock:lock,resume_target:None,accepted_offsets:BTreeMap::new()};if !p.exists(){s.save()?}Ok(s)
  }
- pub fn cancelled_retry(&mut self){let _=self.save();}
+ pub fn cancelled_retry(&mut self){
+  // Incomplete foreground work is not a successful check. A brief debounce
+  // on genuine return avoids charging a full minute for every interrupted
+  // range while retaining the transport-error backoff and normal check interval.
+  self.state.last_check=self.state.last_check.min(now().saturating_sub(CHECK_INTERVAL).saturating_add(5000));let _=self.save();
+ }
  pub fn failed_retry(&mut self){self.state.failures=self.state.failures.saturating_add(1);self.state.backoff_until=now()+(60_000u64<<self.state.failures.saturating_sub(1).min(10)).min(MAX_BACKOFF);let _=self.save();}
  pub fn retry_delay(&self)->u64{self.state.last_check.saturating_add(CHECK_INTERVAL).max(self.state.backoff_until).saturating_sub(now()).max(1000)}
  fn success(&mut self)->R<()>{self.state.failures=0;self.state.backoff_until=0;self.save()}
- pub fn diagnostic(&self,outcome:&str,budget:u64){let _=atomic(&self.root.join("check-outcome.json"),&serde_json::to_vec(&json!({"result":outcome,"budget":budget,"resumedBytes":self.resumed_bytes})).unwrap_or_default());}
+ pub fn diagnostic(&self,outcome:&str,budget:u64){
+  let resumed=self.accepted_offsets.values().copied().fold(0u64,u64::saturating_add);
+  let _=atomic(&self.root.join("check-outcome.json"),&serde_json::to_vec(&json!({"result":outcome,"budget":budget,"resumedBytes":resumed,"acceptedRanges":self.accepted_offsets,"resumeRelease":self.resume_target})).unwrap_or_default());
+ }
  fn save(&mut self)->R<()>{atomic(&self.root.join("state.json"),&serde_json::to_vec(&self.state).map_err(err)?)}
  pub fn begin_boot(&mut self)->R<Boot>{
   if let Some(p)=self.state.pending.clone(){
@@ -202,7 +214,7 @@ impl Store{
  }
  pub fn check(&mut self,generation:&AtomicU64,ticket:u64)->R<&'static str>{
   let active=||{if generation.load(Ordering::Acquire)!=ticket||ticket%2==0{Err("background-cancelled".to_string())}else{Ok(())}};
-  self.resumed_bytes=0;active()?; if self.state.pending.is_some(){return Ok("pending-boot")}
+  active()?; if self.state.pending.is_some(){return Ok("pending-boot")}
   let t=now();if t.saturating_sub(self.state.last_check)<CHECK_INTERVAL{return Ok("throttled")}if t<self.state.backoff_until{return Ok("backoff")}
   self.state.last_check=t;self.save()?; // Persist prior to all network/error outcomes.
   let agent=ureq::AgentBuilder::new().redirects(0).timeout_connect(Duration::from_secs(8)).timeout_read(Duration::from_secs(12)).timeout_write(Duration::from_secs(8)).build();
@@ -211,6 +223,9 @@ impl Store{
   if r.status()!=200{return Err("manifest-http".into())}let etag=r.header("etag").filter(|x|x.len()<=256).map(str::to_string);
   let raw=read_bounded(r.into_reader(),MAX_MANIFEST,&active)?;
   let m=manifest(&raw,PIN,KEY)?;
+  if self.resume_target.as_deref()!=Some(m.release_id.as_str()){
+   self.resume_target=Some(m.release_id.clone());self.accepted_offsets.clear();
+  }
   if m.expires_at.as_ref().is_some_and(|s|utc(s).unwrap_or(0)<=t as i64)||m.build_number<self.state.floor{return Ok("gated")}
   let bucket=Sha256::digest(format!("{}:{}",self.state.install_id,m.release_id).as_bytes());
   if u32::from_be_bytes(bucket[..4].try_into().unwrap())%100>=m.rollout.percent as u32{return Ok("rollout")}
@@ -227,13 +242,19 @@ impl Store{
   for f in &m.files{if !seen.insert(f.sha256.clone()){continue}active()?;let path=self.root.join("objects").join(&f.sha256);
    if verify_file(&path,f,&active).is_ok(){continue}active()?;
    if let Some(p)=candidates.get(&f.sha256){if copy_verified(p,&path,f,&active).is_ok(){continue}}active()?;
-   let partial=self.root.join("objects").join(format!("{}.partial",f.sha256));let resumed=partial_size(&partial,f.size_bytes)?;self.resumed_bytes=self.resumed_bytes.checked_add(resumed).ok_or("storage-overflow")?;delta=delta.checked_add(f.size_bytes-resumed).ok_or("storage-overflow")?;missing.push(f);
+   let partial=self.root.join("objects").join(format!("{}.partial",f.sha256));let resumed=partial_size(&partial,f.size_bytes)?;delta=delta.checked_add(f.size_bytes-resumed).ok_or("storage-overflow")?;missing.push(f);
   }
   let slots=self.root.join("slots");
   for entry in fs::read_dir(&slots).map_err(err)? {let entry=entry.map_err(err)?;if entry.file_name().to_string_lossy().starts_with(".incoming-")&&entry.file_type().map_err(err)?.is_dir(){let _=fs::remove_dir_all(entry.path());}}
   let needed=delta.checked_add(m.total_size_bytes).and_then(|n|n.checked_add(DISK_RESERVE)).ok_or("storage-overflow")?;
   if fs2::available_space(&self.root).map_err(err)?<needed{return Ok("deferred-storage")}
-  for f in missing{active()?;fetch_object(&agent,&self.root.join("objects"),f,&active)?;}
+  for f in missing{
+   active()?;let accepted=self.accepted_offsets.entry(f.sha256.clone()).or_insert(0);
+   if let Err(e)=fetch_object(&agent,&self.root.join("objects"),f,&active,accepted){
+    if e=="object-hash"||e=="partial-shape"{*accepted=0;}
+    return Err(e);
+   }
+  }
   active()?;
   let dir=self.root.join("slots").join(&m.release_id);
   if dir.exists()&&checked_slot(&self.root,&m.release_id).is_err(){

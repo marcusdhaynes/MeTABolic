@@ -75,7 +75,7 @@ jq -e --argjson b "$(jq .priorBuild "$E")" '.current==null and .floor==$b' "$ROO
 python3 - "$ROOT" "$E" <<'PY'
 import sys,pathlib,json,hashlib
 root=pathlib.Path(sys.argv[1]);e=json.load(open(sys.argv[2]));sha=lambda b:hashlib.sha256(b).hexdigest()
-f=list(root.glob('factory-*'));assert len(f)==1 and f[0].is_dir()
+f=[p for p in root.glob('factory-*') if p.is_dir()];assert len(f)==1
 assert sha((f[0]/'bundled-release.json').read_bytes())==e['priorRawSha']
 for x in e['priorFiles']:
  b=(f[0]/x['path']).read_bytes();assert len(b)==x['sizeBytes'] and sha(b)==x['sha256']
@@ -122,12 +122,12 @@ for i in $(seq 1 300); do
   if [ -f "$ROOT/check-outcome.json" ]; then
     result="$(jq -r .result "$ROOT/check-outcome.json")"; cap="$(jq -r .budget "$ROOT/check-outcome.json")"
     echo "Actual native outcome $result, native selected budget $cap bytes, pinned missing body bytes $DELTA"
-    case "$result" in staged) if jq -e --arg r "$TARGET" '.pending.id==$r and .pending.booted==false' "$ROOT/state.json" >/dev/null; then break; fi;; background-cancelled|throttled|backoff|manifest-transport) xdotool windowactivate --sync "$WID";; *) echo 'Native safely stopped; no cap override'; exit 1;; esac
+    case "$result" in staged) if jq -e --arg r "$TARGET" '.pending.id==$r and .pending.booted==false' "$ROOT/state.json" >/dev/null; then break; fi;; background-cancelled|throttled|backoff|manifest-transport) :;; *) echo 'Native safely stopped; no cap override'; exit 1;; esac
   fi
   sleep 1
 done
 jq -e --arg r "$TARGET" --arg i "$INSTALL" '.pending.id==$r and .pending.booted==false and .install_id==$i' "$ROOT/state.json"
-jq -e --argjson saved "$SAVED" '.result=="staged" and .resumedBytes >= $saved' "$ROOT/check-outcome.json"
+jq -e --argjson saved "$SAVED" --arg digest "$LARGE_DIGEST" --arg id "$TARGET" '.result=="staged" and .resumeRelease==$id and .acceptedRanges[$digest] >= $saved' "$ROOT/check-outcome.json"
 test ! -e "$PART"
 python3 - "$ROOT" "$E" <<'PY'
 import sys,pathlib,json,hashlib
