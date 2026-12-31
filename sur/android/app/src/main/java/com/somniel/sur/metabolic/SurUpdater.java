@@ -89,6 +89,20 @@ public final class SurUpdater {
     }catch(Exception invalid){return null;}
   }
   public Boot beginBoot(){synchronized(STATE){
+    // A newly installed, permanently signed shell can carry a newer exact
+    // authenticated factory. Prefer that factory immediately over an older
+    // committed/pending slot, preserving the previous healthy slot and
+    // user origin/storage. Never downgrade a newer installed content floor.
+    int currentFloor=p.getInt("buildNumber",BuildConfig.BUNDLED_BUILD);
+    int pendingFloor=p.contains("provisional")?p.getInt("pendingBuild",0):0;
+    if(BuildConfig.BUNDLED_BUILD>currentFloor&&BuildConfig.BUNDLED_BUILD>=pendingFloor){
+      String old=p.getString("current",null);
+      SharedPreferences.Editor edit=p.edit().putString("current",BuildConfig.BUNDLED_RELEASE_ID).putInt("buildNumber",BuildConfig.BUNDLED_BUILD)
+        .remove("provisional").remove("provisionalBooted").remove("provisionalAttempts").remove("pendingBuild")
+        .remove("etag").remove("lastCheck").remove("backoffUntil").remove("failures");
+      if(old!=null&&verifiedSlot(old)!=null)edit.putString("previous",old).putInt("previousBuild",currentFloor);
+      if(edit.commit())return new Boot(BuildConfig.BUNDLED_RELEASE_ID,null,false);
+    }
     String pending=p.getString("provisional",null);
     if(pending!=null){
       File slot=verifiedSlot(pending);

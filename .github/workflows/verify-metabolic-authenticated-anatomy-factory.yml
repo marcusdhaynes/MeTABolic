@@ -1,7 +1,7 @@
-name: Held MeTABolic same-cert authenticated full anatomy Android factory
+name: Held MeTABolic exact current signed factory same-cert Android replacement
 on:
   push:
-    branches: [verify/metabolic-android-authenticated-anatomy-factory]
+    branches: [verify/metabolic-android-current-signed-factory]
 permissions:
   contents: read
 jobs:
@@ -18,12 +18,12 @@ jobs:
           git diff --exit-code 50bf540558b8f17d9e662dd463b6bf4a2242413e HEAD -- public sur/android/app/src/main server.mjs ':!sur/android/app/src/main/java/com/somniel/sur/metabolic/SurUpdater.java' ':!sur/android/app/src/main/java/com/somniel/sur/metabolic/MainActivity.java'
           python3 - <<'PY'
           import subprocess
-          expected={'.github/workflows/verify-metabolic-authenticated-anatomy-factory.yml','sur/android/app/src/main/java/com/somniel/sur/metabolic/MainActivity.java','sur/android/app/src/main/java/com/somniel/sur/metabolic/SurUpdater.java','sur/tests/android-production-acceptance.sh'}
-          actual=set(subprocess.check_output(['git','diff','--name-only','ffafa2227a498c533f08ea7e773bd9374e2a56d7','HEAD'],text=True).splitlines())
+          expected={'.github/workflows/verify-metabolic-authenticated-anatomy-factory.yml','sur/android/app/src/main/java/com/somniel/sur/metabolic/SurUpdater.java','sur/tests/android-production-acceptance.sh','sur/tools/prepare-current-native-factory.mjs','sur/tools/prepare-older-committed-fixture.mjs','sur/CURRENT-FACTORY-PIN.json'}
+          actual=set(subprocess.check_output(['git','diff','--name-only','7096a0cae2c352a1b3787b4d75512d822c18efe4','HEAD'],text=True).splitlines())
           assert actual==expected,(actual,expected)
           PY
           node --test test/native-oauth.test.mjs test/somniel-callback.test.mjs test/auth-recovery.test.mjs sur/tests/sur.test.mjs sur/tests/health-shim.test.mjs
-          node sur/tools/prepare-authenticated-native-factory.mjs
+          node sur/tools/prepare-current-native-factory.mjs "$(jq -r .releaseId sur/CURRENT-FACTORY-PIN.json)" "$(jq -r .manifestSha256 sur/CURRENT-FACTORY-PIN.json)" "$(jq -r .sourceSha sur/CURRENT-FACTORY-PIN.json)"
           tar -czf sur/dist/sur-bundle.tar.gz -C sur/dist/bundle .
       - name: Require exactly existing public app-specific content pin
         env:
@@ -58,7 +58,7 @@ jobs:
               assert names=={'assets/www/'+f['path'] for f in m['files']}
               for f in m['files']:
                   b=z.read('assets/www/'+f['path']);assert len(b)==f['sizeBytes'] and hashlib.sha256(b).hexdigest()==f['sha256']
-          print('PASS actual signed APK contains exactly all51 authenticated factory files including 3D assets')
+          print('PASS actual signed APK contains every exact latest authenticated factory file including original 3D assets')
           PY
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort | tail -1)
           B=$("$AAPT" dump badging "$APK" | head -1); echo "$B"
@@ -69,7 +69,7 @@ jobs:
           sha256sum "$APK"; stat -c '%s bytes' "$APK"
       - uses: actions/upload-artifact@v4
         with:
-          name: MeTABolic-full-anatomy-authenticated-factory-UNQUALIFIED-held
+          name: MeTABolic-current-signed-factory-UNQUALIFIED-held
           path: sur/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
 
@@ -86,7 +86,7 @@ jobs:
         with: {fetch-depth: 0, persist-credentials: false}
       - uses: actions/download-artifact@v4
         with:
-          name: MeTABolic-full-anatomy-authenticated-factory-UNQUALIFIED-held
+          name: MeTABolic-current-signed-factory-UNQUALIFIED-held
           path: held
       - name: Prepare exact legacy and current same-certificate predecessors
         run: |
@@ -107,18 +107,23 @@ jobs:
           trap 'rm -f "$RUNNER_TEMP/sur-release.p12"' EXIT
           base64 --decode .github/signing/metabolic-release.p12.enc.b64 | openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:SUR_STORE_PASSWORD > "$RUNNER_TEMP/sur-release.p12"
           export SUR_KEYSTORE="$RUNNER_TEMP/sur-release.p12"
+          export SUR_OLDER_COMMITTED_FIXTURE="$RUNNER_TEMP/older-committed-assets"
+          node sur/tools/prepare-older-committed-fixture.mjs "$SUR_OLDER_COMMITTED_FIXTURE"
           bash sur/tests/android-production-acceptance.sh prepare held/app-release.apk "$RUNNER_TEMP/metabolic-v360.apk" "$RUNNER_TEMP/fixture.apk"
-      - name: Pin exact live production manifest
+      - name: Confirm exact immutable current factory archive and fixture identity
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error --retry 3 https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.json -o "$RUNNER_TEMP/live.json"
-          echo "PRODUCTION_RELEASE_ID=$(jq -r .releaseId "$RUNNER_TEMP/live.json")" >> "$GITHUB_ENV"
+          id="$(jq -r .releaseId sur/CURRENT-FACTORY-PIN.json)"
+          curl --fail --silent --show-error --retry 3 "https://marcusdhaynes.github.io/MeTABolic/sur-v2/releases/$id.json" -o "$RUNNER_TEMP/live.json"
+          echo "$(jq -r .manifestSha256 sur/CURRENT-FACTORY-PIN.json)  $RUNNER_TEMP/live.json" | sha256sum -c -
+          echo "PRODUCTION_RELEASE_ID=$id" >> "$GITHUB_ENV"
           echo "PRODUCTION_MANIFEST_SHA256=$(sha256sum "$RUNNER_TEMP/live.json" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+          echo "SUR_FACTORY_CURRENT_ONLY=1" >> "$GITHUB_ENV"
           echo "SUR_PREVIOUS_APK=$RUNNER_TEMP/metabolic-v200435.apk" >> "$GITHUB_ENV"
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Actual exact signed APK upgrades and metered unplugged interrupted-download recovery
+      - name: Actual exact current-factory same-signer upgrades from 200435 factory and committed historical slot, offline retained data
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: ${{ matrix.api }}

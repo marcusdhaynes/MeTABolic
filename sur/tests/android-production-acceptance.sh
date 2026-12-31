@@ -108,6 +108,40 @@ public final class Acceptance extends Instrumentation {
  private void progress(String phase){Bundle b=new Bundle();b.putString("stream","\nSUR TEST "+phase+"\n");sendStatus(1,b);}
  @Override public void onStart(){Bundle result=new Bundle();Activity a=null;try{
   String mode=args.getString("mode",""); Context c=getTargetContext();
+  if(mode.equals("seed-older-committed")){
+    byte[] raw;try(java.io.InputStream in=getContext().getAssets().open("prior/manifest.json")){raw=in.readAllBytes();}
+    org.json.JSONObject m=new org.json.JSONObject(new String(raw,java.nio.charset.StandardCharsets.UTF_8));
+    String id=m.getString("releaseId");require(id.equals("metabolic-2595e1d50cd4b9b9-1000379"),"wrong historical release");
+    Class<?> u=Class.forName("com.somniel.sur.metabolic.SurUpdater");
+    java.lang.reflect.Method pin=u.getDeclaredMethod("verify",org.json.JSONObject.class),valid=u.getDeclaredMethod("valid",org.json.JSONObject.class);
+    pin.setAccessible(true);valid.setAccessible(true);require(Boolean.TRUE.equals(pin.invoke(null,m))&&Boolean.TRUE.equals(valid.invoke(null,m)),"previous native refused signed historical manifest");
+    java.io.File slot=new java.io.File(c.getFilesDir(),"sur-v2/slots/"+id);require(slot.mkdirs(),"expected empty disposable historical slot");
+    org.json.JSONArray files=m.getJSONArray("files");
+    for(int j=0;j<files.length();j++){
+      org.json.JSONObject f=files.getJSONObject(j);java.io.File dst=new java.io.File(slot,f.getString("path"));
+      require(dst.getCanonicalPath().startsWith(slot.getCanonicalPath()+java.io.File.separator),"historical path escape");dst.getParentFile().mkdirs();
+      byte[] bytes;try(java.io.InputStream in=getContext().getAssets().open("prior/objects/"+f.getString("sha256"))){bytes=in.readAllBytes();}
+      require(bytes.length==f.getLong("sizeBytes"),"historical object size");
+      StringBuilder hash=new StringBuilder();for(byte v:java.security.MessageDigest.getInstance("SHA-256").digest(bytes))hash.append(String.format(java.util.Locale.ROOT,"%02x",v&255));
+      require(hash.toString().equals(f.getString("sha256")),"historical object SHA");
+      java.nio.file.Files.write(dst.toPath(),bytes);
+    }
+    java.nio.file.Files.write(new java.io.File(slot,".sur-manifest.json").toPath(),raw);java.nio.file.Files.write(new java.io.File(slot,".complete").toPath(),new byte[0]);
+    require(c.getSharedPreferences("sur-v2",0).edit().putString("provisional",id).putInt("pendingBuild",m.getInt("buildNumber")).remove("provisionalBooted").commit(),"historical pending fixture");
+    result.putString("stream","\nPASS SUR ACCEPTANCE "+mode+"\n");finish(Activity.RESULT_OK,result);return;
+  }
+  if(mode.equals("boot-older-committed")){
+    String expected="metabolic-2595e1d50cd4b9b9-1000379";
+    Intent intent=c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());require(intent!=null,"no previous app launch");intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    Activity previous=startActivitySync(intent);WebView[] holder={null};
+    for(int i=0;i<30&&holder[0]==null;i++){runOnMainSync(()->holder[0]=find(previous.getWindow().getDecorView()));Thread.sleep(500);}
+    require(holder[0]!=null,"previous app WebView missing");waitJS(holder[0],"document.documentElement.dataset.appReady==='true'&&document.documentElement.dataset.surReleaseId==="+org.json.JSONObject.quote(expected),"old installed app didn't render historical signed slot");
+    android.content.SharedPreferences p=c.getSharedPreferences("sur-v2",0);
+    for(int i=0;i<40&&(!expected.equals(p.getString("current",""))||p.contains("provisional"));i++)Thread.sleep(500);
+    require(expected.equals(p.getString("current",""))&&!p.contains("provisional"),"old installed app didn't health commit historical signed slot");
+    retained(holder[0],"sur-old");diaryVisible(holder[0],"sur-old");
+    result.putString("stream","\nPASS SUR ACCEPTANCE "+mode+"\n");finish(Activity.RESULT_OK,result);return;
+  }
   if(mode.equals("policy-offline")){
     Class<?> u=Class.forName("com.somniel.sur.metabolic.SurUpdater");
     Object o=u.getConstructor(Context.class).newInstance(c);
@@ -324,6 +358,14 @@ public final class Acceptance extends Instrumentation {
   progress(mode+" waiting for app-ready");
   waitJS(web,"location.origin==='https://localhost'&&document.documentElement.dataset.appReady==='true'","trusted bundled app did not become ready");
   progress(mode+" app-ready");
+  String expectedFactory=args.getString("expectedFactory","");
+  if(mode.equals("sur-upgrade")&&!expectedFactory.isEmpty()){
+    checkJS(web,"document.documentElement.dataset.surReleaseId==="+org.json.JSONObject.quote(expectedFactory),"new exact current signed factory must render on first reopen");
+    require(expectedFactory.equals(c.getSharedPreferences("sur-v2",0).getString("current","")),"new current factory was not immediately selected");
+    startJS(web,"window.__legacyGuard=false;fetch('https://api.github.com/repos/marcusdhaynes/MeTABolic/releases?per_page=30').then(r=>r.json()).then(v=>window.__legacyGuard=Array.isArray(v)&&v.length===0&&!document.getElementById('somniel-update-ribbon')&&!document.getElementById('somniel-updates')).catch(()=>window.__legacyGuard=false)","legacy APK guard");
+    waitJS(web,"window.__legacyGuard===true","new current factory offered a legacy APK update");
+    progress("same-signer installed current signed factory rendered immediately; legacy APK update suppressed");
+  }
   progress(mode+" bridge diagnostic "+readJS(web,"JSON.stringify({origin:location.origin,path:location.pathname,marker:document.documentElement.dataset.surReleaseId||null,native:window.Capacitor?.isNativePlatform?.()===true,health:!!window.Capacitor?.Plugins?.Health,transport:!!window.SurHealthMessage,controller:navigator.serviceWorker?.controller?.scriptURL||null})",mode+" bridge diagnostic"));
   if(mode.equals("seed")||mode.equals("sur-seed")){
     require(c.getSharedPreferences("sur",0).edit().putString("legacy-fixture","keep-legacy-pref").commit(),"legacy synthetic pref seed failed");
@@ -398,7 +440,12 @@ JAVA
 javac -source 8 -target 8 -classpath "$jar" -d "$fixture/classes" "$fixture/Acceptance.java"
 (cd "$fixture/classes" && jar cf "$fixture/classes.jar" .)
 "$tools/d8" --min-api 26 --lib "$jar" --output "$fixture/dex" "$fixture/classes.jar"
-"$tools/aapt2" link -o "$fixture/fixture.apk" --manifest "$fixture/AndroidManifest.xml" -I "$jar"
+extra_assets=()
+if [ -n "${SUR_OLDER_COMMITTED_FIXTURE:-}" ]; then
+  test -f "$SUR_OLDER_COMMITTED_FIXTURE/prior/manifest.json"
+  extra_assets=(-A "$SUR_OLDER_COMMITTED_FIXTURE")
+fi
+"$tools/aapt2" link -o "$fixture/fixture.apk" --manifest "$fixture/AndroidManifest.xml" -I "$jar" "${extra_assets[@]}"
 (cd "$fixture/dex" && zip -q "$fixture/fixture.apk" classes.dex)
 "$tools/zipalign" -f -p 4 "$fixture/fixture.apk" "$fixture/aligned.apk"
 export SUR_KEY_PASSWORD="${SUR_KEY_PASSWORD:-$SUR_STORE_PASSWORD}"
@@ -429,6 +476,8 @@ probe(){
   case "$1" in metered|unmetered|unmetered-unplugged|unmetered-charging|production-partial|production-stage) ;; *) assert_offline;; esac
   if [ "$1" = upgrade ]; then
     adb shell am instrument -w -e mode "$1" -e legacyDigest "$legacy_digest" -e legacyMarker "$legacy_marker" "$runner" | tee "$fixture/$1.log"
+  elif [ "$1" = sur-upgrade ] && [ "${SUR_FACTORY_CURRENT_ONLY:-0}" = 1 ]; then
+    adb shell am instrument -w -e mode "$1" -e expectedFactory "$PRODUCTION_RELEASE_ID" "$runner" | tee "$fixture/$1.log"
   elif [ "$1" = policy-offline ]; then
     adb shell am instrument -w -e mode "$1" "$runner" | tee "$fixture/$1.log"
   elif [[ "$1" == production-* ]]; then
@@ -494,6 +543,28 @@ if [ -n "${SUR_PREVIOUS_APK:-}" ]; then
   # Production staging and offline retention below now use the actual
   # previous native SUR install, not the older Capacitor-only baseline.
   native_predecessor=true
+  if [ "${SUR_FACTORY_CURRENT_ONLY:-0}" = 1 ]; then
+    adb shell am force-stop "$pkg"
+    probe sur-upgrade
+    # Also exercise a genuine previously health-committed older signed slot
+    # in the exact released predecessor, then install the one current shell.
+    adb uninstall "$pkg"
+    adb install "$previous"
+    probe sur-seed
+    probe seed-older-committed
+    adb shell am force-stop "$pkg"
+    probe boot-older-committed
+    before=$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p'|head -1|tr -d '\r')
+    adb shell am force-stop "$pkg"
+    adb install -r "$candidate"
+    after=$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p'|head -1|tr -d '\r')
+    test -n "$before" && test "$before" = "$after"
+    probe sur-upgrade
+    adb shell am force-stop "$pkg"
+    probe sur-upgrade
+    echo "PASS exact current signed factory first startup on same-signer 200435 upgrade, including prior healthy committed slot, original user data and no legacy APK prompt; offline restart retained"
+    exit 0
+  fi
 fi
 else
 probe policy-offline
