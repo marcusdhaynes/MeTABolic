@@ -1,0 +1,80 @@
+name: Held MeTABolic current authenticated Windows factory same-path migration
+on:
+  push:
+    branches: [verify/metabolic-windows-current-factory]
+permissions:
+  contents: read
+jobs:
+  input:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with: {node-version: '24'}
+      - name: Require exact review-only native migration and immutable signed content
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          expected={'.github/workflows/verify-metabolic-windows-current-factory.yml','sur/desktop-tauri/src-tauri/src/main.rs','sur/desktop-tauri/src-tauri/src/sur_v2.rs','sur/desktop/verify-genuine-v2-windows-page.mjs','sur/desktop/verify-current-factory-windows.ps1','sur/tools/prepare-current-native-factory.mjs','sur/tools/prepare-older-committed-fixture.mjs'}
+          actual=set(subprocess.check_output(['git','diff','--name-only','57e8f6beea88c7e6e27c023a465fd02ca54e96d8','HEAD'],text=True).splitlines());assert actual==expected,(actual,expected)
+          PY
+          node sur/tools/prepare-current-native-factory.mjs metabolic-8958004233172233-1000402 c92a6f9f12b691af362cfa606c9a234837c83364a3ab54138500bb096c8c395f 1d7a31f7dc9d2e6dbcffde1f73e4da419c5249b4
+          tar -czf sur/dist/sur-bundle.tar.gz -C sur/dist/bundle .
+          mkdir -p held/previous held/new
+          cp sur/dist/bundle/bundled-release.json held/new/
+          node sur/tools/prepare-older-committed-fixture.mjs held
+          curl -fsSL --retry 3 --max-time 120 --max-filesize 44998656 https://github.com/marcusdhaynes/MeTABolic/releases/download/windows-sur-v2-genuine-1000371-1000376-7448a3b/MeTABolic-windows-x64-unsigned-portable.exe -o held/previous/MeTABolic.exe
+          echo 'fa656b31bee20a264e2ba97eba89f6e0ce1f88b936cc2003a5311ba57120fa2b  held/previous/MeTABolic.exe' | sha256sum -c -
+          test "$(stat -c %s held/previous/MeTABolic.exe)" = 44998656
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: exact-final-factory, path: sur/dist/sur-bundle.tar.gz, if-no-files-found: error}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: exact-previous-and-history-evidence, path: held, if-no-files-found: error}
+  build:
+    needs: input
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with: {node-version: '24'}
+      - uses: actions/download-artifact@v4
+        with: {name: exact-final-factory, path: sur/dist}
+      - name: Build exact current factory and run native security tests
+        shell: bash
+        run: |
+          bash sur/desktop/build-desktop.sh
+          cargo test --release --manifest-path sur/desktop-tauri/src-tauri/Cargo.toml -- --nocapture
+      - name: Verify held exact unsigned native identity
+        shell: pwsh
+        run: |
+          $p='sur/desktop/dist/MeTABolic-windows-x64-unsigned-portable.exe'
+          Get-FileHash $p -Algorithm SHA256
+          (Get-Item $p).Length
+          $s=Get-AuthenticodeSignature $p
+          if($s.Status -ne 'NotSigned'){throw "Unexpected native signature status $($s.Status)"}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: exact-final-windows-unsigned-HELD, path: sur/desktop/dist/MeTABolic-windows-x64-unsigned-portable.exe, if-no-files-found: error}
+  actual:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [factory, committed]
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with: {node-version: '24'}
+      - uses: actions/download-artifact@v4
+        with: {name: exact-previous-and-history-evidence, path: held}
+      - uses: actions/download-artifact@v4
+        with: {name: exact-final-windows-unsigned-HELD, path: held/new}
+      - name: Actual published old EXE same-path offline replacement with default persistent profile
+        shell: pwsh
+        run: ./sur/desktop/verify-current-factory-windows.ps1 -Scenario '${{ matrix.scenario }}'

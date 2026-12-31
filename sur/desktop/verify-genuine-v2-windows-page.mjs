@@ -10,8 +10,8 @@ async function evaluate(expression){return new Promise((ok,no)=>{const id=Math.f
  ws.send(JSON.stringify({id,method:'Runtime.evaluate',params:{expression,returnByValue:true,awaitPromise:true}}));
 });}
 try{
- const r=await evaluate('({path:location.href,ready:document.documentElement.dataset.appReady,layout:document.querySelector("#main")?.getBoundingClientRect().height,visible:document.visibilityState,source:document.querySelector("meta[name=metabolic-build]")?.content,theme:document.documentElement.dataset.theme})');
- if(r.path!=='http://sur.localhost/index.html'||r.ready!=='true'||r.layout<=0||r.visible!=='visible'||r.source!==source)throw Error('real layout / source not ready '+JSON.stringify(r));
+ const r=await evaluate('({path:location.href,ready:document.documentElement.dataset.appReady,layout:document.querySelector("#main")?.getBoundingClientRect().height,visible:document.visibilityState,source:document.querySelector("meta[name=metabolic-build]")?.content,theme:document.documentElement.dataset.theme,legacyPrompt:!!document.getElementById("somniel-update-ribbon")||!!document.getElementById("somniel-updates")})');
+ if(r.path!=='http://sur.localhost/index.html'||r.ready!=='true'||r.layout<=0||r.visible!=='visible'||r.source!==source||r.legacyPrompt)throw Error('real layout / source not ready '+JSON.stringify(r));
  if(mode==='seed'){
   await evaluate('(()=>{let p=JSON.parse(localStorage.getItem("metabolic-v1")||"{}");p.target=2100;p.theme="calm";localStorage.setItem("metabolic-v1",JSON.stringify(p));localStorage.setItem("__metabolic_v2_ci_marker","synthetic-unchanged")})()');
   await evaluate(`new Promise((ok,no)=>{const req=indexedDB.open("metabolic-native-ci-synthetic",1);req.onupgradeneeded=()=>req.result.createObjectStore("entries");req.onerror=no;req.onsuccess=()=>{const db=req.result,t=db.transaction("entries","readwrite");t.objectStore("entries").put("synthetic-retained","receipt");t.oncomplete=()=>{db.close();ok(true)};t.onerror=no}})`);

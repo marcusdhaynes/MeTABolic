@@ -157,19 +157,45 @@ fn checked_slot(root:&Path,id:&str)->R<(PathBuf,Manifest)>{
 fn boot(dir:PathBuf,m:Manifest,attempt:u8)->Boot{Boot{root:dir,id:m.release_id,provisional:attempt>0,attempt,timeout:m.health.timeout_ms,files:Some(m.files.into_iter().map(|f|(f.path.clone(),f)).collect())}}
 pub struct Store{root:PathBuf,factory:PathBuf,factory_id:String,factory_files:BTreeMap<String,FileSpec>,state:State,_lock:fs::File,resume_target:Option<String>,accepted_offsets:BTreeMap<String,u64>}
 pub fn factory_spec(path:String,b:&[u8])->FileSpec{FileSpec{path,kind:"interface".into(),sha256:digest(b),size_bytes:b.len() as u64}}
-pub fn factory_file_matches(path:&Path,s:&FileSpec)->bool{read_verified(path,s).is_ok()}
+pub fn factory_spec_reader(path:String,reader:impl Read)->R<FileSpec>{
+ let (size_bytes,sha256)=hash_reader(reader,&||Ok(()))?;
+ Ok(FileSpec{path,kind:"interface".into(),sha256,size_bytes})
+}
+pub fn factory_spec_size(s:&FileSpec)->u64{s.size_bytes}
+pub fn factory_file_matches(path:&Path,s:&FileSpec)->bool{verify_file(path,s,&||Ok(())).is_ok()}
+fn factory_can_promote(build:u64,id:&str,state:&State)->bool{
+ build>state.floor&&state.pending.as_ref().map_or(true,|x|build>=x.build)&&!state.quarantine.contains(id)
+}
 impl Store{
  pub fn open(root:PathBuf,factory:PathBuf,factory_files:BTreeMap<String,FileSpec>)->R<Self>{
   fs::create_dir_all(root.join("slots")).map_err(err)?;fs::create_dir_all(root.join("objects")).map_err(err)?;
   let lock=fs::OpenOptions::new().read(true).write(true).create(true).open(root.join("lock")).map_err(err)?;
   fs2::FileExt::try_lock_exclusive(&lock).map_err(|_|"another desktop instance is open".to_string())?;
   let p=root.join("state.json");
-  let factory_meta:Value=serde_json::from_slice(&fs::read(factory.join("bundled-release.json")).map_err(err)?).map_err(err)?;
-  let factory_id=factory_meta["releaseId"].as_str().filter(|s|safe_id(s)).ok_or("factory-id")?.to_string();
-  let floor=factory_meta["buildNumber"].as_u64().unwrap_or(0);
+  let factory_raw=read_bounded(fs::File::open(factory.join("bundled-release.json")).map_err(err)?,MAX_MANIFEST,&||Ok(()))?;
+  // Independently authenticate the embedded content and exact inventory. A
+  // new shell may be unsigned as a desktop executable; content trust remains
+  // the pinned app-specific ECDSA manifest and matching embedded file bytes.
+  let factory_meta=manifest(&factory_raw,PIN,KEY)?;
+  if factory_files.len()!=factory_meta.files.len()+1||!factory_files.contains_key("bundled-release.json"){return Err("factory-inventory".into())}
+  for f in &factory_meta.files{
+   let exact=factory_files.get(&f.path).filter(|x|x.sha256==f.sha256&&x.size_bytes==f.size_bytes).ok_or("factory-spec")?;
+   verify_file(&factory.join(&f.path),exact,&||Ok(()))?;
+  }
+  let factory_id=factory_meta.release_id;
+  let floor=factory_meta.build_number;
   let state=if p.exists(){serde_json::from_slice::<State>(&read_bounded(fs::File::open(&p).map_err(err)?,MAX_MANIFEST,&||Ok(()))?).map_err(err)?}else{State{current:None,previous:None,floor,pending:None,last_check:0,etag:None,install_id:nonce()?,quarantine:BTreeSet::new(),failures:0,backoff_until:0}};
   if !safe_id(&state.install_id)||state.current.as_deref().is_some_and(|s|!safe_id(s))||state.previous.as_deref().is_some_and(|s|!safe_id(s))||state.pending.as_ref().is_some_and(|x|!safe_id(&x.id)){return Err("state-policy".into())}
-  let mut s=Self{root,factory,factory_id,factory_files,state,_lock:lock,resume_target:None,accepted_offsets:BTreeMap::new()};if !p.exists(){s.save()?}Ok(s)
+  let mut s=Self{root,factory,factory_id,factory_files,state,_lock:lock,resume_target:None,accepted_offsets:BTreeMap::new()};
+  // Preserve an actual newer installed/pending floor and confirmed quarantine.
+  // On an authenticated native replacement whose factory is strictly newer,
+  // switch immediately to the exact factory, keep a healthy older slot as
+  // rollback evidence, retain all browser/user data and the installation ID.
+  if factory_can_promote(floor,&s.factory_id,&s.state){
+   if let Some(id)=s.state.current.as_deref(){if id!=s.factory_id&&checked_slot(&s.root,id).is_ok(){s.state.previous=Some(id.to_owned());}}
+   s.state.current=Some(s.factory_id.clone());s.state.floor=floor;s.state.pending=None;s.state.last_check=0;s.state.etag=None;s.state.failures=0;s.state.backoff_until=0;s.save()?;
+  }else if !p.exists(){s.save()?}
+  Ok(s)
  }
  pub fn cancelled_retry(&mut self){
   // Incomplete foreground work is not a successful check. A brief debounce
@@ -197,7 +223,11 @@ impl Store{
    }}}
    self.rollback_pending(&p.id)?;
   }
-  if let Some(id)=self.state.current.clone(){if let Ok((dir,m))=checked_slot(&self.root,&id){return Ok(boot(dir,m,0))}self.state.current=None;self.state.etag=None;self.save()?;}
+  if let Some(id)=self.state.current.clone(){
+   if id==self.factory_id{return Ok(Boot{root:self.factory.clone(),id:self.factory_id.clone(),provisional:false,attempt:0,timeout:8000,files:Some(self.factory_files.clone())})}
+   if let Ok((dir,m))=checked_slot(&self.root,&id){return Ok(boot(dir,m,0))}
+   self.state.current=None;self.state.etag=None;self.save()?;
+  }
   if let Some(id)=self.state.previous.clone(){if let Ok((dir,m))=checked_slot(&self.root,&id){self.state.current=Some(id);self.state.etag=None;self.save()?;return Ok(boot(dir,m,0))}}
   Ok(Boot{root:self.factory.clone(),id:self.factory_id.clone(),provisional:false,attempt:0,timeout:8000,files:Some(self.factory_files.clone())})
  }
@@ -291,6 +321,18 @@ mod tests{
  #[test]fn paths(){for x in ["index.html","media/foo-1.jpg"]{assert!(safe_path(x),"{x}")}for x in ["../x","C:/x","foo/CON.txt","foo\\bar","foo/.complete","foo/a.","foo/%2e","sw.js","__sur_health/x","foo//x"]{assert!(!safe_path(x),"{x}")}}
  #[test]fn canonical_and_limit(){assert_eq!(canonical(&json!({"z":0,"a":[true,"x"]})).unwrap(),r#"{"a":[true,"x"],"z":0}"#);assert!(canonical(&json!(1.2)).is_err());assert!(read_bounded(&b"1234"[..],3,&||Ok(())).is_err());assert!(read_bounded(&b"123"[..],3,&||Err("cancel".into())).is_err());}
  #[test]fn authentic_live_manifest(){let raw=include_bytes!("../fixtures/production-current.json");let m=manifest(raw,PIN,KEY).unwrap();assert_eq!(m.build_number,1000352); let mut v:Value=serde_json::from_slice(raw).unwrap();v["buildNumber"]=json!(1000353);assert!(manifest(canonical(&v).unwrap().as_bytes(),PIN,KEY).is_err());assert!(manifest(raw,PIN,"somniel-sur-2026-1").is_err());}
+ #[test]fn embedded_factory_never_downgrades_or_overrides_quarantine(){
+  let mut state=State{current:Some("old".into()),previous:None,floor:10,pending:None,last_check:1,etag:None,install_id:"test".into(),quarantine:BTreeSet::new(),failures:0,backoff_until:0};
+  assert!(!factory_can_promote(9,"new",&state));assert!(!factory_can_promote(10,"new",&state));assert!(factory_can_promote(11,"new",&state));
+  state.pending=Some(Pending{id:"future".into(),build:12,booted:false,attempts:0});
+  assert!(!factory_can_promote(11,"new",&state));assert!(factory_can_promote(12,"new",&state));
+  state.quarantine.insert("new".into());assert!(!factory_can_promote(13,"new",&state));
+ }
+ #[test]fn embedded_object_stream_has_no_former_25_mib_policy_bound(){
+  let n=33*1024*1024u64;
+  let spec=factory_spec_reader("large.bin".into(),std::io::repeat(7).take(n)).unwrap();
+  assert_eq!(factory_spec_size(&spec),n);assert_eq!(spec.sha256.len(),64);
+ }
  #[test]fn verified_stream_copy_and_partial_prefix(){
    let root=std::env::temp_dir().join(format!("metabolic-sur-stream-{}",nonce().unwrap()));fs::create_dir(&root).unwrap();
    let src=root.join("source");let dst=root.join("target");let partial=root.join("part");
