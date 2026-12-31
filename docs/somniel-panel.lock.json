@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "repo": "marcusdhaynes/Somniel",
+  "path": "public/somniel-login/v1/panel.mjs",
+  "commit": "39e38f24ce453dd7721bb21c0ea08791e6b4234a",
+  "blobSha": "efc3e31bf4e39e5d5c11d12140351890f352f742",
+  "sourceSha256": "5d82246167d54596521ad9f87d3652451bfca0c7f7aa3696e18a3fea737462ac",
+  "version": "1.10.1",
+  "literalSha256": {
+    "PROVIDERS": "cee2f144674206981426c400218dd9fe635d7850770db0655456daec2824663c",
+    "TEMPLATE": "48e29571905d668a028dcb9dfcdcbad457bdaa0d3d0a66071540e933fb38e79f",
+    "CSS": "0a7fcb58c2ffc4314c9f14d17fa86a67a804dec94b57f238143ecf815f861fae",
+    "ART": "2b442f760130a32d2b1c9f61c9354a1c3ce28484f75fef23349c436c9abdcc81",
+    "ADAPTIVE_CSS": "fb5d07da3ac31755367211f5199ce316b6695d04cd9f36e7a4df649a6ca695b6",
+    "ACCOUNT_CSS": "2daad2e3acad2117df66fceff3823997bc16e8056274e4e129159096a7a1a4d3"
+  }
+}
