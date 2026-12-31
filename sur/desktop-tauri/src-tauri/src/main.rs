@@ -65,10 +65,32 @@ struct Runtime {
     nonce: String,
     generation: AtomicU64,
     checking: AtomicBool,
+    startup_checked: AtomicBool,
+    focus_seen: AtomicBool,
     health_started: AtomicBool,
     health_done: AtomicBool,
 }
 impl Runtime {
+    // One user-visible native startup is independently eligible. On Windows
+    // WebView2 focus can be assigned before Tauri registers its observer, and
+    // PageLoad Finished is also not a reliable main-window lifecycle event.
+    // This never polls after a successful or unchanged check.
+    fn visible_startup(self:&Arc<Self>,visible:bool){
+        if visible&&!self.boot.provisional&&!self.startup_checked.swap(true,Ordering::AcqRel){
+            self.focused(true);
+        }
+    }
+    fn observed_focus(self:&Arc<Self>,focused:bool,visible:bool){
+        if focused&&visible{
+            self.focus_seen.store(true,Ordering::Release);
+            self.startup_checked.store(true,Ordering::Release);
+            self.focused(true);
+        }else if !visible||self.focus_seen.load(Ordering::Acquire){
+            // A real foreground-to-background transition or hidden/minimized
+            // window cancels any in-flight download and retains partial bytes.
+            self.focused(false);
+        }
+    }
     fn focused(self:&Arc<Self>,focused:bool){
         let mut old=self.generation.load(Ordering::Acquire);
         loop {
@@ -188,13 +210,27 @@ fn main() {
             }
             let mut store=sur_v2::Store::open(root.clone(),factory.clone(),factory_files).map_err(std::io::Error::other)?;
             let boot=store.begin_boot().map_err(std::io::Error::other)?;
-            let runtime=Arc::new(Runtime{store:Some(Mutex::new(store)),boot,nonce:sur_v2::nonce().map_err(std::io::Error::other)?,generation:AtomicU64::new(0),checking:AtomicBool::new(false),health_started:AtomicBool::new(false),health_done:AtomicBool::new(false)});
+            let runtime=Arc::new(Runtime{store:Some(Mutex::new(store)),boot,nonce:sur_v2::nonce().map_err(std::io::Error::other)?,generation:AtomicU64::new(0),checking:AtomicBool::new(false),startup_checked:AtomicBool::new(false),focus_seen:AtomicBool::new(false),health_started:AtomicBool::new(false),health_done:AtomicBool::new(false)});
             // Detect a never-rendered provisional boot; rollback is durable
             // and takes effect only on the next boot, not mid-document.
             if runtime.boot.provisional{
               let r=runtime.clone();std::thread::spawn(move||{std::thread::sleep(std::time::Duration::from_secs(35));r.rollback_if_unhealthy();});
             }
             app.manage(runtime);
+            // Run once on the UI thread after native window startup. This
+            // covers focus/PageLoad events that arrived before setup managed
+            // the runtime; never starts a hidden or minimized container.
+            let handle=app.handle().clone();
+            std::thread::spawn(move||{
+                std::thread::sleep(std::time::Duration::from_secs(1));
+                let ui=handle.clone();
+                let _=handle.run_on_main_thread(move||{
+                    if let (Some(r),Some(w))=(ui.try_state::<Arc<Runtime>>(),ui.get_webview_window("main")){
+                        let visible=w.is_visible().unwrap_or(false)&&!w.is_minimized().unwrap_or(true);
+                        r.inner().visible_startup(visible);
+                    }
+                });
+            });
             Ok(())
         })
         .on_page_load(|webview,payload|{
@@ -213,12 +249,22 @@ fn main() {
                 let watchdog=r.clone();std::thread::spawn(move||{std::thread::sleep(std::time::Duration::from_millis(watchdog.boot.timeout+500));watchdog.rollback_if_unhealthy();});
             }
             if !r.boot.provisional {
-                if let Some(w)=webview.app_handle().get_webview_window("main"){r.focused(w.is_focused().unwrap_or(false));}
+                if let Some(w)=webview.app_handle().get_webview_window("main"){
+                    let visible=w.is_visible().unwrap_or(false)&&!w.is_minimized().unwrap_or(true);
+                    if w.is_focused().unwrap_or(false){r.observed_focus(true,visible);}else{r.visible_startup(visible);}
+                }
             }
         })
         .on_window_event(|window,event|{
-            if let tauri::WindowEvent::Focused(focused)=event{
-               if let Some(r)=window.try_state::<Arc<Runtime>>(){r.inner().focused(*focused);}
+            if let Some(r)=window.try_state::<Arc<Runtime>>(){
+                let r=r.inner();
+                let visible=window.is_visible().unwrap_or(false)&&!window.is_minimized().unwrap_or(true);
+                match event{
+                    tauri::WindowEvent::Focused(focused)=>r.observed_focus(*focused,visible),
+                    tauri::WindowEvent::Resized(_)=>{if !visible{r.focused(false);}else if window.is_focused().unwrap_or(false){r.observed_focus(true,true);}},
+                    tauri::WindowEvent::CloseRequested{..}|tauri::WindowEvent::Destroyed=>r.focused(false),
+                    _=>{}
+                }
             }
         })
         .register_uri_scheme_protocol("sur", |ctx, req| {

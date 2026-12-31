@@ -41,9 +41,18 @@ same_exe(){ test "$(stat -c %s "$EXE")" = "$EXE_BYTES"; printf '%s  %s\n' "$EXE_
 close(){ xdotool windowclose "$WID"; for i in $(seq 1 20); do if ! kill -0 "$APP" 2>/dev/null; then wait "$APP"; APP=''; same_exe; return; fi; sleep 1; done; cat /tmp/metabolic-genuine-linux-app.log; echo 'App failed normal close'; exit 1; }
 # All prior bytes live only in the embedded signed factory, no pre-seeding
 # of a native slot, object cache, or browser user data.
+OFFLINE_SCRIPT="$RUNNER_TEMP/metabolic-offline-launch.sh"
+cat > "$OFFLINE_SCRIPT" <<'OFFLINE_SCRIPT_BODY'
+#!/usr/bin/env bash
+set -euo pipefail
+ip link set lo up
+test -z "$(ip route)"
+echo "App-only isolated namespace with no external route"
+exec runuser -u "$1" -- dbus-run-session -- bash -c 'printf "%s\n" "$DBUS_SESSION_BUS_ADDRESS" > "$1"; exec "$2"' _ "$3" "$2"
+OFFLINE_SCRIPT_BODY
 offline(){
   rm -f "$OFFLINE_BUS"
-  sudo --preserve-env=DISPLAY,XAUTHORITY,XDG_DATA_HOME,XDG_CACHE_HOME,XDG_CONFIG_HOME,WEBKIT_DISABLE_DMABUF_RENDERER,LIBGL_ALWAYS_SOFTWARE,GDK_BACKEND,GTK_ACCESSIBILITY,NO_AT_BRIDGE,APPIMAGE_EXTRACT_AND_RUN unshare --net -- bash -c 'ip link set lo up; test -z "$(ip route)"; echo "App-only isolated namespace with no external route"; exec runuser -u "$1" -- dbus-run-session -- bash -c '''printf "%s\n" "$DBUS_SESSION_BUS_ADDRESS" > "$1"; exec "$2"''' _ "$3" "$2"' _ "$USER" "$EXE" "$OFFLINE_BUS"
+  sudo --preserve-env=DISPLAY,XAUTHORITY,XDG_DATA_HOME,XDG_CACHE_HOME,XDG_CONFIG_HOME,WEBKIT_DISABLE_DMABUF_RENDERER,LIBGL_ALWAYS_SOFTWARE,GDK_BACKEND,GTK_ACCESSIBILITY,NO_AT_BRIDGE,APPIMAGE_EXTRACT_AND_RUN unshare --net -- bash "$OFFLINE_SCRIPT" "$USER" "$EXE" "$OFFLINE_BUS"
 }
 offline_preference(){
   local pid
