@@ -120,8 +120,13 @@ public final class Acceptance extends Instrumentation {
  }
  private void oldPanel(Activity a,WebView web)throws Exception{
   openPanel(web);
-  startJS(web,"window.__panelVersion=null;import('./somniel-panel-release-cef68e7ce80d8295.mjs').then(m=>window.__panelVersion=m.VERSION).catch(()=>window.__panelVersion='error');true","actual old signed module version");
-  waitJS(web,"window.__panelVersion==='1.4.0'","exact installed old native login module not 1.4.0");
+  // WebView evaluateJavascript's eval-origin does not resolve dynamic module
+  // imports consistently. Read the exact served release asset instead and
+  // verify its content hash, together with the actual visible old DOM below.
+  startJS(web,"window.__panelLegacy=null;fetch(new URL('somniel-panel-release-cef68e7ce80d8295.mjs',location.href),{cache:'no-store'}).then(async r=>{if(!r.ok)throw Error('HTTP '+r.status);let b=await r.arrayBuffer(),sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');window.__panelLegacy={sha,old:new TextDecoder().decode(b).includes(\"export const VERSION='1.4.0'\")} }).catch(e=>window.__panelLegacy={error:String(e)});true","actual old signed module byte read");
+  waitJS(web,"window.__panelLegacy!==null","actual legacy served module byte read did not complete");
+  progress("baseline exact legacy served module "+readJS(web,"JSON.stringify(window.__panelLegacy)","legacy module diagnostics"));
+  checkJS(web,"window.__panelLegacy.sha==='ba5f0a2e273fd6ab90dbd5e56f6723391d4988f7ee777ab99cd9e92750ed9938'&&window.__panelLegacy.old===true","exact installed served legacy login module version/digest mismatch");
   checkJS(web,"(()=>{let e=document.getElementById('accountEmail'),p=document.getElementById('accountPassword');return !!(e&&p&&e.getClientRects().length&&p.getClientRects().length)})()","expected actual legacy email/password visible");
   capture(a,"before-public-factory-1.4.0");
   progress("baseline actual signed .443 factory visibly has legacy bundled Somniel Login 1.4.0 and exact old provider controls");
