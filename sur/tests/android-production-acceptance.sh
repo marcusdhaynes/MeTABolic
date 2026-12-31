@@ -207,7 +207,11 @@ public final class Acceptance extends Instrumentation {
       }
       finally{manifest.disconnect();}
     }while(android.os.SystemClock.elapsedRealtime()<readyDeadline);
-    if(signed==null)throw last==null?new java.io.IOException("Public manifest DNS route not ready"):last;
+    if(signed==null)throw new java.io.IOException("Public manifest HTTPS readiness exhausted",last);
+    android.net.ConnectivityManager actualNetwork=(android.net.ConnectivityManager)c.getSystemService(Context.CONNECTIVITY_SERVICE);
+    android.os.BatteryManager actualBattery=(android.os.BatteryManager)c.getSystemService(Context.BATTERY_SERVICE);
+    require(actualNetwork!=null&&actualNetwork.getActiveNetwork()!=null&&actualNetwork.isActiveNetworkMetered(),"actual signed transfer not on metered OS route");
+    require(actualBattery!=null&&!actualBattery.isCharging(),"actual signed transfer not unplugged");
     org.json.JSONObject m=new org.json.JSONObject(new String(signed,java.nio.charset.StandardCharsets.UTF_8));
     require(args.getString("productionReleaseId","").equals(m.getString("releaseId")),"public release changed during acceptance");
     Class<?> u=Class.forName("com.somniel.sur.metabolic.SurUpdater");
@@ -242,6 +246,19 @@ public final class Acceptance extends Instrumentation {
     progress("real signed object partial bytes retained on stop: "+saved);
     result.putString("stream","\nPASS SUR ACCEPTANCE "+mode+"\n");finish(Activity.RESULT_OK,result);return;
   }
+  if(mode.equals("production-interrupt-boot")){
+    String id=args.getString("productionReleaseId","");
+    android.content.SharedPreferences p=c.getSharedPreferences("sur-v2",0);
+    require(id.equals(p.getString("provisional",""))&&!p.getBoolean("provisionalBooted",false),"expected fresh staged slot before quick close");
+    Intent intent=c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());require(intent!=null,"no launch intent");
+    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    Activity quick=startActivitySync(intent);
+    require(id.equals(p.getString("provisional",""))&&p.getInt("provisionalAttempts",0)==1,"first pending boot did not start");
+    runOnMainSync(quick::finish);waitForIdleSync();
+    require(id.equals(p.getString("provisional",""))&&p.getInt("provisionalAttempts",0)==1,"quick close incorrectly quarantined pending signed slot");
+    progress("real staged boot began and was closed before first health acknowledgement; pending intact");
+    result.putString("stream","\nPASS SUR ACCEPTANCE "+mode+"\n");finish(Activity.RESULT_OK,result);return;
+  }
   if(mode.equals("production-stage")||mode.equals("production-boot")||mode.equals("production-offline")){
     String id=args.getString("productionReleaseId",""),expectedHash=args.getString("productionManifestHash","");
     require(id.matches("[A-Za-z0-9._-]+")&&expectedHash.matches("[0-9a-f]{64}"),"missing exact public manifest identity");
@@ -259,6 +276,12 @@ public final class Acceptance extends Instrumentation {
     a=startActivitySync(i);final Activity currentActivity=a;waitForIdleSync();
     WebView[] h={null};for(int n=0;n<30&&h[0]==null;n++){runOnMainSync(()->h[0]=find(currentActivity.getWindow().getDecorView()));Thread.sleep(500);}
     WebView browser=h[0];require(browser!=null,"no production WebView");
+    if(mode.equals("production-boot")){
+      require(id.equals(p.getString("provisional",""))&&p.getInt("provisionalAttempts",0)==2,"second exact pending boot did not retry");
+      Class<?> updaterClass=Class.forName("com.somniel.sur.metabolic.SurUpdater");
+      Object updater=updaterClass.getConstructor(Context.class).newInstance(c);
+      require(Boolean.FALSE.equals(updaterClass.getMethod("healthOk",String.class,int.class).invoke(updater,id,1)),"stale first boot attempt accepted");
+    }
     waitJS(browser,"location.origin==='https://localhost'&&document.documentElement.dataset.appReady==='true'","production app-ready");
     if(mode.equals("production-stage")){
       for(int n=0;n<120&&!id.equals(p.getString("provisional",""));n++)Thread.sleep(1000);
@@ -400,7 +423,7 @@ assert_offline(){
   return 1
 }
 probe(){
-  case "$1" in metered|unmetered|unmetered-unplugged|unmetered-charging|production-partial|production-stage|production-boot) ;; *) assert_offline;; esac
+  case "$1" in metered|unmetered|unmetered-unplugged|unmetered-charging|production-partial|production-stage) ;; *) assert_offline;; esac
   if [ "$1" = upgrade ]; then
     adb shell am instrument -w -e mode "$1" -e legacyDigest "$legacy_digest" -e legacyMarker "$legacy_marker" "$runner" | tee "$fixture/$1.log"
   elif [ "$1" = policy-offline ]; then
@@ -414,7 +437,7 @@ probe(){
     adb logcat -d -t 400 | grep -E 'AndroidRuntime|chromium|WebView|SUR ACCEPTANCE|Metabolic|FATAL EXCEPTION' | tail -100 || true
     return 1
   fi
-  case "$1" in metered|unmetered|unmetered-unplugged|unmetered-charging|production-partial|production-stage|production-boot) ;; *) assert_offline;; esac
+  case "$1" in metered|unmetered|unmetered-unplugged|unmetered-charging|production-partial|production-stage) ;; *) assert_offline;; esac
 }
 # Clean test profile; no account or personal health data.
 adb shell svc wifi disable
@@ -524,16 +547,29 @@ set_metered true true
 adb shell dumpsys battery unplug
 adb shell dumpsys battery set status 3
 adb shell dumpsys battery set level 75
-probe production-partial
+if ! probe production-partial; then
+  if grep -Fq "Public manifest HTTPS readiness exhausted" "$fixture/production-partial.log"; then
+    # Test-only fallback to the emulator's ordinary cellular connection
+    # when Wi-Fi is associated but has no working DNS. Verify metered and
+    # unplugged in the actual app process; no DNS override, tunnel or proxy.
+    adb shell svc wifi disable
+    adb shell svc data enable
+    probe production-partial
+  else
+    exit 1
+  fi
+fi
 adb shell am force-stop "$pkg"
 probe production-stage
-adb shell am force-stop "$pkg"
-probe production-boot
 adb shell am force-stop "$pkg"
 adb shell cmd connectivity airplane-mode enable
 adb shell svc wifi disable
 adb shell svc data disable
 assert_offline
+probe production-interrupt-boot
+adb shell am force-stop "$pkg"
+probe production-boot
+adb shell am force-stop "$pkg"
 probe production-offline
 adb shell dumpsys battery reset
 set_metered undefined none

@@ -62,8 +62,9 @@ public final class SurUpdater {
 
   /** One immutable source selection for the lifetime of a WebView. */
   static final class Boot {
-    final String id; final File slot; final boolean provisional;
-    Boot(String id,File slot,boolean provisional){this.id=id;this.slot=slot;this.provisional=provisional;}
+    final String id; final File slot; final boolean provisional; final int attempt;
+    Boot(String id,File slot,boolean provisional){this(id,slot,provisional,0);}
+    Boot(String id,File slot,boolean provisional,int attempt){this.id=id;this.slot=slot;this.provisional=provisional;this.attempt=attempt;}
   }
   private File slotFor(String id){
     if(id==null||!id.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,127}")||id.contains(".."))return null;
@@ -89,9 +90,12 @@ public final class SurUpdater {
     String pending=p.getString("provisional",null);
     if(pending!=null){
       File slot=verifiedSlot(pending);
-      // Never credit the old page or a second boot to a newly staged release.
-      if(slot!=null&&!p.getBoolean("provisionalBooted",false)&&p.edit().putBoolean("provisionalBooted",true).commit())
-        return new Boot(pending,slot,true);
+      // A clean/abrupt app exit before native health acknowledgement is not
+      // a confirmed bad release. Retry only the exact verified pending slot;
+      // three interrupted attempts is the hard bounded fallback/quarantine.
+      int priorAttempt=p.getInt("provisionalAttempts",p.getBoolean("provisionalBooted",false)?1:0);
+      if(slot!=null&&priorAttempt>=0&&priorAttempt<3&&p.edit().putBoolean("provisionalBooted",true).putInt("provisionalAttempts",priorAttempt+1).commit())
+        return new Boot(pending,slot,true,priorAttempt+1);
       rollback(pending);
     }
     String current=p.getString("current",BuildConfig.BUNDLED_RELEASE_ID);
@@ -107,17 +111,23 @@ public final class SurUpdater {
   }}
   public boolean hasStagedRelease(){synchronized(STATE){return p.contains("provisional")&&!p.getBoolean("provisionalBooted",false);}}
   public long healthTimeoutMs(){ return p.getLong("healthTimeoutMs",8000); }
-  public boolean healthOk(String bootId){synchronized(STATE){
-    if(!bootId.equals(p.getString("provisional",null))||!p.getBoolean("provisionalBooted",false))return false;
+  // Keep the old unbound native method fail-closed for negative regression
+  // fixtures. Only an exact boot-attempt acknowledgement may commit.
+  public boolean healthOk(String bootId){return false;}
+  public boolean healthOk(String bootId,int attempt){synchronized(STATE){
+    if(!bootId.equals(p.getString("provisional",null))||!p.getBoolean("provisionalBooted",false)||attempt<=0||p.getInt("provisionalAttempts",0)!=attempt)return false;
     return p.edit().putString("previous",p.getString("current",BuildConfig.BUNDLED_RELEASE_ID))
       .putInt("previousBuild",p.getInt("buildNumber",BuildConfig.BUNDLED_BUILD))
       .putString("current",bootId).putInt("buildNumber",p.getInt("pendingBuild",0))
-      .remove("provisional").remove("provisionalBooted").remove("pendingBuild").commit();
+      .remove("provisional").remove("provisionalBooted").remove("provisionalAttempts").remove("pendingBuild").commit();
   }}
-  public void rollback(String bootId){synchronized(STATE){
+  public void rollback(String bootId,int attempt){synchronized(STATE){
+    if(attempt>0&&p.getInt("provisionalAttempts",0)==attempt)rollback(bootId);
+  }}
+  private void rollback(String bootId){synchronized(STATE){
     String bad=p.getString("provisional",null);if(!bootId.equals(bad))return;
     Set<String> q=new HashSet<>(p.getStringSet("quarantine",Collections.emptySet()));q.add(bad);
-    p.edit().putStringSet("quarantine",q).remove("provisional").remove("provisionalBooted").remove("pendingBuild").remove("etag").commit();
+    p.edit().putStringSet("quarantine",q).remove("provisional").remove("provisionalBooted").remove("provisionalAttempts").remove("pendingBuild").remove("etag").commit();
   }}
   public void checkAsync(){
     if(!foreground)return;
@@ -279,7 +289,7 @@ public final class SurUpdater {
       // Another Activity must never have a boot selection replaced behind its back.
       if(p.contains("provisional")||id.equals(p.getString("current","")))return "pending-boot";
       if(!p.edit().putString("provisional",id).putInt("pendingBuild",m.getInt("buildNumber"))
-        .remove("provisionalBooted").putLong("healthTimeoutMs",m.getJSONObject("health").getLong("timeoutMs"))
+        .remove("provisionalBooted").remove("provisionalAttempts").putLong("healthTimeoutMs",m.getJSONObject("health").getLong("timeoutMs"))
         .putString("etag",responseEtag).putLong("lastCheck",now).putInt("failures",0).commit())return "stage-state-error";
     }}
     return "staged"; }

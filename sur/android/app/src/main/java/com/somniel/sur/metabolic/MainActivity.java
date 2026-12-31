@@ -13,7 +13,7 @@ public class MainActivity extends Activity {
   // Capacitor's previous default web origin was https://localhost. Keep that origin
   // and WebView profile to preserve existing diary data and offline preferences.
   private static final String ORIGIN="https://localhost";
-  private SurUpdater.Boot boot; private String routePrefix; private boolean bootingProvisional,healthScheduled,wasStopped,externalReturn;
+  private SurUpdater.Boot boot; private String routePrefix; private boolean bootingProvisional,healthScheduled,wasStopped,externalReturn,suspendedHealth;
   private static final String ROUTE_ROOT="/__somniel_sur_native__/";
   private static final String MIGRATION="__native_migration__.html";
   private boolean appEntry(Uri uri){return trusted(uri)&&(routePrefix+"index.html").equals(uri.getPath());}
@@ -164,7 +164,7 @@ public class MainActivity extends Activity {
     // A migration that cannot reach the selected page must never mark an old
     // page healthy; rollback if the local entry was not even started.
     if(bootingProvisional)h.postDelayed(()->{
-      if(bootingProvisional&&!healthScheduled){bootingProvisional=false;sur.rollback(boot.id);recreate();}
+      if(bootingProvisional&&!suspendedHealth&&!healthScheduled){bootingProvisional=false;sur.rollback(boot.id,boot.attempt);recreate();}
     },12000);
     // onResume is the only update trigger; a new Activity never starts a background worker.
   }
@@ -183,13 +183,13 @@ public class MainActivity extends Activity {
   void scheduleHealth(){
     if(healthScheduled)return;
     healthScheduled=true;
-    final String expected=boot.id;
+    final String expected=boot.id;final int attempt=boot.attempt;
     h.postDelayed(()->web.evaluateJavascript(
       "(location.origin==='https://localhost'&&document.documentElement.dataset.appReady==='true'&&document.documentElement.dataset.surReleaseId==="+JSONObject.quote(expected)+")",ok->{
-        if(!bootingProvisional)return;
+        if(!bootingProvisional||suspendedHealth)return;
         bootingProvisional=false;
-        if("true".equals(ok)&&sur.healthOk(expected))return;
-        sur.rollback(expected);
+        if("true".equals(ok)&&sur.healthOk(expected,attempt))return;
+        sur.rollback(expected,attempt);
         // Destroy the provisional WebView; never change its resource source mid-page.
         recreate();
       }),Math.max(500,Math.min(sur.healthTimeoutMs(),8000)));
@@ -204,15 +204,21 @@ public class MainActivity extends Activity {
       // staged release when the app is genuinely reopened, not just if the
       // entire OS process was killed. Never interrupt an external flow.
       boolean oauthPending=NativeOAuthContract.fresh(getSharedPreferences("metabolic-native-oauth-v1",0).getLong("started",0),System.currentTimeMillis());
-      if(returned&&!external&&!oauthPending&&picker==null&&cameraRequest==null&&!bootingProvisional&&sur.hasStagedRelease()){
+      if(returned&&!external&&!oauthPending&&picker==null&&cameraRequest==null&&
+         ((!bootingProvisional&&sur.hasStagedRelease())||(bootingProvisional&&suspendedHealth))){
         recreate();return;
       }
+      if(bootingProvisional&&suspendedHealth){suspendedHealth=false;scheduleHealth();}
       sur.foreground(true);sur.checkAsync();
     }
   }
-  @Override protected void onStop(){wasStopped=true;super.onStop();}
+  @Override protected void onStop(){
+    wasStopped=true;
+    if(bootingProvisional){suspendedHealth=true;healthScheduled=false;h.removeCallbacksAndMessages(null);}
+    super.onStop();
+  }
   @Override protected void onPause(){if(statusSurface!=null)statusSurface.foreground(false);if(sur!=null)sur.foreground(false);super.onPause();}
-  @Override protected void onDestroy(){ if(statusSurface!=null)statusSurface.foreground(false); if(sur!=null)sur.foreground(false);h.removeCallbacksAndMessages(null); super.onDestroy(); }
+  @Override protected void onDestroy(){ bootingProvisional=false; if(statusSurface!=null)statusSurface.foreground(false); if(sur!=null)sur.foreground(false);h.removeCallbacksAndMessages(null); super.onDestroy(); }
   private WebResourceResponse migrationPage(Uri source){
     String target=ORIGIN+routePrefix+"index.html"+("1".equals(source.getQueryParameter("sur-tv"))?"?sur-tv=1":"");
     // Retire only this app's old root SW if its worker script is /sw.js.
