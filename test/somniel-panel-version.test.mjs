@@ -14,7 +14,7 @@ const literals={
  ACCOUNT_CSS:'2daad2e3acad2117df66fceff3823997bc16e8056274e4e129159096a7a1a4d3'
 };
 test('native signed login uses exact current canonical visual source literals',()=>{
- const src=readFileSync(new URL('../public/somniel-panel.mjs',import.meta.url),'utf8');
+ const src=readFileSync(new URL('../public/somniel-panel.mjs',import.meta.url),'utf8').replace(/\r\n/g,'\n');
  assert.equal(VERSION,'1.10.1');assert.equal(EMAIL_LOGIN_ENABLED,false);
  for(const [name,expect] of Object.entries(literals)){
   const expression=name==='ACCOUNT_CSS'?/^const ACCOUNT_CSS=`[\s\S]*?^`;/m:new RegExp('^(?:export )?const '+name+'=.*;$','m');
