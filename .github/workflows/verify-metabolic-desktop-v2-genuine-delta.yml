@@ -2,7 +2,7 @@ name: Held MeTABolic exact Windows signed large-content interruption and resume
 on:
   push:
     branches: [verify/metabolic-desktop-v2-genuine-delta]
-    paths: ['.github/workflows/verify-metabolic-desktop-v2-genuine-delta.yml','sur/desktop/prepare-genuine-v2-delta.mjs','sur/desktop/verify-genuine-v2-windows.ps1','sur/desktop/verify-genuine-v2-windows-page.mjs']
+    paths: ['.github/workflows/verify-metabolic-desktop-v2-genuine-delta.yml','sur/desktop/prepare-genuine-v2-delta.mjs','sur/desktop/verify-genuine-v2-windows.ps1','sur/desktop/verify-genuine-v2-windows-page.mjs','sur/desktop-tauri/src-tauri/src/main.rs','sur/desktop-tauri/src-tauri/src/sur_v2.rs']
 concurrency:
   group: held-metabolic-windows-genuine-delta
   cancel-in-progress: true
