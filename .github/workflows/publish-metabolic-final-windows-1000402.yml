@@ -1,0 +1,143 @@
+name: Publish only verified exact current MeTABolic Windows unsigned native replacement
+on:
+  push:
+    branches: [verify/metabolic-publish-final-windows-1000402]
+    paths: ['.github/workflows/publish-metabolic-final-windows-1000402.yml']
+permissions: {contents: read, actions: read}
+concurrency: {group: metabolic-windows-current-1000402, cancel-in-progress: false}
+jobs:
+  publish:
+    if: github.repository == 'marcusdhaynes/MeTABolic' && github.ref == 'refs/heads/verify/metabolic-publish-final-windows-1000402'
+    runs-on: windows-2022
+    timeout-minutes: 20
+    permissions: {contents: write, actions: read}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: windows-sur-v2-current-1000402-2833612
+      ASSET: MeTABolic-windows-x64-unsigned-portable.exe
+      HEAD: 28336124624bbe9f1935471f9ae27053ebf0441c
+      RAW_SHA: fc8b36389ddbcbd262d66141486fdcfce2e3669ef00654f6c4ab25c3d09ca00c
+      RAW_SIZE: '45063168'
+      ZIP_SHA: b63492b8c361f3f5affb24f216745489dc3bbc1d2192ebade1f58a8fac5c7197
+      ZIP_SIZE: '11794827'
+      ARTIFACT: '18296945749'
+      FACTORY: metabolic-8958004233172233-1000402
+      FACTORY_SHA: c92a6f9f12b691af362cfa606c9a234837c83364a3ab54138500bb096c8c395f
+      SOURCE: 1d7a31f7dc9d2e6dbcffde1f73e4da419c5249b4
+      PREVIOUS_TAG: windows-sur-v2-genuine-1000371-1000376-7448a3b
+      PREVIOUS_SIZE: '44998656'
+      PREVIOUS_SHA: fa656b31bee20a264e2ba97eba89f6e0ce1f88b936cc2003a5311ba57120fa2b
+    steps:
+      - name: Verify all exact held runtime and native migration acceptance and immutable ZIP before any mutation
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir held
+          base="repos/$GITHUB_REPOSITORY"
+          for run in 52879290378 52883422644; do gh api "$base/actions/runs/$run" > "held/run-$run.json"; done
+          for job in 163709757067 163717459368 163717687562 163720267237 163720267239; do gh api "$base/actions/jobs/$job" > "held/job-$job.json"; done
+          gh api "$base/actions/artifacts/$ARTIFACT" > held/artifact.json
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 180 --max-filesize "$ZIP_SIZE" --header "Authorization: Bearer $GH_TOKEN" --header 'Accept: application/vnd.github+json' "https://api.github.com/$base/actions/artifacts/$ARTIFACT/zip" -o held/exact.zip
+          curl -fsS --max-time 30 https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.json -o held/manifest.json
+          curl -fsS --max-time 30 https://marcusdhaynes.github.io/MeTABolic/index.html -o held/live.html
+          python - <<'PY'
+          import os,pathlib,json,hashlib,struct,zipfile,io,stat,tarfile,base64
+          p=pathlib.Path('held');sha=lambda b:hashlib.sha256(b).hexdigest()
+          for run,head in [(52879290378,'57e8f6beea88c7e6e27c023a465fd02ca54e96d8'),(52883422644,os.environ['HEAD'])]:
+            r=json.loads((p/f'run-{run}.json').read_text());assert r['id']==run and r['head_sha']==head and r['event']=='push' and r['status']=='completed' and r['conclusion']=='success'
+          for jid,rid,step in [(163709757067,52879290378,'Actual native Windows cold delta from untouched profile and retained offline data'),(163717459368,52883422644,'Require exact review-only native migration and immutable signed content'),(163717687562,52883422644,'Build exact current factory and run native security tests'),(163720267237,52883422644,'Actual published old EXE same-path offline replacement with default persistent profile'),(163720267239,52883422644,'Actual published old EXE same-path offline replacement with default persistent profile')]:
+            j=json.loads((p/f'job-{jid}.json').read_text());assert j['id']==jid and j['run_id']==rid and j['status']=='completed' and j['conclusion']=='success' and sum(x['name']==step and x['conclusion']=='success' for x in j['steps'])==1
+          a=json.loads((p/'artifact.json').read_text());b=(p/'exact.zip').read_bytes();assert a['id']==int(os.environ['ARTIFACT']) and a['name']=='exact-final-windows-unsigned-HELD' and not a['expired'] and a['workflow_run']['id']==52883422644 and a['workflow_run']['head_sha']==os.environ['HEAD'] and a['size_in_bytes']==len(b)==int(os.environ['ZIP_SIZE']) and a['digest']=='sha256:'+sha(b)=='sha256:'+os.environ['ZIP_SHA']
+          with zipfile.ZipFile(io.BytesIO(b)) as z:
+            members=z.infolist();assert len(members)==1 and members[0].filename==os.environ['ASSET'] and not members[0].is_dir() and not stat.S_ISLNK(members[0].external_attr>>16) and members[0].file_size==int(os.environ['RAW_SIZE'])
+            exe=z.read(members[0])
+          assert len(exe)==int(os.environ['RAW_SIZE']) and sha(exe)==os.environ['RAW_SHA'] and exe[:2]==b'MZ'
+          pe=struct.unpack_from('<I',exe,0x3c)[0];assert exe[pe:pe+4]==b'PE\0\0' and struct.unpack_from('<H',exe,pe+4)[0]==0x8664 and struct.unpack_from('<H',exe,pe+24)[0]==0x20b and struct.unpack_from('<II',exe,pe+24+112+4*8)==(0,0)
+          raw=(p/'manifest.json').read_bytes();assert sha(raw)==os.environ['FACTORY_SHA']
+          m=json.loads(raw);assert m['releaseId']==os.environ['FACTORY'] and m['buildNumber']==1000402 and m['rollout']['percent']==100 and m['signature']['keyId']=='metabolic-sur-2026-1'
+          expected={f['path']:f for f in m['files']};names=set(expected)|{'bundled-release.json'}
+          first=min(names);needle=first.encode()+b'\0';offset=0;verified=False
+          while True:
+            pos=exe.find(needle,offset)
+            if pos<0:break
+            offset=pos+1
+            if exe[pos+257:pos+262]!=b'ustar':continue
+            try:
+              with tarfile.open(fileobj=io.BytesIO(exe[pos:]),mode='r:') as tar:
+                inventory=tar.getmembers()
+                if len(inventory)!=len(names) or {x.name for x in inventory}!=names or not all(x.isfile() for x in inventory):continue
+                for x in inventory:
+                  data=tar.extractfile(x).read()
+                  if x.name=='bundled-release.json':assert data==raw
+                  else:
+                    f=expected[x.name];assert len(data)==f['sizeBytes'] and sha(data)==f['sha256']
+                    if x.name=='index.html':assert data==(p/'live.html').read_bytes() and ('name="metabolic-build" content="'+os.environ['SOURCE']+'"').encode() in data
+                verified=True;break
+            except (tarfile.TarError,OSError,ValueError):continue
+          assert verified,'embedded exact independent full factory inventory missing'
+          assert expected['anatomy-surface.glb']['sha256']=='ce9859de013c2ee9713dbe3158275208b57be1b4ff31957eca87195b991c0ab1' and expected['catalog.json']['sha256']=='fde91a311677940bb94de670dcff4580c7aede7d255225dff8921dfbe3cec142'
+          sig=m.pop('signature');assert sig['algorithm']=='ecdsa-p256-sha256'
+          (p/'payload.json').write_text(json.dumps(m,sort_keys=True,separators=(',',':'),ensure_ascii=False),encoding='utf8')
+          (p/'signature.der').write_bytes(base64.b64decode(sig['value'],validate=True))
+          (p/'public.der').write_bytes(base64.b64decode('MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXV8TJ1SgOPkgouYQIo69wVa5W88suuSOtl/JAbCqVMMJ3yrAzGnSF+K/ZuZAk4fWzHRdHD63zQ/jhatnwZpb+Q=='))
+          assert sha((p/'public.der').read_bytes())=='c89c840d0abe2292058531e725476758aae704fef5d182365213091e362483aa'
+          (p/os.environ['ASSET']).write_bytes(exe);print('PASS exact unsigned x64 PE and every embedded current factory byte matches independently signed public manifest')
+          PY
+          openssl pkey -pubin -inform DER -in held/public.der -out held/public.pem
+          openssl dgst -sha256 -verify held/public.pem -signature held/signature.der held/payload.json
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 180 --max-filesize "$PREVIOUS_SIZE" "https://github.com/$GITHUB_REPOSITORY/releases/download/$PREVIOUS_TAG/$ASSET" -o held/old.exe
+          echo "$PREVIOUS_SHA  held/old.exe" | sha256sum -c -
+      - name: Independently verify Windows OS unsigned status on exact approved bytes
+        shell: pwsh
+        run: |
+          $p=Join-Path 'held' $env:ASSET
+          if((Get-AuthenticodeSignature -LiteralPath $p).Status -ne 'NotSigned' -or (Get-Item $p).Length -ne [long]$env:RAW_SIZE -or (Get-FileHash $p -Algorithm SHA256).Hash.ToLowerInvariant() -ne $env:RAW_SHA){throw 'Unexpected PE identity or Authenticode status'}
+      - name: Publish unique nonlatest exact unsigned native asset and independently re-download public bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="repos/$GITHUB_REPOSITORY"
+          if gh api --include "$base/git/ref/tags/$TAG" > held/absence.txt 2>&1; then echo 'Tag exists; refuse replacement';exit 1;fi
+          grep -Eq 'HTTP/[^ ]+ 404|HTTP 404' held/absence.txt
+          gh api --paginate "$base/releases?per_page=100" --jq ".[] | select(.tag_name==\"$TAG\") | .id" > held/collision.txt
+          test ! -s held/collision.txt
+          snapshot() {
+            gh api "$base/releases/latest" --jq '{id,tag_name,target_commitish,draft,prerelease}' > "held/latest-$1.json"
+            gh api --paginate "$base/releases?per_page=100" --jq ".[] | select(.tag_name!=\"$TAG\") | {id,tag_name,target_commitish,draft,prerelease,assets:[.assets[]|{id,name,size,digest,browser_download_url}]}" > "held/all-$1.jsonl"
+            python - "$1" <<'PY'
+          import sys,pathlib,json
+          p=pathlib.Path('held');s=sys.argv[1]
+          data={'latest':json.loads((p/f'latest-{s}.json').read_text()),'all':sorted((json.loads(x) for x in (p/f'all-{s}.jsonl').read_text().splitlines()),key=lambda x:x['id'])}
+          (p/f'snap-{s}.json').write_text(json.dumps(data,sort_keys=True))
+          PY
+          }
+          snapshot before
+          cat > held/notes.txt <<'NOTES'
+          Windows x64 single-file portable EXE, Authenticode unsigned (Windows may warn), requires system Microsoft Edge WebView2. Replace the old portable EXE once at the same location while it is closed; do not delete app data. The exact signed current 1000402 app interface is embedded and verified (Google/Telegram fixes and original anatomy). Ordinary app content is signed and automatically stages for close/reopen, including metered/unknown networks without arbitrary policy-size limits, resumable transfer, verified integrity and offline fallback. Native EXE self-updates are distinct and unqualified. Actual Windows previous public EXE same-path upgrade retained default browser profile and prior signed slot; genuine 25,911,808-byte signed cold delta resumed from accepted 4,194,304-byte prefix and retained data across offline restarts.
+          
+          Runtime proof: https://github.com/marcusdhaynes/MeTABolic/actions/runs/52879290378
+          Exact final predecessor migration: https://github.com/marcusdhaynes/MeTABolic/actions/runs/52883422644
+          SHA-256: fc8b36389ddbcbd262d66141486fdcfce2e3669ef00654f6c4ab25c3d09ca00c
+          NOTES
+          gh api --method POST "$base/releases" -f tag_name="$TAG" -f target_commitish="$HEAD" -f name='MeTABolic Windows x64 portable (unsigned; automatic signed content)' -F draft=true -F prerelease=false -f make_latest=false -f body="$(cat held/notes.txt)" > held/draft.json
+          rid=$(jq -er --arg tag "$TAG" --arg head "$HEAD" 'select(.draft and .tag_name==$tag and .target_commitish==$head and (.assets|length)==0)|.id' held/draft.json)
+          [[ "$rid" =~ ^[0-9]+$ ]]
+          gh release upload "$TAG" "held/$ASSET" --repo "$GITHUB_REPOSITORY"
+          gh api "$base/releases/$rid" > held/upload.json
+          aid=$(jq -er --arg name "$ASSET" --argjson size "$RAW_SIZE" --arg digest "sha256:$RAW_SHA" 'select(.draft and (.assets|length)==1 and .assets[0].name==$name and .assets[0].size==$size and .assets[0].state=="uploaded" and (.assets[0].digest==null or .assets[0].digest==$digest))|.assets[0].id' held/upload.json)
+          [[ "$aid" =~ ^[0-9]+$ ]]
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 180 --max-filesize "$RAW_SIZE" --header "Authorization: Bearer $GH_TOKEN" --header 'Accept: application/octet-stream' "https://api.github.com/$base/releases/assets/$aid" -o held/draft-redownload.exe
+          echo "$RAW_SHA  held/draft-redownload.exe"|sha256sum -c -
+          test "$(stat -c %s held/draft-redownload.exe)" = "$RAW_SIZE"
+          snapshot prepublish;cmp held/snap-before.json held/snap-prepublish.json
+          gh api --method PATCH "$base/releases/$rid" -F draft=false -f make_latest=false > held/published.json
+          jq -e --arg tag "$TAG" --arg name "$ASSET" --argjson size "$RAW_SIZE" --argjson id "$aid" '.draft==false and .prerelease==false and .tag_name==$tag and (.assets|length)==1 and .assets[0].name==$name and .assets[0].size==$size and .assets[0].id==$id' held/published.json
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$ASSET"
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 180 --max-filesize "$RAW_SIZE" "$url" -o held/public-redownload.exe
+          echo "$RAW_SHA  held/public-redownload.exe"|sha256sum -c -
+          test "$(stat -c %s held/public-redownload.exe)" = "$RAW_SIZE"
+          test "$(gh api "$base/git/ref/tags/$TAG" --jq .object.sha | tr -d '\r\n')" = "$HEAD"
+          snapshot after;cmp held/snap-before.json held/snap-after.json
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 180 --max-filesize "$PREVIOUS_SIZE" "https://github.com/$GITHUB_REPOSITORY/releases/download/$PREVIOUS_TAG/$ASSET" -o held/old-after.exe
+          echo "$PREVIOUS_SHA  held/old-after.exe"|sha256sum -c -
+          echo "PASS exact public nonlatest unsigned current native replacement and unchanged old asset/all releases: $url"
