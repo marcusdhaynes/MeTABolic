@@ -86,7 +86,7 @@ public final class Acceptance extends Instrumentation {
    waitJS(web,"window.__surRetained!==null",mode+" retained marker readback timed out");
    progress(mode+" retained diagnostic "+readJS(web,"JSON.stringify(window.__surRetained)",mode+" marker diagnostic"));
    checkJS(web,"window.__surRetained.idb===true",mode+" synthetic IndexedDB marker lost");
-   if(mode.equals("seed")){
+   if(mode.equals("seed")||mode.startsWith("sur-")||"true".equals(args.getString("nativePredecessor",""))){
      checkJS(web,"window.__surRetained.cache===true",mode+" initial synthetic CacheStorage marker missing");
    }else if(mode.equals("old-reopened")){
      // Old .360 has been shown to lose its synthetic response before migration.
@@ -117,9 +117,12 @@ public final class Acceptance extends Instrumentation {
     java.lang.reflect.Field epoch=u.getDeclaredField("generation");epoch.setAccessible(true);
     fg.invoke(o,true);long t=epoch.getLong(o);
     require("offline".equals(check.invoke(o,t)),"offline outcome not tested");
-    require(p.getLong("lastCheck",0)>0,"last attempt not persisted");
+    require(!p.contains("lastCheck"),"offline attempt must not consume next online check");
     Object reopened=u.getConstructor(Context.class).newInstance(c);fg.invoke(reopened,true);
-    require("throttled".equals(check.invoke(reopened,epoch.getLong(reopened))),"persisted throttle not enforced");
+    require("offline".equals(check.invoke(reopened,epoch.getLong(reopened))),"reopened offline attempt improperly throttled");
+    require(p.edit().putLong("lastCheck",System.currentTimeMillis()).commit(),"simulate persisted actual online attempt");
+    require("throttled".equals(check.invoke(reopened,epoch.getLong(reopened))),"persisted online attempt throttle not enforced");
+    p.edit().remove("lastCheck").commit();
     fg.invoke(o,false);try{check.invoke(o,t);throw new AssertionError("closed attempt accepted");}catch(java.lang.reflect.InvocationTargetException expected){require(expected.getCause() instanceof java.io.IOException,"unexpected closed phase exception");}
     fg.invoke(o,true);long transferEpoch=epoch.getLong(o);
     java.lang.reflect.Method transfer=u.getDeclaredMethod("readTransfer",java.io.InputStream.class,int.class,long.class,long.class);transfer.setAccessible(true);
@@ -153,7 +156,7 @@ public final class Acceptance extends Instrumentation {
       if(cm!=null&&cm.getActiveNetwork()!=null&&cm.isActiveNetworkMetered()==metered){
         Object actual=gate.invoke(updater,2L*1024*1024+1);
         Object small=gate.invoke(updater,1024L);
-        if((metered?"deferred-metered".equals(actual):actual==null)&&small==null){matched=true;break;}
+        if(actual==null&&small==null){matched=true;break;}
       }
       Thread.sleep(1000);
     }
@@ -166,16 +169,66 @@ public final class Acceptance extends Instrumentation {
       require(settled,"actual OS battery charging fixture not established");
     }
     Object large=gate.invoke(updater,25L*1024*1024+1);
-    if(metered)require("deferred-metered".equals(large),"large metered allowed");
-    if(mode.equals("unmetered-unplugged"))require("deferred-charging".equals(large),"large unplugged allowed: "+large);
-    if(mode.equals("unmetered-charging"))require(large==null,"charging unmetered large refused: "+large);
+    require(large==null,"ordinary updated content must not require Wi-Fi or charging: "+large);
+    android.content.SharedPreferences p=c.getSharedPreferences("sur-v2",0);
+    // No eligibility limit even for large synthetic signed payload sizes;
+    // actual transfer uses bounded ranges and verified size/hash.
+    require(gate.invoke(updater,512L*1024*1024)==null,"content size gate unexpectedly retained");
+    require(p.edit().putBoolean("wifiOnly",true).commit(),"fixture policy setup");
+    require((metered?"deferred-wifi-preference".equals(gate.invoke(updater,1L)):gate.invoke(updater,1L)==null),"Wi-Fi-only preference ignored");
+    require(p.edit().remove("wifiOnly").commit(),"fixture policy cleanup");
+    result.putString("stream","\nPASS SUR ACCEPTANCE "+mode+"\n");finish(Activity.RESULT_OK,result);return;
+  }
+  if(mode.equals("production-partial")){
+    // Use the actual production pin and actual content-addressed object. Cancel
+    // a real native range download so only its untrusted prefix remains.
+    java.net.HttpURLConnection manifest=(java.net.HttpURLConnection)new java.net.URL("https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.json").openConnection();
+    manifest.setConnectTimeout(10000);manifest.setReadTimeout(30000);
+    byte[] signed;try(java.io.InputStream in=manifest.getInputStream()){signed=in.readAllBytes();}finally{manifest.disconnect();}
+    org.json.JSONObject m=new org.json.JSONObject(new String(signed,java.nio.charset.StandardCharsets.UTF_8));
+    require(args.getString("productionReleaseId","").equals(m.getString("releaseId")),"public release changed during acceptance");
+    Class<?> u=Class.forName("com.somniel.sur.metabolic.SurUpdater");
+    java.lang.reflect.Method pin=u.getDeclaredMethod("verify",org.json.JSONObject.class),valid=u.getDeclaredMethod("valid",org.json.JSONObject.class);
+    pin.setAccessible(true);valid.setAccessible(true);require(Boolean.TRUE.equals(pin.invoke(null,m))&&Boolean.TRUE.equals(valid.invoke(null,m)),"partial target not signed");
+    org.json.JSONObject catalog=null;org.json.JSONArray files=m.getJSONArray("files");
+    for(int i=0;i<files.length();i++)if(files.getJSONObject(i).getString("path").equals("catalog.json"))catalog=files.getJSONObject(i);
+    require(catalog!=null&&catalog.getLong("sizeBytes")>8L*1024*1024,"expected real large catalog fixture");
+    final org.json.JSONObject chosen=catalog;
+    Object updater=u.getConstructor(Context.class).newInstance(c);
+    java.lang.reflect.Method foreground=u.getMethod("foreground",boolean.class),fetch=u.getDeclaredMethod("fetchObject",String.class,org.json.JSONObject.class,long.class);
+    fetch.setAccessible(true);java.lang.reflect.Field generation=u.getDeclaredField("generation");generation.setAccessible(true);
+    foreground.invoke(updater,true);long ticket=generation.getLong(updater);
+    java.io.File objects=new java.io.File(c.getFilesDir(),"sur-v2/objects"),partial=new java.io.File(objects,chosen.getString("sha256")+".partial"),complete=new java.io.File(objects,chosen.getString("sha256"));
+    require(!complete.exists(),"catalog fixture must need network");
+    long expectedNetwork=0;java.util.HashSet<String> seen=new java.util.HashSet<>();
+    java.lang.reflect.Method reuse=u.getDeclaredMethod("copyVerifiedFactoryObject",org.json.JSONObject.class,java.io.File.class,long.class);
+    reuse.setAccessible(true);
+    for(int i=0;i<files.length();i++){
+      org.json.JSONObject f=files.getJSONObject(i);String sha=f.getString("sha256");if(!seen.add(sha))continue;
+      java.io.File dst=new java.io.File(objects,sha);
+      if(dst.isFile()||Boolean.TRUE.equals(reuse.invoke(updater,f,dst,ticket)))continue;
+      expectedNetwork+=f.getLong("sizeBytes");
+    }
+    require(!complete.exists(),"target catalog reused from factory; expected genuine update");
+    CompletableFuture<Object> worker=CompletableFuture.supplyAsync(()->{try{return fetch.invoke(updater,m.optString("blobBaseUrl"),chosen,ticket);}catch(Exception cancelled){return "cancelled";}});
+    long start=android.os.SystemClock.elapsedRealtime();
+    while(partial.length()<5L*1024*1024&&!worker.isDone()&&android.os.SystemClock.elapsedRealtime()-start<90000)Thread.sleep(5);
+    foreground.invoke(updater,false);worker.get(40,TimeUnit.SECONDS);
+    long saved=partial.length();require(saved>=4L*1024*1024&&saved<chosen.getLong("sizeBytes")&&!complete.exists(),"real download cancellation did not preserve a partial range: "+saved);
+    require(c.getSharedPreferences("sur-acceptance",0).edit().putLong("partialBytes",saved).putLong("expectedRemaining",expectedNetwork-saved).putString("partialDigest",chosen.getString("sha256")).commit(),"fixture checkpoint");
+    progress("real signed object partial bytes retained on stop: "+saved);
     result.putString("stream","\nPASS SUR ACCEPTANCE "+mode+"\n");finish(Activity.RESULT_OK,result);return;
   }
   if(mode.equals("production-stage")||mode.equals("production-boot")||mode.equals("production-offline")){
     String id=args.getString("productionReleaseId",""),expectedHash=args.getString("productionManifestHash","");
     require(id.matches("[A-Za-z0-9._-]+")&&expectedHash.matches("[0-9a-f]{64}"),"missing exact public manifest identity");
     android.content.SharedPreferences p=c.getSharedPreferences("sur-v2",0);
+    long beforeRx=android.net.TrafficStats.getUidRxBytes(android.os.Process.myUid());
     if(mode.equals("production-stage")){
+      android.content.SharedPreferences checkpoint=c.getSharedPreferences("sur-acceptance",0);
+      long saved=checkpoint.getLong("partialBytes",0);
+      java.io.File part=new java.io.File(c.getFilesDir(),"sur-v2/objects/"+checkpoint.getString("partialDigest","")+".partial");
+      require(saved>0&&part.length()==saved,"force-stop/relaunch lost interrupted real download");
       require(!p.contains("provisional"),"unexpected pending release");
       require(p.edit().remove("lastCheck").remove("backoffUntil").remove("etag").commit(),"disposable emulator throttle setup");
     }
@@ -197,7 +250,13 @@ public final class Acceptance extends Instrumentation {
       require(Boolean.TRUE.equals(pin.invoke(null,good))&&Boolean.TRUE.equals(valid.invoke(null,good)),"actual production signature or schema refused");
       org.json.JSONObject tamper=new org.json.JSONObject(good.toString());tamper.put("buildNumber",good.getInt("buildNumber")+1);require(Boolean.FALSE.equals(pin.invoke(null,tamper)),"actual production signature accepted tamper");
       org.json.JSONObject wrong=new org.json.JSONObject(good.toString());wrong.getJSONObject("signature").put("keyId","somniel-sur-2026-1");require(Boolean.FALSE.equals(pin.invoke(null,wrong)),"legacy key ID accepted");
-      progress("real HTTPS bytes staged and compiled production signature verified; tamper and legacy ID rejected");
+      android.content.SharedPreferences checkpoint=c.getSharedPreferences("sur-acceptance",0);
+      String completed=checkpoint.getString("partialDigest","");
+      require(!new java.io.File(c.getFilesDir(),"sur-v2/objects/"+completed+".partial").exists()&&new java.io.File(c.getFilesDir(),"sur-v2/objects/"+completed).isFile(),"interrupted object not atomically promoted after restart");
+      long afterRx=android.net.TrafficStats.getUidRxBytes(android.os.Process.myUid()), actual=afterRx-beforeRx;
+      long expected=checkpoint.getLong("expectedRemaining",-1);
+      require(beforeRx>=0&&afterRx>=beforeRx&&expected>=0&&actual<=expected+2L*1024*1024,"restarted rather than resumed large object: expected remaining "+expected+" actual UID RX "+actual);
+      progress("actual UID RX "+actual+" versus remaining signed object bytes "+expected+"; real HTTPS bytes resumed, staged and compiled production signature verified; tamper and legacy ID rejected");
     }else{
       waitJS(browser,"document.documentElement.dataset.surReleaseId==="+org.json.JSONObject.quote(id),"public content release not rendered");
       for(int n=0;n<20&&(!id.equals(p.getString("current",""))||p.contains("provisional"));n++)Thread.sleep(500);
@@ -209,7 +268,7 @@ public final class Acceptance extends Instrumentation {
     }
     result.putString("stream","\nPASS SUR ACCEPTANCE "+mode+"\n");finish(Activity.RESULT_OK,result);return;
   }
-  require(mode.equals("fresh")||mode.equals("seed")||mode.equals("old-reopened")||mode.equals("upgrade"),"mode");
+  require(mode.equals("fresh")||mode.equals("seed")||mode.equals("old-reopened")||mode.equals("upgrade")||mode.equals("sur-seed")||mode.equals("sur-upgrade"),"mode");
   progress(mode+" launching target");Intent i=c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());require(i!=null,"no launch activity");i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);a=startActivitySync(i);final Activity activity=a;waitForIdleSync();
   WebView[] holder={null};for(int n=0;n<30&&holder[0]==null;n++){runOnMainSync(()->holder[0]=find(activity.getWindow().getDecorView()));Thread.sleep(500);}
   WebView web=holder[0];require(web!=null,"no WebView");
@@ -217,7 +276,7 @@ public final class Acceptance extends Instrumentation {
   waitJS(web,"location.origin==='https://localhost'&&document.documentElement.dataset.appReady==='true'","trusted bundled app did not become ready");
   progress(mode+" app-ready");
   progress(mode+" bridge diagnostic "+readJS(web,"JSON.stringify({origin:location.origin,path:location.pathname,marker:document.documentElement.dataset.surReleaseId||null,native:window.Capacitor?.isNativePlatform?.()===true,health:!!window.Capacitor?.Plugins?.Health,transport:!!window.SurHealthMessage,controller:navigator.serviceWorker?.controller?.scriptURL||null})",mode+" bridge diagnostic"));
-  if(mode.equals("seed")){
+  if(mode.equals("seed")||mode.equals("sur-seed")){
     require(c.getSharedPreferences("sur",0).edit().putString("legacy-fixture","keep-legacy-pref").commit(),"legacy synthetic pref seed failed");
     java.io.File legacyRoot=new java.io.File(c.getFilesDir(),"sur");legacyRoot.mkdirs();java.nio.file.Files.write(new java.io.File(legacyRoot,"legacy-fixture.txt").toPath(),"keep-legacy-file".getBytes(java.nio.charset.StandardCharsets.UTF_8));
     checkJS(web,"(()=>{let d=JSON.parse(localStorage.getItem('metabolic-v1')||'{}');let x=new Date();let day=x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');d.showTdeeBubble=true;d.measurementSystem='imperial';d.theme='forest';d.foods=[{id:'sur-ci-diary',date:day,name:'SUR Acceptance Apple',source:'CI fixture',grams:100,basisUnit:'g',serving:{label:'Custom Portion',amount:100,unit:'g',kind:'reference'},servings:1,meal:'Breakfast',nutrients:{kcal:52,protein:0.3,carbs:14,fat:0.2,fiber:2.4}}];localStorage.setItem('metabolic-v1',JSON.stringify(d));return JSON.parse(localStorage.getItem('metabolic-v1')).foods[0].id==='sur-ci-diary'&&JSON.parse(localStorage.getItem('metabolic-v1')).showTdeeBubble===true;})()","legacy seed");
@@ -268,7 +327,7 @@ public final class Acceptance extends Instrumentation {
       require(legacy.equals(id.get(selected))&&slot.get(selected)==null,"failed to pin intact factory release");
       require(!prefs.contains("provisional")&&prefs.getStringSet("quarantine",java.util.Collections.emptySet()).contains(broken),"broken staged release not quarantined");
     }
-    if(mode.equals("upgrade")){
+    if(mode.equals("upgrade")||mode.equals("sur-upgrade")){
       require("keep-legacy-pref".equals(c.getSharedPreferences("sur",0).getString("legacy-fixture","")),"legacy SUR preferences modified");
       require("keep-legacy-file".equals(new String(java.nio.file.Files.readAllBytes(new java.io.File(c.getFilesDir(),"sur/legacy-fixture.txt").toPath()),java.nio.charset.StandardCharsets.UTF_8)),"legacy SUR files modified");
       require(new java.io.File(c.getFilesDir(),"sur-v2").isDirectory(),"v2 separate private channel missing");
@@ -318,13 +377,13 @@ assert_offline(){
   return 1
 }
 probe(){
-  case "$1" in metered|unmetered|unmetered-unplugged|unmetered-charging|production-stage|production-boot) ;; *) assert_offline;; esac
+  case "$1" in metered|unmetered|unmetered-unplugged|unmetered-charging|production-partial|production-stage|production-boot) ;; *) assert_offline;; esac
   if [ "$1" = upgrade ]; then
     adb shell am instrument -w -e mode "$1" -e legacyDigest "$legacy_digest" -e legacyMarker "$legacy_marker" "$runner" | tee "$fixture/$1.log"
   elif [ "$1" = policy-offline ]; then
     adb shell am instrument -w -e mode "$1" "$runner" | tee "$fixture/$1.log"
   elif [[ "$1" == production-* ]]; then
-    adb shell am instrument -w -e mode "$1" -e productionReleaseId "$PRODUCTION_RELEASE_ID" -e productionManifestHash "$PRODUCTION_MANIFEST_SHA256" -e legacyDigest "$legacy_digest" -e legacyMarker "$legacy_marker" "$runner" | tee "$fixture/$1.log"
+    adb shell am instrument -w -e mode "$1" -e productionReleaseId "$PRODUCTION_RELEASE_ID" -e productionManifestHash "$PRODUCTION_MANIFEST_SHA256" -e legacyDigest "$legacy_digest" -e legacyMarker "$legacy_marker" -e nativePredecessor "${native_predecessor:-false}" "$runner" | tee "$fixture/$1.log"
   else
     adb shell am instrument -w -e mode "$1" "$runner" | tee "$fixture/$1.log"
   fi
@@ -332,7 +391,7 @@ probe(){
     adb logcat -d -t 400 | grep -E 'AndroidRuntime|chromium|WebView|SUR ACCEPTANCE|Metabolic|FATAL EXCEPTION' | tail -100 || true
     return 1
   fi
-  case "$1" in metered|unmetered|unmetered-unplugged|unmetered-charging|production-stage|production-boot) ;; *) assert_offline;; esac
+  case "$1" in metered|unmetered|unmetered-unplugged|unmetered-charging|production-partial|production-stage|production-boot) ;; *) assert_offline;; esac
 }
 # Clean test profile; no account or personal health data.
 adb shell svc wifi disable
@@ -365,6 +424,26 @@ test "$before" = "$after"
 probe upgrade
 probe policy-offline
 adb shell dumpsys package "$pkg" | grep -F "versionCode=$new_code"
+if [ -n "${SUR_PREVIOUS_APK:-}" ]; then
+  previous=$(realpath "$SUR_PREVIOUS_APK")
+  echo "713f47417c134d05a778b7140615386fede4a357fde28717c9da0229479c726e  $previous" | sha256sum -c -
+  "$tools/apksigner" verify --verbose --print-certs "$previous" | grep -qi "certificate SHA-256 digest: $expected"
+  "$tools/aapt" dump badging "$previous" | sed -n '1p' | grep -F "versionCode='200435'"
+  test "$new_code" -gt 200435
+  adb uninstall "$pkg"
+  adb install "$previous"
+  probe sur-seed
+  before=$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p'|head -1|tr -d '\r')
+  adb shell am force-stop "$pkg"
+  adb install -r "$candidate"
+  after=$(adb shell dumpsys package "$pkg" | sed -n 's/^[[:space:]]*firstInstallTime=//p'|head -1|tr -d '\r')
+  test -n "$before" && test "$before" = "$after"
+  probe sur-upgrade
+  probe policy-offline
+  # Production staging and offline retention below now use the actual
+  # previous native SUR install, not the older Capacitor-only baseline.
+  native_predecessor=true
+fi
 else
 probe policy-offline
 fi
@@ -416,6 +495,13 @@ adb shell dumpsys battery | grep -E "AC powered|USB powered|status:"
 probe unmetered-charging
 # Exercise real production updater only in this disposable test profile.
 : "${PRODUCTION_RELEASE_ID:?exact current public manifest ID required}" "${PRODUCTION_MANIFEST_SHA256:?exact current public manifest hash required}"
+adb shell am force-stop "$pkg"
+# The actual previously blocked path: metered network and unplugged.
+set_metered true true
+adb shell dumpsys battery unplug
+adb shell dumpsys battery set status 3
+adb shell dumpsys battery set level 75
+probe production-partial
 adb shell am force-stop "$pkg"
 probe production-stage
 adb shell am force-stop "$pkg"

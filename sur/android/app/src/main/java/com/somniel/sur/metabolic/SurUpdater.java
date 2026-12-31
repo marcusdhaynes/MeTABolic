@@ -7,7 +7,6 @@ package com.somniel.sur.metabolic;
 // rollback+quarantine. No service/timer/wakelock: launch/resume only. UNCOMPILED here.
 import android.content.*;
 import android.net.*;
-import android.os.BatteryManager;
 import android.util.Base64;
 import org.json.*;
 import java.io.*;
@@ -24,8 +23,9 @@ public final class SurUpdater {
   static final String MANIFEST_URL = "https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.json"; // parent: live-confirm
   static final String KEY_ID = "metabolic-sur-2026-1";
   static final String PUBLIC_KEY_B64 = BuildConfig.SUR_CONTENT_PUBLIC_KEY_B64;
-  static final long THROTTLE = 6L*3600_000, METERED_MAX = 2L<<20, LARGE = 25L<<20, HARD_MAX = 128L<<20;
-  static final long OBJECT_MAX = 25L<<20;
+  static final long THROTTLE = 6L*3600_000, CHECK_INTERVAL=60_000L;
+  static final long CHUNK_MAX=4L<<20, DISK_RESERVE=16L<<20, MAX_SAFE_JSON=9007199254740991L;
+  private final AtomicBoolean retryQueued=new AtomicBoolean();
   private final Context ctx; private final SharedPreferences p; private final File root;
   private static final AtomicBoolean CHECKING=new AtomicBoolean();
   private static final Object STATE=new Object();
@@ -65,7 +65,7 @@ public final class SurUpdater {
         JSONObject f=list.getJSONObject(i);
         File item=new File(s,f.getString("path"));
         if(!item.getCanonicalPath().startsWith(s.getCanonicalPath()+File.separator)||!item.isFile()||
-          item.length()!=f.getLong("sizeBytes")||!sha256(Files.readAllBytes(item.toPath())).equals(f.getString("sha256")))return null;
+          item.length()!=f.getLong("sizeBytes")||!sha256File(item).equals(f.getString("sha256")))return null;
       }
       return s;
     }catch(Exception invalid){return null;}
@@ -86,10 +86,11 @@ public final class SurUpdater {
     // Whole-release fallback only. Never mix a missing slot file with factory files.
     String previous=p.getString("previous",BuildConfig.BUNDLED_RELEASE_ID);
     File prior=verifiedSlot(previous);
-    if(prior!=null){p.edit().putString("current",previous).putInt("buildNumber",p.getInt("previousBuild",BuildConfig.BUNDLED_BUILD)).commit();return new Boot(previous,prior,false);}
-    p.edit().putString("current",BuildConfig.BUNDLED_RELEASE_ID).putInt("buildNumber",BuildConfig.BUNDLED_BUILD).remove("etag").commit();
+    if(prior!=null){p.edit().putString("current",previous).putInt("buildNumber",p.getInt("previousBuild",BuildConfig.BUNDLED_BUILD)).remove("etag").remove("lastCheck").remove("backoffUntil").commit();return new Boot(previous,prior,false);}
+    p.edit().putString("current",BuildConfig.BUNDLED_RELEASE_ID).putInt("buildNumber",BuildConfig.BUNDLED_BUILD).remove("etag").remove("lastCheck").remove("backoffUntil").commit();
     return new Boot(BuildConfig.BUNDLED_RELEASE_ID,null,false);
   }}
+  public boolean hasStagedRelease(){synchronized(STATE){return p.contains("provisional")&&!p.getBoolean("provisionalBooted",false);}}
   public long healthTimeoutMs(){ return p.getLong("healthTimeoutMs",8000); }
   public boolean healthOk(String bootId){synchronized(STATE){
     if(!bootId.equals(p.getString("provisional",null))||!p.getBoolean("provisionalBooted",false))return false;
@@ -104,7 +105,17 @@ public final class SurUpdater {
     p.edit().putStringSet("quarantine",q).remove("provisional").remove("provisionalBooted").remove("pendingBuild").remove("etag").commit();
   }}
   public void checkAsync(){
-    if(!foreground||!CHECKING.compareAndSet(false,true))return;
+    if(!foreground)return;
+    if(!CHECKING.compareAndSet(false,true)){
+      // Resume may race the cancelled worker's finally block. Retry once on
+      // this foreground generation, never leave an abandoned update until tomorrow.
+      final long retryTicket=generation;
+      if(retryQueued.compareAndSet(false,true))new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->{
+        retryQueued.set(false);
+        if(foreground&&generation==retryTicket)checkAsync();
+      },1000L);
+      return;
+    }
     final long ticket=generation;
     new Thread(()->{try{if(!p.contains("provisional"))check(ticket);}catch(Exception e){if(foreground&&ticket==generation)fail();}finally{closeConnection();CHECKING.set(false);}},"sur").start();
   }
@@ -112,29 +123,72 @@ public final class SurUpdater {
     p.edit().putInt("failures",n).putLong("backoffUntil",
       System.currentTimeMillis()+Math.min(THROTTLE,60_000L<<(Math.min(n-1,10)))).apply(); }
 
-  // Shared by the actual update path and isolated Android policy acceptance test.
-  String dataGate(long delta){
+  // The user chose silent signed content updates without an eligibility
+  // size, metering or charging limit. Transfers still use bounded ranges,
+  // cancellation, verified object hashes, storage checks and retry backoff.
+  String dataGate(long ignoredDelta){
     try{
       ConnectivityManager cm=(ConnectivityManager)ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
       if(cm==null||cm.getActiveNetwork()==null)return "offline";
-      if(cm.isActiveNetworkMetered()&&delta>METERED_MAX)return "deferred-metered";
-      if(delta>LARGE){BatteryManager bm=(BatteryManager)ctx.getSystemService(Context.BATTERY_SERVICE);
-        if(bm==null||!bm.isCharging())return "deferred-charging";}
+      if(cm.isActiveNetworkMetered()&&p.getBoolean("wifiOnly",false))return "deferred-wifi-preference";
       return null;
     }catch(SecurityException denied){return "network-state-unavailable";}
+  }
+  // Download one verified content-addressed file in bounded HTTP ranges. A
+  // partial file is not a trusted object; its full signed size and SHA-256
+  // must match before atomic promotion. All complete chunks survive relaunch.
+  String fetchObject(String base,JSONObject f,long ticket) throws Exception{
+    final long size=f.getLong("sizeBytes");final String digest=f.getString("sha256");
+    File objects=new File(root,"objects"),obj=new File(objects,digest),part=new File(objects,digest+".partial");
+    if(part.exists()&&part.length()>size)Files.delete(part.toPath());
+    if(!part.exists())Files.createFile(part.toPath());
+    while(part.length()<size){
+      requireForeground(ticket);
+      String gate=dataGate(0);if(gate!=null)return gate;
+      long start=part.length();
+      long count=Math.min(CHUNK_MAX,size-start);
+      if(objects.getUsableSpace()<count+DISK_RESERVE)return "deferred-storage";
+      long end=start+count-1;
+      HttpURLConnection b=connect(base+digest,ticket);b.setConnectTimeout(10000);b.setReadTimeout(30000);
+      b.setRequestProperty("Range","bytes="+start+"-"+end);
+      b.setRequestProperty("Accept-Encoding","identity");
+      int status=b.getResponseCode();
+      boolean entire=start==0&&count==size&&status==200;
+      if(!entire&&(status!=206||!("bytes "+start+"-"+end+"/"+size).equals(b.getHeaderField("Content-Range")))){
+        closeConnection();return "blob-range";
+      }
+      String encoding=b.getHeaderField("Content-Encoding");
+      if(encoding!=null&&!"identity".equalsIgnoreCase(encoding)){closeConnection();return "blob-encoding";}
+      try(InputStream in=b.getInputStream();RandomAccessFile out=new RandomAccessFile(part,"rw")){
+        out.seek(start);byte[] buffer=new byte[32768];long remaining=count;
+        while(remaining>0){
+          requireForeground(ticket);String currentGate=dataGate(0);if(currentGate!=null)return currentGate;
+          int n=in.read(buffer,0,(int)Math.min(buffer.length,remaining));if(n<=0)throw new EOFException("short object range");
+          out.write(buffer,0,n);remaining-=n;
+        }
+        out.getFD().sync();
+        if(in.read()!=-1){out.setLength(start);return "blob-range-overflow";}
+      } finally{closeConnection();}
+    }
+    requireForeground(ticket);
+    if(part.length()!=size||!sha256File(part).equals(digest)){
+      Files.deleteIfExists(part.toPath());return "corrupt";
+    }
+    requireForeground(ticket);
+    Files.move(part.toPath(),obj.toPath(),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);
+    return null;
   }
   public String check(long ticket) throws Exception {
     requireForeground(ticket);
     long now=System.currentTimeMillis();
     if(p.contains("provisional"))return "pending-boot";
-    if(now-p.getLong("lastCheck",0)<THROTTLE) return "throttled";
+    if(now-p.getLong("lastCheck",0)<CHECK_INTERVAL) return "throttled";
     if(now<p.getLong("backoffUntil",0)) return "backoff";
-    // Persist BEFORE network or gate outcome. A killed process, bad signature,
-    // response error, quarantine, deferred or cancelled transfer cannot reset the six-hour gate.
-    if(!p.edit().putLong("lastCheck",now).commit())return "state-error";
     String networkGate=dataGate(0); if(networkGate!=null)return networkGate;
+    // Persist each actual online attempt; offline isn't a failure. A one-minute conditional request floor prevents crash loops.
+    if(!p.edit().putLong("lastCheck",now).commit())return "state-error";
     HttpURLConnection c=connect(MANIFEST_URL,ticket);
-    c.setConnectTimeout(10000); c.setReadTimeout(15000);
+    c.setConnectTimeout(10000); c.setReadTimeout(15000); c.setUseCaches(false); c.setRequestProperty("Cache-Control","no-cache");
     String etag=p.getString("etag",null); if(etag!=null) c.setRequestProperty("If-None-Match",etag);
     // deliberately NO Accept-Encoding header
     if(c.getResponseCode()==304){ p.edit().putLong("lastCheck",now).putInt("failures",0).apply(); return "304"; }
@@ -154,23 +208,31 @@ public final class SurUpdater {
       Long previousSize=seenObjects.putIfAbsent(digest,size);
       if(previousSize!=null){if(previousSize.longValue()!=size)return "untrusted";continue;}
       File obj=new File(new File(root,"objects"),digest);
-      if(obj.isFile()&&obj.length()==size&&sha256(Files.readAllBytes(obj.toPath())).equals(digest))continue;
+      if(obj.isFile()&&obj.length()==size&&sha256File(obj).equals(digest))continue;
       // The target manifest was verified above. Reuse only exact matching
       // bytes from immutable APK assets, never trust a factory path or name.
       if(copyVerifiedFactoryObject(f,obj,ticket))continue;
-      missing.add(f);delta+=size;
+      missing.add(f);
+      File partial=new File(obj.getParentFile(),digest+".partial");
+      delta+=size-(partial.isFile()&&partial.length()<=size?partial.length():0);
     }
-    if(delta>HARD_MAX) return "too-large";
-    String transferGate=dataGate(delta); if(transferGate!=null)return transferGate;
-    for(JSONObject f:missing){ requireForeground(ticket);String latestGate=dataGate(delta);if(latestGate!=null)return latestGate;
-      HttpURLConnection b=connect(m.getString("blobBaseUrl")+f.getString("sha256"),ticket);
-      b.setConnectTimeout(10000); b.setReadTimeout(30000);
-      if(b.getResponseCode()!=200){ fail(); return "blob-http"; }
-      byte[] d=readTransfer(b.getInputStream(),(int)OBJECT_MAX,ticket,delta);closeConnection();requireForeground(ticket);
-      if(d.length!=f.getLong("sizeBytes") || !sha256(d).equals(f.getString("sha256"))){ fail(); return "corrupt"; }
-      Files.write(new File(new File(root,"objects"),f.getString("sha256")).toPath(),d); }
+    // Staging is atomic and needs a complete copy of the release in addition
+    // to missing cache bytes. Only actual free disk, not a size/data/battery
+    // eligibility policy, may defer an already verified signed update.
+    long total=m.getLong("totalSizeBytes");
+    if(root.getUsableSpace()<delta+total+DISK_RESERVE)return "deferred-storage";
+    for(JSONObject f:missing){requireForeground(ticket);
+      String transferResult=fetchObject(m.getString("blobBaseUrl"),f,ticket);
+      if(transferResult!=null){if(transferResult.startsWith("blob-")||"corrupt".equals(transferResult))fail();return transferResult;}
+    }
     requireForeground(ticket);
     File slots=new File(root,"slots"),slot=new File(slots,id);
+    File[] abandoned=slots.listFiles((dir,name)->name.startsWith(".incoming-"));
+    if(abandoned!=null)for(File old:abandoned){
+      try(java.util.stream.Stream<Path> walk=Files.walk(old.toPath())){
+        for(Path entry:(Iterable<Path>)walk.sorted(Comparator.reverseOrder())::iterator)Files.deleteIfExists(entry);
+      }
+    }
     if(slot.exists()){
       // A release ID is immutable; never overwrite assets of any loaded WebView.
       File existing=verifiedSlot(id);
@@ -201,7 +263,7 @@ public final class SurUpdater {
     String path=f.getString("path"),digest=f.getString("sha256"); long size=f.getLong("sizeBytes");
     // Use a deliberately narrower alphabet for local asset lookup; all other
     // signed normalized paths still follow the ordinary network object path.
-    if(!path.matches("[A-Za-z0-9_. -]+(/[A-Za-z0-9_. -]+)*")||size<0||size>OBJECT_MAX||!digest.matches("[0-9a-f]{64}"))return false;
+    if(!path.matches("[A-Za-z0-9_. -]+(/[A-Za-z0-9_. -]+)*")||size<0||size>MAX_SAFE_JSON||!digest.matches("[0-9a-f]{64}"))return false;
     for(String part:path.split("/"))if(part.startsWith(".")||part.endsWith("."))return false;
     requireForeground(ticket);
     InputStream source;
@@ -253,7 +315,7 @@ public final class SurUpdater {
         for(String s:path.split("/")) if(s.isEmpty()||s.equals(".")||s.equals("..")) return false;
         if(!seen.add(path.toLowerCase())) return false;
         if(!x.getString("sha256").matches("[0-9a-f]{64}")) return false;
-        long len=x.getLong("sizeBytes");if(len<0||len>OBJECT_MAX||total>128L*1024*1024-len)return false;
+        long len=x.getLong("sizeBytes");if(len<0||len>MAX_SAFE_JSON||total>MAX_SAFE_JSON-len)return false;
         total+=len; if(path.equals(m.getString("entrypoint"))) entry=true; }
       return entry && "index.html".equals(m.getString("entrypoint")) && total==m.getLong("totalSizeBytes");
     }catch(Exception e){ return false; } }
@@ -269,6 +331,11 @@ public final class SurUpdater {
     long bucket=((h[0]&0xffL)<<24)|((h[1]&0xffL)<<16)|((h[2]&0xffL)<<8)|(h[3]&0xffL);
     if(bucket%100>=m.getJSONObject("rollout").getInt("percent")) return "rollout";
     return null; }
+  static String sha256File(File file) throws Exception{
+    MessageDigest md=MessageDigest.getInstance("SHA-256");
+    try(InputStream in=new FileInputStream(file)){byte[] buffer=new byte[65536];int n;while((n=in.read(buffer))!=-1)md.update(buffer,0,n);}
+    StringBuilder hex=new StringBuilder();for(byte b:md.digest())hex.append(String.format(Locale.ROOT,"%02x",b));return hex.toString();
+  }
   static String sha256(byte[] d) throws Exception { StringBuilder s=new StringBuilder();
     for(byte b:MessageDigest.getInstance("SHA-256").digest(d)) s.append(String.format("%02x",b)); return s.toString(); }
   byte[] readTransfer(InputStream in,int max,long ticket,long delta) throws Exception {

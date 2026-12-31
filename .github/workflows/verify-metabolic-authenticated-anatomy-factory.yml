@@ -15,7 +15,13 @@ jobs:
         with: {node-version: 24}
       - name: Verify frozen native code and exact authenticated factory
         run: |
-          git diff --exit-code 50bf540558b8f17d9e662dd463b6bf4a2242413e HEAD -- public sur/android/app/src/main server.mjs ':!sur/android/app/src/main/java/com/somniel/sur/metabolic/SurUpdater.java'
+          git diff --exit-code 50bf540558b8f17d9e662dd463b6bf4a2242413e HEAD -- public sur/android/app/src/main server.mjs ':!sur/android/app/src/main/java/com/somniel/sur/metabolic/SurUpdater.java' ':!sur/android/app/src/main/java/com/somniel/sur/metabolic/MainActivity.java'
+          python3 - <<'PY'
+          import subprocess
+          expected={'.github/workflows/verify-metabolic-authenticated-anatomy-factory.yml','sur/android/app/src/main/java/com/somniel/sur/metabolic/MainActivity.java','sur/android/app/src/main/java/com/somniel/sur/metabolic/SurUpdater.java','sur/tests/android-production-acceptance.sh'}
+          actual=set(subprocess.check_output(['git','diff','--name-only','ffafa2227a498c533f08ea7e773bd9374e2a56d7','HEAD'],text=True).splitlines())
+          assert actual==expected,(actual,expected)
+          PY
           node --test test/native-oauth.test.mjs test/somniel-callback.test.mjs test/auth-recovery.test.mjs sur/tests/sur.test.mjs sur/tests/health-shim.test.mjs
           node sur/tools/prepare-authenticated-native-factory.mjs
           tar -czf sur/dist/sur-bundle.tar.gz -C sur/dist/bundle .
@@ -58,7 +64,7 @@ jobs:
           B=$("$AAPT" dump badging "$APK" | head -1); echo "$B"
           python3 - "$B" <<'PY'
           import sys,re
-          m=re.search(r"versionCode='(\d+)'",sys.argv[1]);assert m and int(m[1])>200433
+          m=re.search(r"versionCode='(\d+)'",sys.argv[1]);assert m and int(m[1])>200435
           PY
           sha256sum "$APK"; stat -c '%s bytes' "$APK"
       - uses: actions/upload-artifact@v4
@@ -66,3 +72,60 @@ jobs:
           name: MeTABolic-full-anatomy-authenticated-factory-UNQUALIFIED-held
           path: sur/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+
+  acceptance:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34, 36]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with:
+          name: MeTABolic-full-anatomy-authenticated-factory-UNQUALIFIED-held
+          path: held
+      - name: Prepare exact legacy and current same-certificate predecessors
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --silent --show-error https://github.com/marcusdhaynes/MeTABolic/releases/download/v0.1.360/MeTABolic-Android.apk -o "$RUNNER_TEMP/metabolic-v360.apk"
+          curl --fail --location --retry 3 --silent --show-error https://github.com/marcusdhaynes/MeTABolic/releases/download/android-sur-v2-200435/MeTABolic-Android-SUR.apk -o "$RUNNER_TEMP/metabolic-v200435.apk"
+          echo "3c25d340d8ada9ce219ffbb1cc24b7c3728eec48719fed5a909a6babaa659d9f  $RUNNER_TEMP/metabolic-v360.apk" | sha256sum -c -
+          echo "713f47417c134d05a778b7140615386fede4a357fde28717c9da0229479c726e  $RUNNER_TEMP/metabolic-v200435.apk" | sha256sum -c -
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-36" "build-tools;35.0.0"
+      - name: Prepare instrumentation with existing signer and discard temporary key
+        env:
+          SUR_STORE_PASSWORD: ${{ secrets.METABOLIC_ANDROID_STORE_PASSWORD }}
+          SUR_KEY_PASSWORD: ${{ secrets.METABOLIC_ANDROID_KEY_PASSWORD }}
+          SUR_KEY_ALIAS: ${{ secrets.METABOLIC_ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          trap 'rm -f "$RUNNER_TEMP/sur-release.p12"' EXIT
+          base64 --decode .github/signing/metabolic-release.p12.enc.b64 | openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:SUR_STORE_PASSWORD > "$RUNNER_TEMP/sur-release.p12"
+          export SUR_KEYSTORE="$RUNNER_TEMP/sur-release.p12"
+          bash sur/tests/android-production-acceptance.sh prepare held/app-release.apk "$RUNNER_TEMP/metabolic-v360.apk" "$RUNNER_TEMP/fixture.apk"
+      - name: Pin exact live production manifest
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 3 https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.json -o "$RUNNER_TEMP/live.json"
+          echo "PRODUCTION_RELEASE_ID=$(jq -r .releaseId "$RUNNER_TEMP/live.json")" >> "$GITHUB_ENV"
+          echo "PRODUCTION_MANIFEST_SHA256=$(sha256sum "$RUNNER_TEMP/live.json" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+          echo "SUR_PREVIOUS_APK=$RUNNER_TEMP/metabolic-v200435.apk" >> "$GITHUB_ENV"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Actual exact signed APK upgrades and metered unplugged interrupted-download recovery
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          emulator-boot-timeout: 600
+          script: bash sur/tests/android-production-acceptance.sh run held/app-release.apk "$RUNNER_TEMP/metabolic-v360.apk" "$RUNNER_TEMP/fixture.apk"

@@ -13,7 +13,7 @@ public class MainActivity extends Activity {
   // Capacitor's previous default web origin was https://localhost. Keep that origin
   // and WebView profile to preserve existing diary data and offline preferences.
   private static final String ORIGIN="https://localhost";
-  private SurUpdater.Boot boot; private String routePrefix; private boolean bootingProvisional,healthScheduled;
+  private SurUpdater.Boot boot; private String routePrefix; private boolean bootingProvisional,healthScheduled,wasStopped,externalReturn;
   private static final String ROUTE_ROOT="/__somniel_sur_native__/";
   private static final String MIGRATION="__native_migration__.html";
   private boolean appEntry(Uri uri){return trusted(uri)&&(routePrefix+"index.html").equals(uri.getPath());}
@@ -168,8 +168,8 @@ public class MainActivity extends Activity {
     },12000);
     // onResume is the only update trigger; a new Activity never starts a background worker.
   }
-  @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);if(oauth!=null)oauth.accept(intent);}
-  @Override protected void onActivityResult(int q,int c,Intent d){ super.onActivityResult(q,c,d);
+  @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);externalReturn=true;if(oauth!=null)oauth.accept(intent);}
+  @Override protected void onActivityResult(int q,int c,Intent d){ super.onActivityResult(q,c,d);externalReturn=true;
     if(q==42&&picker!=null){ picker.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(c,d)); picker=null; }
     if(q==HealthBridge.REQUEST_CODE&&health!=null) health.onPermissionResult(c,d); }
   @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] results){
@@ -194,7 +194,23 @@ public class MainActivity extends Activity {
         recreate();
       }),Math.max(500,Math.min(sur.healthTimeoutMs(),8000)));
   }
-  @Override protected void onResume(){ super.onResume(); if(statusSurface!=null)statusSurface.foreground(true); if(sur!=null){sur.foreground(true);sur.checkAsync();} }
+  @Override protected void onResume(){
+    super.onResume();
+    if(statusSurface!=null)statusSurface.foreground(true);
+    boolean returned=wasStopped, external=externalReturn;
+    wasStopped=false;externalReturn=false;
+    if(sur!=null){
+      // Android can retain the launch Activity after Home/Back. Activate a
+      // staged release when the app is genuinely reopened, not just if the
+      // entire OS process was killed. Never interrupt an external flow.
+      boolean oauthPending=NativeOAuthContract.fresh(getSharedPreferences("metabolic-native-oauth-v1",0).getLong("started",0),System.currentTimeMillis());
+      if(returned&&!external&&!oauthPending&&picker==null&&cameraRequest==null&&!bootingProvisional&&sur.hasStagedRelease()){
+        recreate();return;
+      }
+      sur.foreground(true);sur.checkAsync();
+    }
+  }
+  @Override protected void onStop(){wasStopped=true;super.onStop();}
   @Override protected void onPause(){if(statusSurface!=null)statusSurface.foreground(false);if(sur!=null)sur.foreground(false);super.onPause();}
   @Override protected void onDestroy(){ if(statusSurface!=null)statusSurface.foreground(false); if(sur!=null)sur.foreground(false);h.removeCallbacksAndMessages(null); super.onDestroy(); }
   private WebResourceResponse migrationPage(Uri source){
