@@ -19,8 +19,14 @@ test('wrong callback, malformed bridge, cancellation and expiry fail closed',asy
 });
 test('fixed HTTPS callback exact CSP hash, loopback host/path/nonce and no arbitrary redirect',()=>{
  const doc=readFileSync(new URL('../public/desktop-oauth-callback.html',import.meta.url),'utf8'),code=doc.match(/<script>([\s\S]+?)<\/script>/)[1];const digest=createHash('sha256').update(code).digest('base64');assert.ok(doc.includes("sha256-"+digest));assert.ok(doc.includes('no-referrer'));assert.ok(readFileSync(new URL('../server.mjs',import.meta.url),'utf8').includes('sha256-'+digest));
- const run=url=>{let replacement=null,clean=null,notice={textContent:''};vm.runInNewContext(code,{URL,location:{href:url,replace:v=>replacement=v},history:{replaceState:(_a,_b,v)=>clean=v},document:{getElementById:()=>notice}});return{replacement,clean,notice:notice.textContent}};
+ const run=(url,framed=false)=>{let replacement=null,clean=null,notice={textContent:''};const window={};window.self=window;window.top=framed?{}:window;vm.runInNewContext(code,{window,URL,location:{href:url,replace:v=>replacement=v},history:{replaceState:(_a,_b,v)=>clean=v},document:{getElementById:()=>notice}});return{replacement,clean,notice:notice.textContent}};
  const base='https://metabolic.somniel.com/desktop-oauth-callback.html?nonce='+N+'&port=54321';
- assert.deepEqual(run(base+'&code=synthetic-code'),{replacement:'http://127.0.0.1:54321/metabolic-oauth-callback/'+N+'?code=synthetic-code',clean:'/desktop-oauth-callback.html',notice:''});assert.equal(run(base+'&error=access_denied').replacement,'http://127.0.0.1:54321/metabolic-oauth-callback/'+N+'?error=oauth_failed');
+ assert.deepEqual(run(base+'&code=synthetic-code'),{replacement:'http://127.0.0.1:54321/metabolic-oauth-callback/'+N+'?code=synthetic-code',clean:'/desktop-oauth-callback.html',notice:''});assert.equal(run(base+'&code=synthetic-code',true).replacement,null);assert.equal(run(base+'&error=access_denied').replacement,'http://127.0.0.1:54321/metabolic-oauth-callback/'+N+'?error=oauth_failed');
  for(const url of [base+'&code=c&code=d',base+'&code=x&redirect=https://evil.invalid',base+'&code=x&error=y',base.replace('54321','9')+'&code=x',base.replace('54321','65536')+'&code=x',base.replace('54321','00001')+'&code=x',base.replace(N,'bad')+'&code=x',base.replace('metabolic.somniel.com','evil.invalid')+'&code=x',base+'&code=https:%2f%2fevil.invalid',base+'#code=bad']){assert.equal(run(url).replacement,null,url)}
+});
+
+test('native code exchange is single-flight even after proof is consumed',async()=>{
+ const s=memory(),calls=[];let finish,entered;const done=new Promise(r=>finish=r),inExchange=new Promise(r=>entered=r);
+ const c=new DesktopOAuthClient(async(_,{request})=>{calls.push(request.action);return request.action==='start'?{kind:'started',nonce:N}:{kind:'callback',nonce:N,code:'fixture',verifier:V}},G,s,{onCode:async()=>{entered();await done},visible:()=>false});
+ await c.begin('google',true);const poll=c.poll(c.proof());await inExchange;assert.equal(s.getItem(P),null);await assert.rejects(()=>c.begin('custom:telegram',true),/in progress/);assert.deepEqual(calls,['start','take']);finish();await poll;await c.begin('custom:telegram',true);assert.deepEqual(calls,['start','take','start']);
 });

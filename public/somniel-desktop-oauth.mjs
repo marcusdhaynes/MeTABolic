@@ -22,7 +22,7 @@ export class DesktopOAuthClient{
  clear(){const p=this.proof();this.forget();if(p)void this.request('cancel',{nonce:p.nonce}).catch(()=>{})}
  async begin(provider,remember){
   if(!validProvider(provider))throw Error('This sign-in option is not supported in the desktop app.');
-  if(this.starting)throw Error('Sign-in is already opening.');this.starting=true;
+  if(this.starting||this.exchanging)throw Error('Sign-in is already in progress.');this.starting=true;
   try{const r=await this.request('start',{provider});if(r?.kind!=='started'||Object.keys(r).length!==2||!validNonce(r.nonce))throw Error('Could not open your system browser.');
    this.forget();const p={nonce:r.nonce,started:this.clock(),remember:remember===true};try{this.storage.setItem(PENDING,JSON.stringify(p));if(this.proof()?.nonce!==p.nonce)throw Error('Storage unavailable')}catch{void this.request('cancel',{nonce:p.nonce}).catch(()=>{});this.forget();throw Error('App storage is not available. Try again.')}
    this.resume();
@@ -34,7 +34,7 @@ export class DesktopOAuthClient{
   try{const r=await this.request('take',{nonce:p.nonce});if(this.proof()?.nonce!==p.nonce)return;
    if(r?.kind==='pending'&&Object.keys(r).length===1){delay=true;return}
    this.forget();consumed=true;
-   if(r?.kind==='callback'&&Object.keys(r).length===4&&r.nonce===p.nonce&&validCode(r.code)&&validVerifier(r.verifier)){await this.onCode(r.code,r.verifier,p.remember);return}
+   if(r?.kind==='callback'&&Object.keys(r).length===4&&r.nonce===p.nonce&&validCode(r.code)&&validVerifier(r.verifier)){this.exchanging=true;try{await this.onCode(r.code,r.verifier,p.remember)}finally{this.exchanging=false}return}
    if(r?.kind==='cancelled')this.onError('Sign-in was cancelled or failed. Try again.');else this.onError('Sign-in could not be completed. Try again.');
   }catch{const same=this.proof()?.nonce===p.nonce;if(same)this.forget();if(same||consumed)this.onError('Sign-in could not be completed. Try again.');}
   finally{this.polling=false;const current=this.proof();if(current&&this.visible()&&(delay&&current.nonce===p.nonce||current.nonce!==p.nonce))this.timer=this.schedule(()=>{this.timer=undefined;this.resume()},600)}
