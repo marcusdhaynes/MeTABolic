@@ -33,6 +33,14 @@ jobs:
       - run: npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1 three@0.180.0 esbuild@0.25.10
       - name: Install browser system dependencies without competing package managers
         run: |
+          # The existing pinned runtime/cache may already have every required
+          # library. Prove all three native browser engines can launch/render;
+          # full independent suites and original-model checks remain mandatory.
+          # Only install OS packages on the disposable runner when that fails.
+          if npx playwright install chromium firefox webkit && node scripts/probe-browser-runtime.mjs; then
+            echo 'Pinned browser runtime already functional; no OS package upgrade needed.'
+            exit 0
+          fi
           # Disable the optional Microsoft feed only on this disposable runner.
           # Browser libraries come from signed Ubuntu archives.
           sudo python3 - <<'PY'
@@ -61,9 +69,11 @@ jobs:
           PY
           # Use signed Ubuntu archives and let apt acquire its lock normally.
           # Never kill apt mid-install: a timed-out sudo child can retain dpkg's lock.
-          for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+          # Rewrite the runner's mirror list too: Azure's archive was the
+          # observed slow route. Keep official signed Ubuntu archive metadata.
+          for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources /etc/apt/apt-mirrors*.txt; do
             if [ -f "$source" ]; then
-              sudo sed -i -E 's@https?://[a-z0-9.-]+\.ec2\.archive\.ubuntu\.com/ubuntu@https://archive.ubuntu.com/ubuntu@g' "$source"
+              sudo sed -i -E 's@https?://(azure\.archive\.ubuntu\.com|[a-z0-9.-]+\.ec2\.archive\.ubuntu\.com)/ubuntu@https://archive.ubuntu.com/ubuntu@g' "$source"
             fi
           done
           printf 'Acquire::Retries "4";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\nDPkg::Lock::Timeout "300";\n' | sudo tee /etc/apt/apt.conf.d/99-metabolic-ci-retries
