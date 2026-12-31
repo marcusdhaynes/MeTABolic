@@ -25,6 +25,7 @@ public class MainActivity extends Activity {
   @Override protected void onCreate(Bundle b){ super.onCreate(b);
     oauth=new NativeOAuth(this);oauth.accept(getIntent());
     sur=new SurUpdater(this); boot=sur.beginBoot(); bootingProvisional=boot.provisional;
+    android.util.Log.i("MeTABolicSUR","Selected release "+boot.id+" provisional="+boot.provisional+" attempt="+boot.attempt);
     // Same HTTPS origin preserves LocalStorage/IndexedDB and native profile.
     // A never-before-used path namespace isolates the native bundle from legacy
     // HTTP caches and the former root-scoped web worker's root assets.
@@ -189,6 +190,7 @@ public class MainActivity extends Activity {
         if(!bootingProvisional||suspendedHealth)return;
         bootingProvisional=false;
         if("true".equals(ok)&&sur.healthOk(expected,attempt))return;
+        android.util.Log.w("MeTABolicSUR","Exact boot health failed: "+expected+" attempt "+attempt+" ready="+("true".equals(ok)));
         sur.rollback(expected,attempt);
         // Destroy the provisional WebView; never change its resource source mid-page.
         recreate();

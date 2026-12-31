@@ -34,6 +34,8 @@ public final class SurUpdater {
   private volatile boolean foreground=false;
   private volatile long generation=0;
   private HttpURLConnection activeConnection;
+  // Local content-transfer diagnostic only; no telemetry or user data.
+  private long acceptedResumedBytes=0;
   private void closeConnection(){synchronized(networkLock){if(activeConnection!=null){activeConnection.disconnect();activeConnection=null;}}}
   public void foreground(boolean visible){synchronized(networkLock){
     if(foreground==visible)return;
@@ -95,7 +97,8 @@ public final class SurUpdater {
       // three interrupted attempts is the hard bounded fallback/quarantine.
       int priorAttempt=p.getInt("provisionalAttempts",p.getBoolean("provisionalBooted",false)?1:0);
       if(slot!=null&&priorAttempt>=0&&priorAttempt<3&&p.edit().putBoolean("provisionalBooted",true).putInt("provisionalAttempts",priorAttempt+1).commit())
-        return new Boot(pending,slot,true,priorAttempt+1);
+        {android.util.Log.i("MeTABolicSUR","Verified pending boot "+pending+" attempt "+(priorAttempt+1));return new Boot(pending,slot,true,priorAttempt+1);}
+      android.util.Log.w("MeTABolicSUR","Pending boot rejected: verified="+(slot!=null)+" interrupted attempts="+priorAttempt);
       rollback(pending);
     }
     String current=p.getString("current",BuildConfig.BUNDLED_RELEASE_ID);
@@ -116,16 +119,19 @@ public final class SurUpdater {
   public boolean healthOk(String bootId){return false;}
   public boolean healthOk(String bootId,int attempt){synchronized(STATE){
     if(!bootId.equals(p.getString("provisional",null))||!p.getBoolean("provisionalBooted",false)||attempt<=0||p.getInt("provisionalAttempts",0)!=attempt)return false;
-    return p.edit().putString("previous",p.getString("current",BuildConfig.BUNDLED_RELEASE_ID))
+    boolean committed=p.edit().putString("previous",p.getString("current",BuildConfig.BUNDLED_RELEASE_ID))
       .putInt("previousBuild",p.getInt("buildNumber",BuildConfig.BUNDLED_BUILD))
       .putString("current",bootId).putInt("buildNumber",p.getInt("pendingBuild",0))
       .remove("provisional").remove("provisionalBooted").remove("provisionalAttempts").remove("pendingBuild").commit();
+    android.util.Log.i("MeTABolicSUR","Bound health commit "+bootId+" attempt "+attempt+" result="+committed);
+    return committed;
   }}
   public void rollback(String bootId,int attempt){synchronized(STATE){
     if(attempt>0&&p.getInt("provisionalAttempts",0)==attempt)rollback(bootId);
   }}
   private void rollback(String bootId){synchronized(STATE){
     String bad=p.getString("provisional",null);if(!bootId.equals(bad))return;
+    android.util.Log.w("MeTABolicSUR","Pending slot rollback/quarantine "+bootId+" attempt "+p.getInt("provisionalAttempts",0));
     Set<String> q=new HashSet<>(p.getStringSet("quarantine",Collections.emptySet()));q.add(bad);
     p.edit().putStringSet("quarantine",q).remove("provisional").remove("provisionalBooted").remove("provisionalAttempts").remove("pendingBuild").remove("etag").commit();
   }}
@@ -176,6 +182,7 @@ public final class SurUpdater {
     File objects=new File(root,"objects"),obj=new File(objects,digest),part=new File(objects,digest+".partial");
     if(part.exists()&&part.length()>size)Files.delete(part.toPath());
     if(!part.exists())Files.createFile(part.toPath());
+    final long initial=part.length();boolean recorded=false;
     while(part.length()<size){
       requireForeground(ticket);
       String gate=dataGate(0);if(gate!=null)return gate;
@@ -191,6 +198,9 @@ public final class SurUpdater {
       if(!entire&&(status!=206||!("bytes "+start+"-"+end+"/"+size).equals(b.getHeaderField("Content-Range")))){
         closeConnection();return "blob-range";
       }
+      // The exact Content-Range above proves the server started at the
+      // persisted prefix, not at zero. Record once per verified object.
+      if(!recorded&&initial>0&&start==initial){acceptedResumedBytes+=initial;recorded=true;}
       String encoding=b.getHeaderField("Content-Encoding");
       if(encoding!=null&&!"identity".equalsIgnoreCase(encoding)){closeConnection();return "blob-encoding";}
       try(InputStream in=b.getInputStream();RandomAccessFile out=new RandomAccessFile(part,"rw")){
@@ -209,11 +219,12 @@ public final class SurUpdater {
       Files.deleteIfExists(part.toPath());return "corrupt";
     }
     requireForeground(ticket);
+    if(!recorded&&initial==size)acceptedResumedBytes+=initial;
     Files.move(part.toPath(),obj.toPath(),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);
     return null;
   }
   public String check(long ticket) throws Exception {
-    requireForeground(ticket);
+    requireForeground(ticket);acceptedResumedBytes=0;
     long now=System.currentTimeMillis();
     if(p.contains("provisional"))return "pending-boot";
     if(now-p.getLong("lastCheck",0)<CHECK_INTERVAL) return "throttled";
@@ -290,7 +301,7 @@ public final class SurUpdater {
       if(p.contains("provisional")||id.equals(p.getString("current","")))return "pending-boot";
       if(!p.edit().putString("provisional",id).putInt("pendingBuild",m.getInt("buildNumber"))
         .remove("provisionalBooted").remove("provisionalAttempts").putLong("healthTimeoutMs",m.getJSONObject("health").getLong("timeoutMs"))
-        .putString("etag",responseEtag).putLong("lastCheck",now).putInt("failures",0).commit())return "stage-state-error";
+        .putString("etag",responseEtag).putLong("lastCheck",now).putInt("failures",0).putLong("lastResumedBytes",acceptedResumedBytes).commit())return "stage-state-error";
     }}
     return "staged"; }
   boolean copyVerifiedFactoryObject(JSONObject f,File obj,long ticket) throws Exception {

@@ -273,7 +273,7 @@ public final class Acceptance extends Instrumentation {
       require(p.edit().remove("lastCheck").remove("backoffUntil").remove("etag").commit(),"disposable emulator throttle setup");
     }
     Intent i=c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());require(i!=null,"no launch activity");i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-    a=startActivitySync(i);final Activity currentActivity=a;waitForIdleSync();
+    progress(mode+" starting exact activity on pid "+android.os.Process.myPid());a=startActivitySync(i);progress(mode+" native Activity started; pending="+p.getString("provisional","")+" attempt="+p.getInt("provisionalAttempts",0));final Activity currentActivity=a;waitForIdleSync();
     WebView[] h={null};for(int n=0;n<30&&h[0]==null;n++){runOnMainSync(()->h[0]=find(currentActivity.getWindow().getDecorView()));Thread.sleep(500);}
     WebView browser=h[0];require(browser!=null,"no production WebView");
     if(mode.equals("production-boot")){
@@ -301,8 +301,10 @@ public final class Acceptance extends Instrumentation {
       require(!new java.io.File(c.getFilesDir(),"sur-v2/objects/"+completed+".partial").exists()&&new java.io.File(c.getFilesDir(),"sur-v2/objects/"+completed).isFile(),"interrupted object not atomically promoted after restart");
       long afterRx=android.net.TrafficStats.getUidRxBytes(android.os.Process.myUid()), actual=afterRx-beforeRx;
       long expected=checkpoint.getLong("expectedRemaining",-1);
-      require(beforeRx>=0&&afterRx>=beforeRx&&expected>=0&&actual<=expected+2L*1024*1024,"restarted rather than resumed large object: expected remaining "+expected+" actual UID RX "+actual);
-      progress("actual UID RX "+actual+" versus remaining signed object bytes "+expected+"; real HTTPS bytes resumed, staged and compiled production signature verified; tamper and legacy ID rejected");
+      long saved=checkpoint.getLong("partialBytes",0),resumed=p.getLong("lastResumedBytes",0);
+      require(saved>0&&resumed>=saved,"native server did not acknowledge persisted range offset; saved="+saved+" acknowledged="+resumed);
+      require(beforeRx>=0&&afterRx>=beforeRx&&expected>=0,"actual app UID bytes unavailable");
+      progress("native verified exact Content-Range resumed "+resumed+" bytes (persisted "+saved+"); actual total app UID RX "+actual+" versus remaining signed object bytes "+expected+" (includes ordinary WebView/network activity); real HTTPS bytes staged, compiled signature and tamper rejection verified");
     }else{
       waitJS(browser,"document.documentElement.dataset.surReleaseId==="+org.json.JSONObject.quote(id),"public content release not rendered");
       for(int n=0;n<20&&(!id.equals(p.getString("current",""))||p.contains("provisional"));n++)Thread.sleep(500);
@@ -434,7 +436,9 @@ probe(){
     adb shell am instrument -w -e mode "$1" "$runner" | tee "$fixture/$1.log"
   fi
   if ! grep -Fq "PASS SUR ACCEPTANCE $1" "$fixture/$1.log" || grep -Fq "FAIL SUR ACCEPTANCE" "$fixture/$1.log"; then
-    adb logcat -d -t 400 | grep -E 'AndroidRuntime|chromium|WebView|SUR ACCEPTANCE|Metabolic|FATAL EXCEPTION' | tail -100 || true
+    adb logcat -b crash -d | tail -180 || true
+    adb shell dumpsys activity exit-info "$pkg" | tail -120 || true
+    adb logcat -d -t 2500 | grep -E 'AndroidRuntime|chromium|WebView|ActivityManager|SUR ACCEPTANCE|Metabolic|MeTABolicSUR|FATAL EXCEPTION|lowmemory|lmkd' | tail -240 || true
     return 1
   fi
   case "$1" in metered|unmetered|unmetered-unplugged|unmetered-charging|production-partial|production-stage) ;; *) assert_offline;; esac
@@ -547,6 +551,12 @@ set_metered true true
 adb shell dumpsys battery unplug
 adb shell dumpsys battery set status 3
 adb shell dumpsys battery set level 75
+# Repin exact signed stable immediately before real transfer; earlier
+# unrelated fixture cycles may span an ordinary authorized publication.
+curl --fail --silent --show-error --retry 3 https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.json -o "$fixture/current-live.json"
+PRODUCTION_RELEASE_ID="$(jq -r .releaseId "$fixture/current-live.json")"
+PRODUCTION_MANIFEST_SHA256="$(sha256sum "$fixture/current-live.json"|cut -d' ' -f1)"
+export PRODUCTION_RELEASE_ID PRODUCTION_MANIFEST_SHA256
 if ! probe production-partial; then
   if grep -Fq "Public manifest HTTPS readiness exhausted" "$fixture/production-partial.log"; then
     # Test-only fallback to the emulator's ordinary cellular connection
@@ -568,6 +578,11 @@ adb shell svc data disable
 assert_offline
 probe production-interrupt-boot
 adb shell am force-stop "$pkg"
+# Instrumentation and isolated WebView processes must be allowed to finish
+# the forced-close transition; no app data/state/cache is cleared.
+for _ in $(seq 1 10); do [ -z "$(adb shell pidof "$pkg" || true)" ] && break; sleep 1; done
+sleep 2
+adb shell dumpsys activity exit-info "$pkg" | tail -45 || true
 probe production-boot
 adb shell am force-stop "$pkg"
 probe production-offline
