@@ -3,7 +3,7 @@ import {SecretScan,exactFile,exactEqual,putImmutableFile} from './exact-content-
 import {makeCandidate,planCandidate,checkHistory} from './content-feed-v2.mjs';
 import {buildManifest,payload,sha256} from '../shared/sur.mjs';
 import {createLiveGate} from './verify-content-v2-live.mjs';
-function scratch(){return fs.mkdtempSync(path.join(os.tmpdir(),'metabolic-streaming-'))}
+function scratch(){return fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()),'metabolic-streaming-'))}
 test('secret scanning exact recognizable synthetic shapes across arbitrary whitespace/uppercase and every prefix boundary',()=>{
  const examples=['AIza'+'a'.repeat(20),'sk-'+'B'.repeat(20),'BEGIN '+'X'.repeat(131072)+' PRIVATE KEY','GEMINI_API_KEY'+' '.repeat(131072)+'='+'\t'.repeat(131072)+'"a'];
  for(const v of examples)for(const n of [1,2,3,7,13,21,64,65536]){
@@ -80,5 +80,20 @@ test('preflight rejects real GitHub storage constraints before signing/staging, 
   fs.truncateSync(file,101*1024*1024);const h='a'.repeat(64),plan={changed:true,manifest:{releaseId:'synthetic'},objects:new Map([[h,{sizeBytes:101*1024*1024}]])};
   assert.throws(()=>preflightGitHubHosting({web,history,plan}),/Git blob provider maximum.*not a client content policy/);
   fs.truncateSync(file,32*1024*1024);plan.objects.get(h).sizeBytes=32*1024*1024;assert(preflightGitHubHosting({web,history,plan})>64*1024*1024);
+ }finally{fs.rmSync(root,{recursive:true,force:true})}
+});
+
+test('actual cross-platform regular read rejects symbolic link, directory junction and reparse-style path',()=>{
+ const root=scratch();try{
+  const real=path.join(root,'real');fs.mkdirSync(real);const source=path.join(real,'data.json');fs.writeFileSync(source,'{"ok":true}');
+  assert.equal(exactFile(source).sizeBytes,11);assert.equal(readMetadataFile(source).toString(),'{"ok":true}');
+  const alias=path.join(root,'alias');fs.symlinkSync(real,alias,process.platform==='win32'?'junction':'dir');
+  assert.throws(()=>exactFile(path.join(alias,'data.json')),/unsafe directory parent|reparse/);
+  assert.throws(()=>readMetadataFile(path.join(alias,'data.json')),/unsafe directory parent|reparse/);
+  assert.throws(()=>putImmutableFile(path.join(alias,'artifact'),exactFile(source)),/unsafe directory parent/);
+  assert(!fs.existsSync(path.join(real,'artifact')));
+  const link=path.join(real,'linked.json');fs.symlinkSync(source,link,'file');
+  assert.throws(()=>exactFile(link),/unsafe regular file|reparse/);
+  assert.throws(()=>readMetadataFile(link),/unsafe regular file|reparse/);
  }finally{fs.rmSync(root,{recursive:true,force:true})}
 });

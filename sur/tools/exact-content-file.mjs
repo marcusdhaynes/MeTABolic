@@ -23,53 +23,85 @@ export class SecretScan {
   }
 }
 function fail(text){throw Error(text)}
+const normalized=p=>process.platform==='win32'?path.normalize(p).toLowerCase():path.normalize(p);
+const sameId=(a,b)=>a.dev===b.dev&&a.ino===b.ino;
+function directoryChain(dir){
+ const chain=[];let current=path.resolve(dir);
+ for(;;){
+   const info=fs.lstatSync(current,{bigint:true});
+   if(!info.isDirectory()||info.isSymbolicLink())fail('unsafe directory parent (symlink or junction): '+current);
+   chain.push({path:current,info});const parent=path.dirname(current);if(parent===current)break;current=parent;
+ }
+ return chain;
+}
+function assertDirectories(chain){
+ for(const parent of chain){const next=fs.lstatSync(parent.path,{bigint:true});if(!next.isDirectory()||next.isSymbolicLink()||!sameId(next,parent.info))fail('unsafe or changed directory parent: '+parent.path)}
+}
+export function guardDirectories(dir){const chain=directoryChain(dir);assertDirectories(chain);return ()=>assertDirectories(chain)}
+function regular(info,file){if(!info.isFile()||info.isSymbolicLink()||info.nlink!==1n||info.size<0n||info.size>BigInt(Number.MAX_SAFE_INTEGER))fail('unsafe regular file: '+file)}
+function openRegular(file){
+ const absolute=path.resolve(file),parents=directoryChain(path.dirname(absolute)),before=fs.lstatSync(absolute,{bigint:true});regular(before,file);
+ // Windows O_NOFOLLOW is not enforced uniformly; lstat regular identity,
+ // all real parent identities and canonical path are independently checked.
+ if(normalized(fs.realpathSync.native(absolute))!==normalized(absolute))fail('unsafe reparse or noncanonical file path: '+file);
+ const fd=fs.openSync(absolute,fs.constants.O_RDONLY|(fs.constants.O_NOFOLLOW||0));
+ try{const first=fs.fstatSync(fd,{bigint:true});regular(first,file);if(!sameId(before,first)||before.size!==first.size||before.mtimeNs!==first.mtimeNs||before.ctimeNs!==first.ctimeNs)fail('file replaced before open: '+file);assertDirectories(parents);return {fd,first,absolute,parents,size:Number(first.size)}}
+ catch(e){fs.closeSync(fd);throw e}
+}
+function unchanged(x){
+ const last=fs.fstatSync(x.fd,{bigint:true}),name=fs.lstatSync(x.absolute,{bigint:true});
+ regular(last,x.absolute);regular(name,x.absolute);
+ if(!sameId(x.first,last)||!sameId(last,name)||last.size!==x.first.size||last.mtimeNs!==x.first.mtimeNs||last.ctimeNs!==x.first.ctimeNs||name.size!==last.size||name.mtimeNs!==last.mtimeNs||name.ctimeNs!==last.ctimeNs||normalized(fs.realpathSync.native(x.absolute))!==normalized(x.absolute))fail('file changed while read: '+x.absolute);
+ assertDirectories(x.parents);
+}
 export function exactFile(file,{scanSecrets=false,inspectChunk=null}={}){
-  const fd=fs.openSync(file,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW);
-  try{
-    const first=fs.fstatSync(fd);
-    if(!first.isFile()||first.nlink!==1||!Number.isSafeInteger(first.size))fail('unsafe regular file: '+file);
-    const b=Buffer.allocUnsafe(CHUNK),h=createHash('sha256'),scan=new SecretScan();
-    let size=0;
-    for(;;){const n=fs.readSync(fd,b,0,b.length,null);if(!n)break;size+=n;if(!Number.isSafeInteger(size)||size>first.size)fail('file changed while read: '+file);
-      const part=b.subarray(0,n);h.update(part);if(inspectChunk)inspectChunk(part);if(scanSecrets)for(let j=0;j<n;j+=65536)if(scan.feed(part.subarray(j,Math.min(n,j+65536))))fail('secret-shaped content: '+file);}
-    const last=fs.fstatSync(fd);
-    if(size!==first.size||last.size!==size||last.mtimeMs!==first.mtimeMs||last.ctimeMs!==first.ctimeMs)fail('file changed while read: '+file);
-    return {sizeBytes:size,sha256:h.digest('hex'),sourceFile:file};
-  }finally{fs.closeSync(fd);}
+ const x=openRegular(file);
+ try{
+  const b=Buffer.allocUnsafe(CHUNK),h=createHash('sha256'),scan=new SecretScan();let size=0;
+  for(;;){const n=fs.readSync(x.fd,b,0,b.length,null);if(!n)break;size+=n;if(!Number.isSafeInteger(size)||size>x.size)fail('file changed while read: '+file);
+   const part=b.subarray(0,n);h.update(part);if(inspectChunk)inspectChunk(part);if(scanSecrets)for(let j=0;j<n;j+=65536)if(scan.feed(part.subarray(j,Math.min(n,j+65536))))fail('secret-shaped content: '+file);
+  }
+  if(size!==x.size)fail('file changed while read: '+file);unchanged(x);
+  return {sizeBytes:size,sha256:h.digest('hex'),sourceFile:file};
+ }finally{fs.closeSync(x.fd)}
 }
 export function exactEqual(a,b){
-  const x=exactFile(a),y=exactFile(b);
-  if(x.sizeBytes!==y.sizeBytes||x.sha256!==y.sha256)return false;
-  const aa=fs.openSync(a,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW);let bb;
-  try{bb=fs.openSync(b,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW);
-    const u=Buffer.allocUnsafe(CHUNK),v=Buffer.allocUnsafe(CHUNK);let offset=0;
-    for(;;){const n=fs.readSync(aa,u,0,u.length,offset),m=fs.readSync(bb,v,0,v.length,offset);if(n!==m)return false;if(!n)return offset===x.sizeBytes;if(!u.subarray(0,n).equals(v.subarray(0,m)))return false;offset+=n;}
-  }finally{fs.closeSync(aa);if(bb!==undefined)fs.closeSync(bb);}
+ const x=exactFile(a),y=exactFile(b);if(x.sizeBytes!==y.sizeBytes||x.sha256!==y.sha256)return false;
+ const aa=openRegular(a);let bb;
+ try{
+  bb=openRegular(b);const u=Buffer.allocUnsafe(CHUNK),v=Buffer.allocUnsafe(CHUNK),h=createHash('sha256');let offset=0,equal=true;
+  for(;;){const n=fs.readSync(aa.fd,u,0,u.length,offset),m=fs.readSync(bb.fd,v,0,v.length,offset);if(n!==m){equal=false;break}if(!n)break;if(!u.subarray(0,n).equals(v.subarray(0,m))){equal=false;break}h.update(u.subarray(0,n));offset+=n}
+  unchanged(aa);unchanged(bb);
+  return equal&&offset===x.sizeBytes&&h.digest('hex')===x.sha256;
+ }finally{fs.closeSync(aa.fd);if(bb)fs.closeSync(bb.fd)}
 }
 export function putImmutableFile(file,descriptor){
   const check=actual=>{const got=exactFile(actual);if(got.sizeBytes!==descriptor.sizeBytes||got.sha256!==descriptor.sha256)fail('immutable file digest mismatch: '+actual)};
   check(descriptor.sourceFile);
   if(fs.existsSync(file)){check(file);if(!exactEqual(file,descriptor.sourceFile))fail('immutable collision: '+file);return;}
+  const parents=directoryChain(path.dirname(file));
   const disk=fs.statfsSync(path.dirname(file),{bigint:true});
   if(disk.bavail*disk.bsize<BigInt(descriptor.sizeBytes)+16n*1024n*1024n)fail('insufficient real staging storage');
+  assertDirectories(parents);
   const owned=fs.mkdtempSync(path.join(path.dirname(file),'.immutable-'));
-  const temporary=path.join(owned,'object');
+  const ownedChain=directoryChain(owned),temporary=path.join(owned,'object');
   try{
     fs.copyFileSync(descriptor.sourceFile,temporary,fs.constants.COPYFILE_EXCL);check(temporary);
     if(!exactEqual(temporary,descriptor.sourceFile))fail('immutable copy difference');
+    assertDirectories(ownedChain);assertDirectories(parents);
     try{fs.linkSync(temporary,file)}catch(e){if(e.code!=='EEXIST')throw e;check(file);if(!exactEqual(file,descriptor.sourceFile))fail('immutable collision: '+file)}
-  }finally{fs.rmSync(owned,{recursive:true,force:true})}
+    assertDirectories(parents);
+  }finally{assertDirectories(ownedChain);fs.rmSync(owned,{recursive:true,force:true})}
 }
 // Tiny signed manifest/descriptor/request metadata has a structural bound;
 // ordinary content files and HTML continue to be streamed at any legal size.
 export function readMetadataFile(file,limit=MAX_MANIFEST_BYTES){
- const fd=fs.openSync(file,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW);
+ const x=openRegular(file);
  try{
-  const first=fs.fstatSync(fd);if(!first.isFile()||first.nlink!==1||!Number.isSafeInteger(first.size)||first.size>limit)fail('metadata size or storage: '+file);
-  const b=Buffer.alloc(first.size);let n=0;while(n<b.length){const got=fs.readSync(fd,b,n,b.length-n,n);if(!got)fail('metadata truncated: '+file);n+=got}
-  const end=fs.fstatSync(fd);if(end.size!==first.size||end.mtimeMs!==first.mtimeMs||end.ctimeMs!==first.ctimeMs)fail('metadata changed: '+file);
-  return b;
- }finally{fs.closeSync(fd)}
+  if(x.size>limit)fail('metadata size or storage: '+file);
+  const b=Buffer.alloc(x.size);let n=0;while(n<b.length){const got=fs.readSync(x.fd,b,n,b.length-n,n);if(!got)fail('metadata truncated: '+file);n+=got}
+  unchanged(x);return b;
+ }finally{fs.closeSync(x.fd)}
 }
 export async function readMetadataResponse(response,limit=MAX_MANIFEST_BYTES){
  const reader=response.body?.getReader(),parts=[];let n=0;

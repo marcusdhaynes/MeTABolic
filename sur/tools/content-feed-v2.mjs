@@ -1,7 +1,7 @@
 // Staged, MeTABolic-only publisher. Pure staging/verification; does not deploy or call GitHub.
 import fs from 'node:fs';import path from 'node:path';import crypto from 'node:crypto';
 import {checkHistory as checkLegacyHistory} from './content-feed.mjs';
-import {exactFile,exactEqual,putImmutableFile,readMetadataFile,readMetadataResponse,inspectWebHtml} from './exact-content-file.mjs';
+import {exactFile,exactEqual,putImmutableFile,readMetadataFile,readMetadataResponse,inspectWebHtml,guardDirectories} from './exact-content-file.mjs';
 import {buildManifest,verify,validate,sha256,sign,payload,PINNED_B64} from '../shared/sur.mjs';
 const APP='metabolic', BASE='https://marcusdhaynes.github.io/MeTABolic/sur-v2/objects/',KEY_ID='metabolic-sur-2026-1';
 const NAMESPACE='sur-v2',LEGACY='sur';
@@ -22,11 +22,11 @@ function walk(root,rel=''){
  }return list;
 }
 function writeImmutable(file,data){
- fs.mkdirSync(path.dirname(file),{recursive:true});
+ fs.mkdirSync(path.dirname(file),{recursive:true});const guard=guardDirectories(path.dirname(file));
  if(fs.existsSync(file)){insist(readMetadataFile(file).equals(data),'immutable collision: '+path.basename(file));return}
- fs.writeFileSync(file,data,{flag:'wx'});
+ guard();fs.writeFileSync(file,data,{flag:'wx'});guard();
 }
-function pointer(file,data){fs.mkdirSync(path.dirname(file),{recursive:true});const owned=fs.mkdtempSync(path.join(path.dirname(file),'.pointer-')),tmp=path.join(owned,'pointer');try{fs.writeFileSync(tmp,data,{flag:'wx'});fs.renameSync(tmp,file)}finally{fs.rmSync(owned,{recursive:true,force:true})}}
+function pointer(file,data){fs.mkdirSync(path.dirname(file),{recursive:true});const guard=guardDirectories(path.dirname(file));guard();const owned=fs.mkdtempSync(path.join(path.dirname(file),'.pointer-')),tmp=path.join(owned,'pointer'),ownGuard=guardDirectories(owned);try{ownGuard();fs.writeFileSync(tmp,data,{flag:'wx'});guard();ownGuard();fs.renameSync(tmp,file);guard()}finally{ownGuard();fs.rmSync(owned,{recursive:true,force:true})}}
 const skipped=p=>p==='sw.js'||p==='service-worker.js'||p==='server.cjs'||/\.map$/.test(p);
 const forbidden=p=>/(^|\/)\.env|\.(pem|p12|keystore|key)$/i.test(p);
 function srcFiles(root){
