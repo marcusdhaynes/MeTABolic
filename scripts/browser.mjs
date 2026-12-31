@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { chromium, firefox, webkit } from 'playwright';
 import {spawn} from 'node:child_process';
 import {mkdir} from 'node:fs/promises';
+import {verifySomnielBrowser} from './somniel-browser-qualification.mjs';
 const port=18889, base='http://localhost:'+port;
 const server=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:String(port)},stdio:'inherit'});
 let pass=0;function ok(name){console.log('PASS '+name);pass++}
@@ -19,6 +20,7 @@ for(const asset of shellFiles){const response=await fetch(base+'/'+asset);assert
 ok('all '+shellFiles.length+' required offline shell assets served');
 for(const [engine,kind] of [[chromium,'Chromium'],[firefox,'Firefox'],[webkit,'WebKit']]){
 const browser=await engine.launch();try{
+if(kind==='Chromium')await verifySomnielBrowser(browser,base,ok);
 const ctx=await browser.newContext({viewport:{width:360,height:740},reducedMotion:'reduce'});const p=await ctx.newPage();const errors=[];p.on('pageerror',e=>errors.push(e.stack||e.message));await p.addInitScript(()=>{if(!localStorage.getItem('metabolic-v1'))localStorage.setItem('metabolic-v1',JSON.stringify({theme:'forest',water:[],foods:[],weights:[],moves:[]}))});// Hold the app module to verify the first visible frame is already the real dashboard.
 let releaseApp;const gate=new Promise(resolve=>{releaseApp=resolve});
 await p.route('**/app.mjs',async route=>{await gate;await route.continue()});
@@ -252,7 +254,7 @@ if(kind==='Chromium'){
   };
  },{nonce,verifier});
  await a.goto(base+'/?metabolic_oauth='+nonce+'&code=fixture-code',{waitUntil:'domcontentloaded'});try{await a.getByRole('heading',{name:'Welcome from Somniel'}).waitFor({timeout:15000})}catch(e){console.error('Callback diagnostic',await a.evaluate(()=>({status:document.documentElement.dataset.syncStatus,fixture:window.__authFixture,heading:document.querySelector('main h1')?.textContent,mainVisible:!!document.querySelector('main')?.getClientRects().length,ready:document.readyState,path:location.pathname,hasTitle:!!document.getElementById('app-page-title'),hasTheme:!!document.querySelector('meta[name=theme-color]')})));throw e}
- assert.equal(await a.evaluate(()=>window.__authFixture.exchanged),1);assert.ok(await a.evaluate(()=>window.__authFixture.requests.includes('/auth/v1/token?grant_type=refresh_token')));assert.equal(await a.locator('meta[name=theme-color]').count(),1);assert.equal(await a.locator('#metabolic-setup').count(),1);assert.equal(await a.locator('html').getAttribute('data-app-ready'),'true');await a.waitForFunction(()=>document.documentElement.dataset.syncStatus==='Synced');assert.equal(await a.locator('header.horizon-header').count(),1);assert.equal(await a.locator('main#main').count(),1);assert.equal(await a.locator('meta[name=metabolic-ui]').getAttribute('content'),'aurora-r7');assert.equal(await a.locator('#metabolic-setup').count(),1);assert.equal(await a.evaluate(()=>location.search),'');assert.equal(await a.evaluate(()=>localStorage.getItem('metabolic.oauth.verifier.v2')),null);assert.deepEqual(errors,[]);ok('Chromium authenticated callback renders first-login questionnaire, even in replacement tab fixture');
+ assert.equal(await a.evaluate(()=>window.__authFixture.exchanged),1);assert.equal(await a.evaluate(()=>window.__authFixture.requests.includes('/auth/v1/token?grant_type=refresh_token')),false,'successful callback must not immediately rotate the new refresh token');assert.equal(await a.locator('meta[name=theme-color]').count(),1);assert.equal(await a.locator('#metabolic-setup').count(),1);assert.equal(await a.locator('html').getAttribute('data-app-ready'),'true');await a.waitForFunction(()=>document.documentElement.dataset.syncStatus==='Synced');assert.equal(await a.locator('header.horizon-header').count(),1);assert.equal(await a.locator('main#main').count(),1);assert.equal(await a.locator('meta[name=metabolic-ui]').getAttribute('content'),'aurora-r7');assert.equal(await a.locator('#metabolic-setup').count(),1);assert.equal(await a.evaluate(()=>location.search),'');assert.equal(await a.evaluate(()=>localStorage.getItem('metabolic.oauth.verifier.v2')),null);assert.deepEqual(errors,[]);ok('Chromium authenticated callback renders first-login questionnaire, even in replacement tab fixture');
  await a.goto(base+'/?metabolic_oauth='+nonce+'&error=oauth_failed');await a.locator('#auth-recovery').waitFor();assert.equal(await a.locator('.aurora-hero').count(),1);assert.equal(await a.locator('meta[name=theme-color]').count(),1);assert.equal(await a.locator('header.horizon-header').count(),1);await a.getByRole('button',{name:'Open Account',exact:true}).click();await a.locator('.account-status[data-sync-label]').waitFor();assert.equal(await a.locator('html[data-sync-label]').count(),0);await a.getByRole('button',{name:'Close account'}).click();ok('Chromium rejected callback keeps dashboard visible and shows recovery');
  }finally{await authCtx.close()}
 }
