@@ -14,9 +14,10 @@ ROOT="$XDG_DATA_HOME/com.somniel.metabolic/sur-v2-desktop"
 test ! -e "$XDG_DATA_HOME" && test ! -e "$XDG_CACHE_HOME" && test ! -e "$XDG_CONFIG_HOME"
 PRIOR="$(jq -r .priorId "$E")"; TARGET="$(jq -r .targetId "$E")"; DELTA="$(jq -r .delta "$E")"
 test "$PRIOR" = metabolic-565bfc102809e99e-1000376
-test "$TARGET" = metabolic-2595e1d50cd4b9b9-1000379
-test "$DELTA" = 12637
-test "$(jq '.missing|length' "$E")" = 1
+test "$DELTA" -gt 2097152
+LARGE_DIGEST="$(jq -r '.missing[]|select(.path=="catalog.json")|.sha256' "$E")"; test -n "$LARGE_DIGEST"
+LARGE_SIZE="$(jq -r '.missing[]|select(.path=="catalog.json")|.sizeBytes' "$E")"; test "$LARGE_SIZE" -gt 8388608
+PART="$ROOT/objects/$LARGE_DIGEST.partial"
 curl --fail --silent --show-error --max-time 30 --max-filesize 262144 https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.json --output "$RUNNER_TEMP/linux-pinned-live-manifest.json"
 printf '%s  %s\n' "$(jq -r .targetSha "$E")" "$RUNNER_TEMP/linux-pinned-live-manifest.json" | sha256sum -c -
 echo "Actual Linux network classification evidence (read-only):"
@@ -39,7 +40,8 @@ same_exe(){ test "$(stat -c %s "$EXE")" = "$EXE_BYTES"; printf '%s  %s\n' "$EXE_
 close(){ xdotool windowclose "$WID"; for i in $(seq 1 20); do if ! kill -0 "$APP" 2>/dev/null; then wait "$APP"; APP=''; same_exe; return; fi; sleep 1; done; cat /tmp/metabolic-genuine-linux-app.log; echo 'App failed normal close'; exit 1; }
 # All prior bytes live only in the embedded signed factory, no pre-seeding
 # of a native slot, object cache, or browser user data.
-launch "$EXE"
+offline(){ sudo --preserve-env=DISPLAY,XAUTHORITY,XDG_DATA_HOME,XDG_CACHE_HOME,XDG_CONFIG_HOME,WEBKIT_DISABLE_DMABUF_RENDERER,LIBGL_ALWAYS_SOFTWARE,GDK_BACKEND,DBUS_SESSION_BUS_ADDRESS,GTK_ACCESSIBILITY,NO_AT_BRIDGE,APPIMAGE_EXTRACT_AND_RUN unshare --net -- bash -c 'ip link set lo up; test -z "$(ip route)"; echo "App-only isolated namespace with no external route"; exec runuser -u "$1" -- "$2"' _ "$USER" "$EXE"; }
+launch offline
 NATIVE_PID="$(xprop -id "$WID" _NET_WM_PID | awk '{print $NF}')"
 test "$NATIVE_PID" -gt 1
 grep -E '(/tmp/\.mount_|/tmp/appimage_extracted_|/tmp/appimage_extracted)[^ ]*/usr/lib/.*libwebkit2gtk-4\.1' "/proc/$NATIVE_PID/maps" >/dev/null
@@ -58,16 +60,40 @@ assert ('name="metabolic-build" content="'+e['priorSource']+'"').encode() in (f[
 assert not ({x['sha256'] for x in e['missing']} & {x['sha256'] for x in e['priorFiles']})
 print('PASS exact genuine factory source, prior raw manifest and all installed prior object bytes, no missing object in factory')
 PY
-for i in $(seq 1 240); do
+# Prior signed factory and actual user preference are seeded offline. Reopen
+# online, interrupt the native large object download midway, then reopen the
+# exact same app again. No seeded object/cache or network policy override.
+close
+launch "$EXE"
+NATIVE_PID="$(xprop -id "$WID" _NET_WM_PID | awk '{print $NF}')"
+test "$NATIVE_PID" -gt 1
+SAVED=0
+for i in $(seq 1 6000); do
+  if [ -f "$PART" ]; then
+    SAVED="$(stat -c %s "$PART")"
+    if [ "$SAVED" -ge 4194304 ] && [ "$SAVED" -lt "$LARGE_SIZE" ]; then
+      kill -KILL "$NATIVE_PID"; wait "$APP" || true; APP=''; break
+    fi
+  fi
+  sleep 0.05
+done
+test -z "$APP"; test "$SAVED" -ge 4194304; test -f "$PART"
+SAVED="$(stat -c %s "$PART")"; test "$SAVED" -lt "$LARGE_SIZE"
+echo "Actual partial signed object retained after forced close: $SAVED bytes"
+same_exe
+launch "$EXE"
+/usr/bin/python3 sur/desktop/verify-v2-linux-preference.py retain
+for i in $(seq 1 300); do
   if [ -f "$ROOT/check-outcome.json" ]; then
     result="$(jq -r .result "$ROOT/check-outcome.json")"; cap="$(jq -r .budget "$ROOT/check-outcome.json")"
     echo "Actual native outcome $result, native selected budget $cap bytes, pinned missing body bytes $DELTA"
-    case "$result" in staged) if jq -e --arg r "$TARGET" '.pending.id==$r and .pending.booted==false' "$ROOT/state.json" >/dev/null; then break; fi;; background-cancelled|throttled) xdotool windowactivate --sync "$WID";; *) echo 'Native safely stopped; no cap override'; exit 1;; esac
+    case "$result" in staged) if jq -e --arg r "$TARGET" '.pending.id==$r and .pending.booted==false' "$ROOT/state.json" >/dev/null; then break; fi;; background-cancelled|throttled|backoff|manifest-transport) xdotool windowactivate --sync "$WID";; *) echo 'Native safely stopped; no cap override'; exit 1;; esac
   fi
   sleep 1
 done
 jq -e --arg r "$TARGET" --arg i "$INSTALL" '.pending.id==$r and .pending.booted==false and .install_id==$i' "$ROOT/state.json"
-jq -e --argjson d "$DELTA" '.result=="staged" and .budget >= $d' "$ROOT/check-outcome.json"
+jq -e --argjson saved "$SAVED" '.result=="staged" and .resumedBytes >= $saved' "$ROOT/check-outcome.json"
+test ! -e "$PART"
 python3 - "$ROOT" "$E" <<'PY'
 import sys,pathlib,json,hashlib
 root=pathlib.Path(sys.argv[1]);e=json.load(open(sys.argv[2]));sha=lambda b:hashlib.sha256(b).hexdigest()
@@ -82,7 +108,7 @@ PY
 close
 # App-only isolated network namespace, identical runner UID and profile,
 # no host network changes and only after online native staging.
-offline(){ sudo --preserve-env=DISPLAY,XAUTHORITY,XDG_DATA_HOME,XDG_CACHE_HOME,XDG_CONFIG_HOME,WEBKIT_DISABLE_DMABUF_RENDERER,LIBGL_ALWAYS_SOFTWARE,GDK_BACKEND,DBUS_SESSION_BUS_ADDRESS,GTK_ACCESSIBILITY,NO_AT_BRIDGE,APPIMAGE_EXTRACT_AND_RUN unshare --net -- bash -c 'ip link set lo up; test -z "$(ip route)"; echo "App-only isolated namespace with no external route"; exec runuser -u "$1" -- "$2"' _ "$USER" "$EXE"; }
+
 launch offline
 /usr/bin/python3 sur/desktop/verify-v2-linux-preference.py retain
 for i in $(seq 1 60); do

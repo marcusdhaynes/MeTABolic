@@ -86,18 +86,26 @@ impl Runtime {
             // Ignore transient launcher/initial WebView focus churn before
             // starting network work or consuming the persisted check budget.
             std::thread::sleep(std::time::Duration::from_secs(2));
-            #[cfg(windows)]
-            let _apartment=WinRtApartment::enter();
             if r.generation.load(Ordering::Acquire)!=ticket{
                 r.checking.store(false,Ordering::Release);
                 let next=r.generation.load(Ordering::Acquire);if next%2==1{r.check(next);}return;
             }
-            let result=r.store.as_ref().unwrap().lock().map_err(|_|"state-lock".to_string()).and_then(|mut s|{let result=s.check(&r.generation,ticket);let category=match &result{Ok(x)=>*x,Err(e)=>match e.as_str(){"background-cancelled"|"manifest-transport"|"object-transport"|"manifest-http"|"object-http"|"manifest-policy"|"noncanonical-manifest"|"wrong-key"|"signature"|"object-hash"|"response-too-large"=>e.as_str(),_=>"local-or-verification-failed"}};if category=="background-cancelled"{s.cancelled_retry();}s.diagnostic(category,desktop_network_budget());result});
-            let cancelled=result.as_ref().err().is_some_and(|e|e=="background-cancelled");
+            let result=r.store.as_ref().unwrap().lock().map_err(|_|"state-lock".to_string()).and_then(|mut s|{
+                let result=s.check(&r.generation,ticket);
+                let category=match &result{Ok(x)=>*x,Err(e)=>e.as_str()};
+                if category=="background-cancelled"{s.cancelled_retry();}
+                else if result.is_err()&&category!="deferred-storage"{s.failed_retry();}
+                s.diagnostic(category,desktop_network_budget());
+                let retry=matches!(category,"throttled"|"backoff"|"background-cancelled")||(result.is_err()&&category!="deferred-storage");
+                Ok((retry,s.retry_delay()))
+            });
             r.checking.store(false,Ordering::Release);
-            if cancelled{
-                std::thread::sleep(std::time::Duration::from_secs(60));
-                let next=r.generation.load(Ordering::Acquire);if next%2==1{r.check(next);}
+            if let Ok((true,delay))=result{
+                let next=r.generation.load(Ordering::Acquire);
+                if next%2==1{
+                    std::thread::sleep(std::time::Duration::from_millis(delay));
+                    if r.generation.load(Ordering::Acquire)==next{r.check(next);}
+                }
             }
         });
     }
@@ -114,94 +122,15 @@ impl Runtime {
     }
 }
 
-// Desktop connection policies are fail-closed on unknown cost. No OS policy
-// detection => at most 2 MiB; known free/unmetered permits 25 MiB on battery,
-// 128 MiB while charging. No polling/service or user-specific telemetry.
-#[cfg(windows)]
-struct WinRtApartment(bool);
-#[cfg(windows)]
-impl WinRtApartment{
-    fn enter()->Self{#[link(name="runtimeobject")] extern "system"{fn RoInitialize(init_type:u32)->i32;}
-        Self(unsafe{RoInitialize(1)}>=0)
-    }
-}
-#[cfg(windows)]
-impl Drop for WinRtApartment{
-    fn drop(&mut self){#[link(name="runtimeobject")] extern "system"{fn RoUninitialize();}if self.0{unsafe{RoUninitialize()}}}
-}
-#[cfg(windows)]
-fn windows_cost_snapshot()->windows::core::Result<(i32,bool,bool,bool,bool)>{
-    use windows::Networking::Connectivity::NetworkInformation;
-    let profile=NetworkInformation::GetInternetConnectionProfile()?;
-    let c=profile.GetConnectionCost()?;
-    Ok((c.NetworkCostType()?.0,c.Roaming()?,c.OverDataLimit()?,c.ApproachingDataLimit()?,c.BackgroundDataUsageRestricted()?))
-}
-// Official Microsoft APIs: NetworkCostType, ConnectionCost, SYSTEM_POWER_STATUS.
-// Unknown/fixed/variable, roaming, plan limits, restricted transfer or missing
-// information all remain conservatively bounded. ACLineStatus==1 is AC power.
-#[cfg(windows)]
-fn windows_budget_for(cost:Option<(i32,bool,bool,bool,bool)>,ac:Option<u8>)->u64{
-    if cost!=Some((1,false,false,false,false)){return 2<<20}
-    if ac==Some(1){128<<20}else{25<<20}
-}
-#[cfg(windows)]
-fn windows_ac()->Option<u8>{
-    use windows::Win32::System::Power::{GetSystemPowerStatus,SYSTEM_POWER_STATUS};
-    let mut p=SYSTEM_POWER_STATUS::default();
-    unsafe{GetSystemPowerStatus(&mut p)}.ok().map(|_|p.ACLineStatus)
-}
-#[cfg(windows)]
-fn desktop_network_budget()->u64{windows_budget_for(windows_cost_snapshot().ok(),windows_ac())}
-#[cfg(all(windows,test))]
-mod windows_policy_tests{
+// Kept as a compatibility diagnostic field for existing acceptance readers.
+// It is not used as an eligibility gate; signed size, hashes and actual disk
+// capacity protect the foreground sequential range transfer on every network.
+fn desktop_network_budget()->u64{9_007_199_254_740_991}
+#[cfg(test)]
+mod desktop_policy_tests{
     use super::*;
-    #[test]fn documented_cost_power_mapping(){
-      use windows::Networking::Connectivity::NetworkCostType;
-      let unrestricted=NetworkCostType::Unrestricted.0;
-      assert_eq!(unrestricted,1);
-      for t in [NetworkCostType::Unknown,NetworkCostType::Fixed,NetworkCostType::Variable]{
-        assert_eq!(windows_budget_for(Some((t.0,false,false,false,false)),Some(1)),2<<20);
-      }
-      for flags in [(true,false,false,false),(false,true,false,false),(false,false,true,false),(false,false,false,true)]{
-        assert_eq!(windows_budget_for(Some((unrestricted,flags.0,flags.1,flags.2,flags.3)),Some(1)),2<<20);
-      }
-      assert_eq!(windows_budget_for(None,Some(1)),2<<20);
-      for ac in [None,Some(0),Some(255)]{assert_eq!(windows_budget_for(Some((unrestricted,false,false,false,false)),ac),25<<20);}
-      assert_eq!(windows_budget_for(Some((unrestricted,false,false,false,false)),Some(1)),128<<20);
-    }
-    #[test]fn actual_host_native_cost_and_power_observation(){
-      let _apartment=WinRtApartment::enter();
-      let cost=windows_cost_snapshot();
-      let ac=windows_ac();
-      match &cost{
-        Ok((kind,roaming,over,approach,restricted))=>println!("actual WinRT costKind={kind} roaming={roaming} overLimit={over} approaching={approach} restricted={restricted}"),
-        Err(e)=>println!("actual WinRT cost unavailable HRESULT=0x{:08x}",e.code().0 as u32)
-      }
-      println!("actual ACLineStatus={ac:?}; native selected bytes={}",windows_budget_for(cost.ok(),ac));
-    }
+    #[test]fn no_connection_or_power_limit(){assert_eq!(desktop_network_budget(),9_007_199_254_740_991);}
 }
-#[cfg(target_os="linux")]
-fn desktop_network_budget()->u64{
-    // NetworkManager reports an explicit non-metered route; absent/ambiguous
-    // OS signal conservatively uses the small budget.
-    let Ok(o)=std::process::Command::new("nmcli").args(["-t","-f","GENERAL.STATE,GENERAL.METERED","device","show"]).output() else{return 2<<20};
-    if !o.status.success(){return 2<<20}
-    let text=String::from_utf8_lossy(&o.stdout);
-    let mut connected=false;let mut seen=0;
-    for line in text.lines(){
-      if let Some(v)=line.strip_prefix("GENERAL.STATE:"){connected=v.starts_with("100 ");continue}
-      if connected {if let Some(v)=line.strip_prefix("GENERAL.METERED:"){if v!="no"{return 2<<20}seen+=1;}}
-    }
-    if seen==0{return 2<<20}
-    let ac=std::fs::read_dir("/sys/class/power_supply").ok().into_iter().flatten().flatten().any(|e|{
-        std::fs::read_to_string(e.path().join("type")).map(|x|x.trim()=="Mains").unwrap_or(false)
-        &&std::fs::read_to_string(e.path().join("online")).map(|x|x.trim()=="1").unwrap_or(false)
-    });
-    if ac{128<<20}else{25<<20}
-}
-#[cfg(not(any(windows,target_os="linux")))]
-fn desktop_network_budget()->u64{2<<20}
-
 
 fn accepted_origin(uri: &tauri::http::Uri) -> bool {
     let scheme = uri.scheme_str().unwrap_or("");

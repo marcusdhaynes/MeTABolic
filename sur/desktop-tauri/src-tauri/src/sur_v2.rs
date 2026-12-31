@@ -11,8 +11,8 @@ pub const FEED:&str="https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.jso
 const OBJECTS:&str="https://marcusdhaynes.github.io/MeTABolic/sur-v2/objects/";
 pub const PIN:&str="MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXV8TJ1SgOPkgouYQIo69wVa5W88suuSOtl/JAbCqVMMJ3yrAzGnSF+K/ZuZAk4fWzHRdHD63zQ/jhatnwZpb+Q==";
 const KEY:&str="metabolic-sur-2026-1";
-const MAX_OBJECT:u64=25<<20; const MAX_TOTAL:u64=128<<20;
-const MAX_MANIFEST:u64=256<<10; const SIX_HOURS:u64=6*3600*1000;
+const MAX_SAFE:u64=9_007_199_254_740_991; const CHUNK:u64=4<<20; const DISK_RESERVE:u64=16<<20;
+const MAX_MANIFEST:u64=256<<10; const CHECK_INTERVAL:u64=60_000; const MAX_BACKOFF:u64=6*3600*1000;
 type R<T>=Result<T,String>;
 fn err(e:impl std::fmt::Display)->String{e.to_string()}
 fn now()->u64{SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64}
@@ -64,18 +64,18 @@ fn manifest(raw:&[u8],pin:&str,key_id:&str)->R<Manifest>{
  utc(&m.created_at)?;if let Some(s)=&m.expires_at{utc(s)?;}
  let mut paths=BTreeSet::new();let mut hashes=BTreeMap::new();let mut total=0u64;
  for f in &m.files{
-  if !safe_path(&f.path)||!paths.insert(f.path.to_ascii_lowercase())||!matches!(f.kind.as_str(),"interface"|"assets"|"logic"|"content")||f.sha256.len()!=64||!f.sha256.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))||f.size_bytes>MAX_OBJECT{return Err("file-policy".into())}
+  if !safe_path(&f.path)||!paths.insert(f.path.to_ascii_lowercase())||!matches!(f.kind.as_str(),"interface"|"assets"|"logic"|"content")||f.sha256.len()!=64||!f.sha256.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))||f.size_bytes>MAX_SAFE{return Err("file-policy".into())}
   if let Some(old)=hashes.insert(&f.sha256,f.size_bytes){if old!=f.size_bytes{return Err("hash-size-conflict".into())}}
   total=total.checked_add(f.size_bytes).ok_or("overflow")?;
  }
  for p in &paths{let mut prefix=String::new();let parts:Vec<_>=p.split('/').collect();for x in parts.iter().take(parts.len()-1){if !prefix.is_empty(){prefix.push('/')}prefix.push_str(x);if paths.contains(&prefix){return Err("file-directory-conflict".into())}}}
- if total!=m.total_size_bytes||total>MAX_TOTAL||!paths.contains("index.html"){return Err("total/entry".into())}
+ if total!=m.total_size_bytes||total>MAX_SAFE||!paths.contains("index.html"){return Err("total/entry".into())}
  Ok(m)
 }
 #[derive(Clone,Deserialize,Serialize,Debug)]
 struct Pending{id:String,build:u64,booted:bool}
 #[derive(Clone,Deserialize,Serialize,Debug)]
-struct State{current:Option<String>,previous:Option<String>,floor:u64,pending:Option<Pending>,last_check:u64,etag:Option<String>,install_id:String,quarantine:BTreeSet<String>}
+struct State{current:Option<String>,previous:Option<String>,floor:u64,pending:Option<Pending>,last_check:u64,etag:Option<String>,install_id:String,quarantine:BTreeSet<String>,#[serde(default)] failures:u32,#[serde(default)] backoff_until:u64}
 pub struct Boot{pub root:PathBuf,pub id:String,pub provisional:bool,pub timeout:u64,files:Option<BTreeMap<String,FileSpec>>}
 impl Boot{
  pub fn asset(&self,path:&str)->Option<Vec<u8>>{
@@ -86,9 +86,56 @@ impl Boot{
   }else{fs::read(child).ok()}
  }
 }
-fn read_verified(p:&Path,s:&FileSpec)->R<Vec<u8>>{let meta=fs::symlink_metadata(p).map_err(err)?;if !meta.file_type().is_file()||meta.len()!=s.size_bytes{return Err("object-shape".into())}
- let mut b=Vec::with_capacity(s.size_bytes as usize);fs::File::open(p).map_err(err)?.take(s.size_bytes+1).read_to_end(&mut b).map_err(err)?;
+fn hash_reader(mut r:impl Read,active:&impl Fn()->R<()>)->R<(u64,String)>{
+ let mut hash=Sha256::new();let mut n=0u64;let mut buf=[0u8;65536];loop{active()?;let count=r.read(&mut buf).map_err(err)?;if count==0{break}n=n.checked_add(count as u64).ok_or("object-size-overflow")?;hash.update(&buf[..count]);}Ok((n,hash.finalize().iter().map(|b|format!("{b:02x}")).collect()))
+}
+fn verify_file(p:&Path,s:&FileSpec,active:&impl Fn()->R<()>)->R<()>{
+ let meta=fs::symlink_metadata(p).map_err(err)?;if !meta.file_type().is_file()||meta.len()!=s.size_bytes{return Err("object-shape".into())}
+ let (size,hash)=hash_reader(fs::File::open(p).map_err(err)?,active)?;
+ if size!=s.size_bytes||hash!=s.sha256{return Err("object-hash".into())}Ok(())
+}
+fn read_verified(p:&Path,s:&FileSpec)->R<Vec<u8>>{
+ let meta=fs::symlink_metadata(p).map_err(err)?;if !meta.file_type().is_file()||meta.len()!=s.size_bytes{return Err("object-shape".into())}
+ // Tauri protocol response requires memory; fail gracefully if this one
+ // requested resource cannot fit. Updating and staging are streaming.
+ let mut b=Vec::new();b.try_reserve_exact(usize::try_from(s.size_bytes).map_err(err)?).map_err(err)?;
+ fs::File::open(p).map_err(err)?.take(s.size_bytes+1).read_to_end(&mut b).map_err(err)?;
  if b.len() as u64!=s.size_bytes||digest(&b)!=s.sha256{return Err("object-hash".into())}Ok(b)
+}
+fn copy_verified(src:&Path,dst:&Path,s:&FileSpec,active:&impl Fn()->R<()>)->R<()>{
+ let meta=fs::symlink_metadata(src).map_err(err)?;if !meta.file_type().is_file()||meta.len()!=s.size_bytes{return Err("object-shape".into())}
+ let t=dst.with_file_name(format!(".incoming-{}",nonce()?));let mut out=fs::OpenOptions::new().write(true).create_new(true).open(&t).map_err(err)?;
+ let result=(||{
+  let mut input=fs::File::open(src).map_err(err)?;let mut hash=Sha256::new();let mut buf=[0u8;65536];let mut count=0u64;
+  loop{active()?;let n=input.read(&mut buf).map_err(err)?;if n==0{break}count=count.checked_add(n as u64).ok_or("object-size-overflow")?;
+   if count>s.size_bytes{return Err("object-hash".into())}hash.update(&buf[..n]);out.write_all(&buf[..n]).map_err(err)?;}
+  let actual:String=hash.finalize().iter().map(|b|format!("{b:02x}")).collect();
+  if count!=s.size_bytes||actual!=s.sha256{return Err("object-hash".into())}
+  out.sync_all().map_err(err)?;drop(out);active()?;fs::rename(&t,dst).map_err(err)
+ })();if result.is_err(){let _=fs::remove_file(t);}result
+}
+fn partial_size(p:&Path,size:u64)->R<u64>{
+ match fs::symlink_metadata(p){Ok(m)=>{if !m.file_type().is_file(){return Err("partial-shape".into())}if m.len()>size{fs::remove_file(p).map_err(err)?;Ok(0)}else{Ok(m.len())}},Err(e) if e.kind()==std::io::ErrorKind::NotFound=>Ok(0),Err(e)=>Err(err(e))}
+}
+fn fetch_object(agent:&ureq::Agent,root:&Path,s:&FileSpec,active:&impl Fn()->R<()>)->R<()>{
+ let dst=root.join(&s.sha256);let part=root.join(format!("{}.partial",s.sha256));
+ let mut start=partial_size(&part,s.size_bytes)?;
+ if !part.exists(){fs::OpenOptions::new().create_new(true).write(true).open(&part).map_err(err)?;}
+ while start<s.size_bytes{
+  active()?;let count=CHUNK.min(s.size_bytes-start);let end=start+count-1;
+  if fs2::available_space(root).map_err(err)?<count+DISK_RESERVE{return Err("deferred-storage".into())}
+  let r=agent.get(&format!("{OBJECTS}{}",s.sha256)).set("Range",&format!("bytes={start}-{end}")).set("Accept-Encoding","identity").call().map_err(|_|"object-transport".to_string())?;
+  let entire=start==0&&count==s.size_bytes&&r.status()==200;
+  let expected=format!("bytes {start}-{end}/{}",s.size_bytes);
+  if !entire&&(r.status()!=206||r.header("content-range")!=Some(expected.as_str())){return Err("object-range".into())}
+  if r.header("content-encoding").is_some_and(|v|!v.eq_ignore_ascii_case("identity")){return Err("object-encoding".into())}
+  let mut input=r.into_reader();let mut out=fs::OpenOptions::new().append(true).open(&part).map_err(err)?;let mut remaining=count;
+  let mut buf=[0u8;65536];while remaining>0{active()?;let want=(buf.len() as u64).min(remaining) as usize;let n=input.read(&mut buf[..want]).map_err(err)?;if n==0{return Err("object-short-range".into())}out.write_all(&buf[..n]).map_err(err)?;remaining-=n as u64;}
+  out.sync_all().map_err(err)?;if input.read(&mut buf[..1]).map_err(err)?!=0{out.set_len(start).map_err(err)?;return Err("object-range-overflow".into())}
+  start+=count;
+ }
+ active()?;if verify_file(&part,s,active).is_err(){active()?;fs::remove_file(&part).map_err(err)?;return Err("object-hash".into())}
+ active()?;fs::rename(part,dst).map_err(err)
 }
 fn atomic(p:&Path,bytes:&[u8])->R<()>{
  let t=p.with_file_name(format!(".incoming-{}",nonce()?));let mut f=fs::OpenOptions::new().write(true).create_new(true).open(&t).map_err(err)?;
@@ -100,11 +147,11 @@ fn checked_slot(root:&Path,id:&str)->R<(PathBuf,Manifest)>{
  let raw=read_bounded(fs::File::open(dir.join(".sur-manifest.json")).map_err(err)?,MAX_MANIFEST,&||Ok(()))?;let m=manifest(&raw,PIN,KEY)?;
  if m.release_id!=id{return Err("slot-id-mismatch".into())}
  let canon=dir.canonicalize().map_err(err)?;
- for f in &m.files{let p=dir.join(&f.path);if !p.canonicalize().map_err(err)?.starts_with(&canon){return Err("slot-escape".into())}read_verified(&p,f)?;}
+ for f in &m.files{let p=dir.join(&f.path);if !p.canonicalize().map_err(err)?.starts_with(&canon){return Err("slot-escape".into())}verify_file(&p,f,&||Ok(()))?;}
  Ok((dir,m))
 }
 fn boot(dir:PathBuf,m:Manifest,provisional:bool)->Boot{Boot{root:dir,id:m.release_id,provisional,timeout:m.health.timeout_ms,files:Some(m.files.into_iter().map(|f|(f.path.clone(),f)).collect())}}
-pub struct Store{root:PathBuf,factory:PathBuf,factory_id:String,factory_files:BTreeMap<String,FileSpec>,state:State,_lock:fs::File}
+pub struct Store{root:PathBuf,factory:PathBuf,factory_id:String,factory_files:BTreeMap<String,FileSpec>,state:State,_lock:fs::File,resumed_bytes:u64}
 pub fn factory_spec(path:String,b:&[u8])->FileSpec{FileSpec{path,kind:"interface".into(),sha256:digest(b),size_bytes:b.len() as u64}}
 pub fn factory_file_matches(path:&Path,s:&FileSpec)->bool{read_verified(path,s).is_ok()}
 impl Store{
@@ -116,12 +163,15 @@ impl Store{
   let factory_meta:Value=serde_json::from_slice(&fs::read(factory.join("bundled-release.json")).map_err(err)?).map_err(err)?;
   let factory_id=factory_meta["releaseId"].as_str().filter(|s|safe_id(s)).ok_or("factory-id")?.to_string();
   let floor=factory_meta["buildNumber"].as_u64().unwrap_or(0);
-  let state=if p.exists(){serde_json::from_slice::<State>(&read_bounded(fs::File::open(&p).map_err(err)?,MAX_MANIFEST,&||Ok(()))?).map_err(err)?}else{State{current:None,previous:None,floor,pending:None,last_check:0,etag:None,install_id:nonce()?,quarantine:BTreeSet::new()}};
+  let state=if p.exists(){serde_json::from_slice::<State>(&read_bounded(fs::File::open(&p).map_err(err)?,MAX_MANIFEST,&||Ok(()))?).map_err(err)?}else{State{current:None,previous:None,floor,pending:None,last_check:0,etag:None,install_id:nonce()?,quarantine:BTreeSet::new(),failures:0,backoff_until:0}};
   if !safe_id(&state.install_id)||state.current.as_deref().is_some_and(|s|!safe_id(s))||state.previous.as_deref().is_some_and(|s|!safe_id(s))||state.pending.as_ref().is_some_and(|x|!safe_id(&x.id)){return Err("state-policy".into())}
-  let mut s=Self{root,factory,factory_id,factory_files,state,_lock:lock};if !p.exists(){s.save()?}Ok(s)
+  let mut s=Self{root,factory,factory_id,factory_files,state,_lock:lock,resumed_bytes:0};if !p.exists(){s.save()?}Ok(s)
  }
- pub fn cancelled_retry(&mut self){self.state.last_check=now().saturating_sub(SIX_HOURS-60_000);let _=self.save();}
- pub fn diagnostic(&self,outcome:&str,budget:u64){let _=atomic(&self.root.join("check-outcome.json"),&serde_json::to_vec(&json!({"result":outcome,"budget":budget})).unwrap_or_default());}
+ pub fn cancelled_retry(&mut self){let _=self.save();}
+ pub fn failed_retry(&mut self){self.state.failures=self.state.failures.saturating_add(1);self.state.backoff_until=now()+(60_000u64<<self.state.failures.saturating_sub(1).min(10)).min(MAX_BACKOFF);let _=self.save();}
+ pub fn retry_delay(&self)->u64{self.state.last_check.saturating_add(CHECK_INTERVAL).max(self.state.backoff_until).saturating_sub(now()).max(1000)}
+ fn success(&mut self)->R<()>{self.state.failures=0;self.state.backoff_until=0;self.save()}
+ pub fn diagnostic(&self,outcome:&str,budget:u64){let _=atomic(&self.root.join("check-outcome.json"),&serde_json::to_vec(&json!({"result":outcome,"budget":budget,"resumedBytes":self.resumed_bytes})).unwrap_or_default());}
  fn save(&mut self)->R<()>{atomic(&self.root.join("state.json"),&serde_json::to_vec(&self.state).map_err(err)?)}
  pub fn begin_boot(&mut self)->R<Boot>{
   if let Some(p)=self.state.pending.clone(){
@@ -144,12 +194,12 @@ impl Store{
  }
  pub fn check(&mut self,generation:&AtomicU64,ticket:u64)->R<&'static str>{
   let active=||{if generation.load(Ordering::Acquire)!=ticket||ticket%2==0{Err("background-cancelled".to_string())}else{Ok(())}};
-  active()?; if self.state.pending.is_some(){return Ok("pending-boot")}
-  let t=now();if t.saturating_sub(self.state.last_check)<SIX_HOURS{return Ok("throttled")}
+  self.resumed_bytes=0;active()?; if self.state.pending.is_some(){return Ok("pending-boot")}
+  let t=now();if t.saturating_sub(self.state.last_check)<CHECK_INTERVAL{return Ok("throttled")}if t<self.state.backoff_until{return Ok("backoff")}
   self.state.last_check=t;self.save()?; // Persist prior to all network/error outcomes.
   let agent=ureq::AgentBuilder::new().redirects(0).timeout_connect(Duration::from_secs(8)).timeout_read(Duration::from_secs(12)).timeout_write(Duration::from_secs(8)).build();
-  let mut req=agent.get(FEED);if let Some(etag)=&self.state.etag{req=req.set("If-None-Match",etag)}
-  let r=match req.call(){Ok(r)=>r,Err(ureq::Error::Status(304,_))=>return Ok("304"),Err(_)=>return Err("manifest-transport".into())};
+  let mut req=agent.get(FEED).set("Cache-Control","no-cache");if let Some(etag)=&self.state.etag{req=req.set("If-None-Match",etag)}
+  let r=match req.call(){Ok(r)=>r,Err(ureq::Error::Status(304,_))=>{self.success()?;return Ok("304")},Err(_)=>return Err("manifest-transport".into())};
   if r.status()!=200{return Err("manifest-http".into())}let etag=r.header("etag").filter(|x|x.len()<=256).map(str::to_string);
   let raw=read_bounded(r.into_reader(),MAX_MANIFEST,&active)?;
   let m=manifest(&raw,PIN,KEY)?;
@@ -157,27 +207,25 @@ impl Store{
   let bucket=Sha256::digest(format!("{}:{}",self.state.install_id,m.release_id).as_bytes());
   if u32::from_be_bytes(bucket[..4].try_into().unwrap())%100>=m.rollout.percent as u32{return Ok("rollout")}
   if self.state.quarantine.contains(&m.release_id){return Ok("quarantined")}
-  if self.state.current.as_deref()==Some(&m.release_id)||self.state.current.is_none()&&m.release_id==self.factory_id{self.state.etag=etag;self.save()?;return Ok("current")}
+  if self.state.current.as_deref()==Some(&m.release_id)||self.state.current.is_none()&&m.release_id==self.factory_id{self.state.etag=etag;self.success()?;return Ok("current")}
   // Check immutable identities and seed reusable verified bytes from the
   // local factory/committed slot. Never trust cache presence or a name alone.
   let mut missing=Vec::new();let mut seen=BTreeSet::new();let mut delta=0u64;
   let prior=self.state.current.as_deref().and_then(|id|checked_slot(&self.root,id).ok());
   let mut candidates:BTreeMap<String,PathBuf>=BTreeMap::new();
   for root in std::iter::once(&self.factory).chain(prior.as_ref().map(|p|&p.0)){
-   scan_factory(root,root,&mut candidates)?;
+   scan_factory(root,root,&mut candidates,&active)?;
   }
   for f in &m.files{if !seen.insert(f.sha256.clone()){continue}active()?;let path=self.root.join("objects").join(&f.sha256);
-   if read_verified(&path,f).is_ok(){continue}
-   if let Some(p)=candidates.get(&f.sha256){if let Ok(b)=read_verified(p,f){atomic(&path,&b)?;continue}}
-   delta+=f.size_bytes; missing.push(f);
+   if verify_file(&path,f,&active).is_ok(){continue}active()?;
+   if let Some(p)=candidates.get(&f.sha256){if copy_verified(p,&path,f,&active).is_ok(){continue}}active()?;
+   let partial=self.root.join("objects").join(format!("{}.partial",f.sha256));let resumed=partial_size(&partial,f.size_bytes)?;self.resumed_bytes=self.resumed_bytes.checked_add(resumed).ok_or("storage-overflow")?;delta=delta.checked_add(f.size_bytes-resumed).ok_or("storage-overflow")?;missing.push(f);
   }
-  let budget=crate::desktop_network_budget();if delta>budget{return Ok("deferred-network-policy")}
-  for f in missing{active()?; if delta>crate::desktop_network_budget(){return Ok("deferred-network-policy")}
-   let r=agent.get(&format!("{OBJECTS}{}",f.sha256)).call().map_err(|_|"object-transport".to_string())?;if r.status()!=200{return Err("object-http".into())}
-   let b=read_bounded(r.into_reader(),f.size_bytes,&active)?;
-   if b.len() as u64!=f.size_bytes||digest(&b)!=f.sha256{return Err("object-hash".into())}
-   active()?;atomic(&self.root.join("objects").join(&f.sha256),&b)?;
-  }
+  let slots=self.root.join("slots");
+  for entry in fs::read_dir(&slots).map_err(err)? {let entry=entry.map_err(err)?;if entry.file_name().to_string_lossy().starts_with(".incoming-")&&entry.file_type().map_err(err)?.is_dir(){let _=fs::remove_dir_all(entry.path());}}
+  let needed=delta.checked_add(m.total_size_bytes).and_then(|n|n.checked_add(DISK_RESERVE)).ok_or("storage-overflow")?;
+  if fs2::available_space(&self.root).map_err(err)?<needed{return Ok("deferred-storage")}
+  for f in missing{active()?;fetch_object(&agent,&self.root.join("objects"),f,&active)?;}
   active()?;
   let dir=self.root.join("slots").join(&m.release_id);
   if dir.exists()&&checked_slot(&self.root,&m.release_id).is_err(){
@@ -189,19 +237,19 @@ impl Store{
   if dir.exists(){let (_,old)=checked_slot(&self.root,&m.release_id)?;if old.build_number!=m.build_number||fs::read(dir.join(".sur-manifest.json")).map_err(err)?!=raw{return Err("release-id-collision".into())}}
   else{
    let fresh=self.root.join("slots").join(format!(".incoming-{}",nonce()?));fs::create_dir(&fresh).map_err(err)?;
-   let result=(||{for f in &m.files{active()?;let b=read_verified(&self.root.join("objects").join(&f.sha256),f)?;let dst=fresh.join(&f.path);fs::create_dir_all(dst.parent().ok_or("parent")?).map_err(err)?;atomic(&dst,&b)?;}
+   let result=(||{for f in &m.files{active()?;let dst=fresh.join(&f.path);fs::create_dir_all(dst.parent().ok_or("parent")?).map_err(err)?;copy_verified(&self.root.join("objects").join(&f.sha256),&dst,f,&active)?;}
     atomic(&fresh.join(".sur-manifest.json"),&raw)?;atomic(&fresh.join(".complete"),b"complete")?;active()?;fs::rename(&fresh,&dir).map_err(err)})();
    if result.is_err(){let _=fs::remove_dir_all(fresh);}result?;
   }
   checked_slot(&self.root,&m.release_id)?;active()?;
-  self.state.pending=Some(Pending{id:m.release_id,build:m.build_number,booted:false});self.state.etag=etag;self.save()?;Ok("staged")
+  self.state.pending=Some(Pending{id:m.release_id,build:m.build_number,booted:false});self.state.etag=etag;self.success()?;Ok("staged")
  }
 }
-fn scan_factory(root:&Path,dir:&Path,out:&mut BTreeMap<String,PathBuf>)->R<()>{
+fn scan_factory(root:&Path,dir:&Path,out:&mut BTreeMap<String,PathBuf>,active:&impl Fn()->R<()>)->R<()>{
  let canon=root.canonicalize().map_err(err)?;
- for ent in fs::read_dir(dir).map_err(err)?{let ent=ent.map_err(err)?;let p=ent.path();let typ=ent.file_type().map_err(err)?;
-  if typ.is_symlink(){continue}if typ.is_dir(){scan_factory(root,&p,out)?;}else if typ.is_file()&&p.canonicalize().map_err(err)?.starts_with(&canon){
-   let size=ent.metadata().map_err(err)?.len();if size<=MAX_OBJECT{let b=fs::read(&p).map_err(err)?;out.insert(digest(&b),p);}
+ for ent in fs::read_dir(dir).map_err(err)?{active()?;let ent=ent.map_err(err)?;let p=ent.path();let typ=ent.file_type().map_err(err)?;
+  if typ.is_symlink(){continue}if typ.is_dir(){scan_factory(root,&p,out,active)?;}else if typ.is_file()&&p.canonicalize().map_err(err)?.starts_with(&canon){
+   let (_,hash)=hash_reader(fs::File::open(&p).map_err(err)?,active)?;out.insert(hash,p);
   }
  }Ok(())
 }
@@ -214,6 +262,15 @@ mod tests{
  #[test]fn paths(){for x in ["index.html","media/foo-1.jpg"]{assert!(safe_path(x),"{x}")}for x in ["../x","C:/x","foo/CON.txt","foo\\bar","foo/.complete","foo/a.","foo/%2e","sw.js","__sur_health/x","foo//x"]{assert!(!safe_path(x),"{x}")}}
  #[test]fn canonical_and_limit(){assert_eq!(canonical(&json!({"z":0,"a":[true,"x"]})).unwrap(),r#"{"a":[true,"x"],"z":0}"#);assert!(canonical(&json!(1.2)).is_err());assert!(read_bounded(&b"1234"[..],3,&||Ok(())).is_err());assert!(read_bounded(&b"123"[..],3,&||Err("cancel".into())).is_err());}
  #[test]fn authentic_live_manifest(){let raw=include_bytes!("../fixtures/production-current.json");let m=manifest(raw,PIN,KEY).unwrap();assert_eq!(m.build_number,1000352); let mut v:Value=serde_json::from_slice(raw).unwrap();v["buildNumber"]=json!(1000353);assert!(manifest(canonical(&v).unwrap().as_bytes(),PIN,KEY).is_err());assert!(manifest(raw,PIN,"somniel-sur-2026-1").is_err());}
+ #[test]fn verified_stream_copy_and_partial_prefix(){
+   let root=std::env::temp_dir().join(format!("metabolic-sur-stream-{}",nonce().unwrap()));fs::create_dir(&root).unwrap();
+   let src=root.join("source");let dst=root.join("target");let partial=root.join("part");
+   let bytes=vec![42u8;5*1024*1024];fs::write(&src,&bytes).unwrap();let spec=factory_spec("source".into(),&bytes);
+   copy_verified(&src,&dst,&spec,&||Ok(())).unwrap();verify_file(&dst,&spec,&||Ok(())).unwrap();
+   fs::write(&partial,&bytes[..4*1024*1024]).unwrap();assert_eq!(partial_size(&partial,spec.size_bytes).unwrap(),4*1024*1024);
+   assert!(verify_file(&partial,&spec,&||Ok(())).is_err());assert!(copy_verified(&src,&root.join("cancelled"),&spec,&||Err("cancel".into())).is_err());
+   assert!(!root.join("cancelled").exists());fs::remove_dir_all(root).unwrap();
+ }
  #[test]fn actual_public_delta_budget(){
    let prev=manifest(include_bytes!("../fixtures/production-previous.json"),PIN,KEY).unwrap();
    let curr=manifest(include_bytes!("../fixtures/production-current.json"),PIN,KEY).unwrap();
@@ -222,8 +279,8 @@ mod tests{
    let total:u64=changed.values().sum();
    assert_eq!(changed.len(),16);
    assert_eq!(total,25_897_093);
-   assert!(total>2<<20&&total<=25<<20&&total<=128<<20);
-   println!("exact signed public delta: {} unique objects, {} body bytes; 2MiB gate defers, 25MiB and 128MiB permit (not including transfer headers)",changed.len(),total);
+   assert!(total>2<<20&&total<=MAX_SAFE);
+   println!("exact signed public delta: {} unique objects, {} body bytes; ordinary content no longer has a connection or charging policy limit",changed.len(),total);
  }
 
 }

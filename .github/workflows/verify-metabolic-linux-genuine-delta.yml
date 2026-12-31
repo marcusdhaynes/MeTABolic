@@ -1,4 +1,4 @@
-name: Held Linux genuine signed-content cold delta from exact standalone AppImage
+name: Held Linux exact standalone AppImage signed large-content interruption and resume
 on:
   push:
     branches: [verify/metabolic-linux-genuine-delta]
@@ -10,15 +10,19 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with: {persist-credentials: false}
+        with: {fetch-depth: 0, persist-credentials: false}
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with: {node-version: '24'}
       - name: Verify exact archived predecessor and independently pinned live target without fetching its missing object
         run: |
-          node sur/desktop/prepare-genuine-linux-v2-delta.mjs metabolic-2595e1d50cd4b9b9-1000379 988317af74ee59931f4b559c3aabb306847847397583caa050b32e1437bd3ac0 e8e90e9ec579ef539c7c1c2d01088624329ed803
-          test "$(jq .delta sur/dist/genuine-delta-evidence.json)" = 12637
-          test "$(jq '.missing|length' sur/dist/genuine-delta-evidence.json)" = 1
-          test "$(jq -r '.missing[0].path' sur/dist/genuine-delta-evidence.json)" = index.html
+          python3 - <<'PY'
+          import subprocess
+          expected={'.github/workflows/verify-metabolic-linux-genuine-delta.yml','sur/desktop-tauri/src-tauri/src/main.rs','sur/desktop-tauri/src-tauri/src/sur_v2.rs','sur/desktop/pin-current-large-delta.mjs','sur/desktop/prepare-genuine-linux-v2-delta.mjs','sur/desktop/verify-genuine-v2-linux.sh'}
+          actual=set(subprocess.check_output(['git','diff','--name-only','a36aff77b5f2ef63d1431dfde24d86d5533f9a43','HEAD'],text=True).splitlines())
+          assert actual==expected,(actual,expected)
+          PY
+          node sur/desktop/pin-current-large-delta.mjs linux
+          test "$(jq .delta sur/dist/genuine-delta-evidence.json)" -gt 2097152
           tar -czf sur/dist/sur-bundle.tar.gz -C sur/dist/proof-bundle .
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -108,5 +112,10 @@ jobs:
           echo "APPIMAGE_PATH=$IMG" >> "$GITHUB_ENV"
           echo "QUALIFICATION_EVIDENCE=$P/evidence/genuine-delta-evidence.json" >> "$GITHUB_ENV"
           if [ -c /dev/fuse ] && [ -w /dev/fuse ]; then echo 'FUSE device exposed; direct launch'; else echo 'FUSE device unavailable; documented automatic extract-and-run'; echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"; fi
+      - name: Refresh exact current signed target without changing built AppImage or prior factory
+        run: |
+          node sur/desktop/pin-current-large-delta.mjs linux
+          test "$(jq -r .priorRawSha sur/dist/genuine-delta-evidence.json)" = "$(jq -r .priorRawSha "$QUALIFICATION_EVIDENCE")"
+          cp sur/dist/genuine-delta-evidence.json "$QUALIFICATION_EVIDENCE"
       - name: Real untouched Linux AppImage cold signed delta, retained preferences and two offline reopens
         run: dbus-run-session -- xvfb-run -a bash sur/desktop/verify-genuine-v2-linux.sh
