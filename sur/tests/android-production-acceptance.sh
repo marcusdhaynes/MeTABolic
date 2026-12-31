@@ -122,6 +122,12 @@ public final class Acceptance extends Instrumentation {
     require("offline".equals(check.invoke(reopened,epoch.getLong(reopened))),"reopened offline attempt improperly throttled");
     require(p.edit().putLong("lastCheck",System.currentTimeMillis()).commit(),"simulate persisted actual online attempt");
     require("throttled".equals(check.invoke(reopened,epoch.getLong(reopened))),"persisted online attempt throttle not enforced");
+    java.lang.reflect.Method checkAsync=u.getMethod("checkAsync");java.lang.reflect.Field queued=u.getDeclaredField("retryTask");queued.setAccessible(true);
+    checkAsync.invoke(reopened);
+    for(int n=0;n<20&&queued.get(reopened)==null;n++)Thread.sleep(100);
+    require(queued.get(reopened)!=null,"rapid reopen never rescheduled its throttled check");
+    fg.invoke(reopened,false);
+    require(queued.get(reopened)==null,"retry leaked after foreground closed");
     p.edit().remove("lastCheck").commit();
     fg.invoke(o,false);try{check.invoke(o,t);throw new AssertionError("closed attempt accepted");}catch(java.lang.reflect.InvocationTargetException expected){require(expected.getCause() instanceof java.io.IOException,"unexpected closed phase exception");}
     fg.invoke(o,true);long transferEpoch=epoch.getLong(o);

@@ -25,7 +25,8 @@ public final class SurUpdater {
   static final String PUBLIC_KEY_B64 = BuildConfig.SUR_CONTENT_PUBLIC_KEY_B64;
   static final long THROTTLE = 6L*3600_000, CHECK_INTERVAL=60_000L;
   static final long CHUNK_MAX=4L<<20, DISK_RESERVE=16L<<20, MAX_SAFE_JSON=9007199254740991L;
-  private final AtomicBoolean retryQueued=new AtomicBoolean();
+  private final android.os.Handler retryHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+  private volatile Runnable retryTask;
   private final Context ctx; private final SharedPreferences p; private final File root;
   private static final AtomicBoolean CHECKING=new AtomicBoolean();
   private static final Object STATE=new Object();
@@ -34,7 +35,21 @@ public final class SurUpdater {
   private volatile long generation=0;
   private HttpURLConnection activeConnection;
   private void closeConnection(){synchronized(networkLock){if(activeConnection!=null){activeConnection.disconnect();activeConnection=null;}}}
-  public void foreground(boolean visible){synchronized(networkLock){foreground=visible;generation++;if(!visible)closeConnection();}}
+  public void foreground(boolean visible){synchronized(networkLock){
+    if(foreground==visible)return;
+    foreground=visible;generation++;
+    if(retryTask!=null){retryHandler.removeCallbacks(retryTask);retryTask=null;}
+    if(!visible)closeConnection();
+  }}
+  private void scheduleCheck(long delay,long ticket){synchronized(networkLock){
+    if(!foreground||generation!=ticket)return;
+    if(retryTask!=null)retryHandler.removeCallbacks(retryTask);
+    retryTask=()->{
+      synchronized(networkLock){retryTask=null;if(!foreground||generation!=ticket)return;}
+      checkAsync();
+    };
+    retryHandler.postDelayed(retryTask,Math.max(1000L,delay));
+  }}
   private void requireForeground(long ticket) throws IOException {if(!foreground||ticket!=generation)throw new IOException("background-cancelled");}
   private HttpURLConnection connect(String url,long ticket) throws IOException {
     synchronized(networkLock){requireForeground(ticket);closeConnection();HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();activeConnection=c;return c;}
@@ -106,18 +121,27 @@ public final class SurUpdater {
   }}
   public void checkAsync(){
     if(!foreground)return;
-    if(!CHECKING.compareAndSet(false,true)){
-      // Resume may race the cancelled worker's finally block. Retry once on
-      // this foreground generation, never leave an abandoned update until tomorrow.
-      final long retryTicket=generation;
-      if(retryQueued.compareAndSet(false,true))new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->{
-        retryQueued.set(false);
-        if(foreground&&generation==retryTicket)checkAsync();
-      },1000L);
-      return;
-    }
     final long ticket=generation;
-    new Thread(()->{try{if(!p.contains("provisional"))check(ticket);}catch(Exception e){if(foreground&&ticket==generation)fail();}finally{closeConnection();CHECKING.set(false);}},"sur").start();
+    if(!CHECKING.compareAndSet(false,true)){
+      // Resume can race the old worker's cancellation/finally block.
+      scheduleCheck(1000L,ticket);return;
+    }
+    new Thread(()->{
+      String result="";
+      try{if(!p.contains("provisional"))result=check(ticket);}
+      catch(Exception e){if(foreground&&ticket==generation){fail();result="retry-failure";}}
+      finally{closeConnection();CHECKING.set(false);}
+      if(!foreground||ticket!=generation)return;
+      long now=System.currentTimeMillis();
+      if("throttled".equals(result)){
+        // Closing/reopening within the anti-crash-loop interval must still
+        // resume automatically shortly afterward; no periodic success poll.
+        scheduleCheck(p.getLong("lastCheck",now)+CHECK_INTERVAL-now,ticket);
+      }else if("backoff".equals(result)||"retry-failure".equals(result)
+          ||"http".equals(result)||"untrusted".equals(result)||result.startsWith("blob-")||"corrupt".equals(result)){
+        long retry=p.getLong("backoffUntil",now+60000L);scheduleCheck(retry-now,ticket);
+      }
+    },"sur").start();
   }
   void fail(){ int n=p.getInt("failures",0)+1;
     p.edit().putInt("failures",n).putLong("backoffUntil",
@@ -219,13 +243,6 @@ public final class SurUpdater {
     // Staging is atomic and needs a complete copy of the release in addition
     // to missing cache bytes. Only actual free disk, not a size/data/battery
     // eligibility policy, may defer an already verified signed update.
-    long total=m.getLong("totalSizeBytes");
-    if(root.getUsableSpace()<delta+total+DISK_RESERVE)return "deferred-storage";
-    for(JSONObject f:missing){requireForeground(ticket);
-      String transferResult=fetchObject(m.getString("blobBaseUrl"),f,ticket);
-      if(transferResult!=null){if(transferResult.startsWith("blob-")||"corrupt".equals(transferResult))fail();return transferResult;}
-    }
-    requireForeground(ticket);
     File slots=new File(root,"slots"),slot=new File(slots,id);
     File[] abandoned=slots.listFiles((dir,name)->name.startsWith(".incoming-"));
     if(abandoned!=null)for(File old:abandoned){
@@ -233,6 +250,13 @@ public final class SurUpdater {
         for(Path entry:(Iterable<Path>)walk.sorted(Comparator.reverseOrder())::iterator)Files.deleteIfExists(entry);
       }
     }
+    long total=m.getLong("totalSizeBytes");
+    if(root.getUsableSpace()<delta+total+DISK_RESERVE)return "deferred-storage";
+    for(JSONObject f:missing){requireForeground(ticket);
+      String transferResult=fetchObject(m.getString("blobBaseUrl"),f,ticket);
+      if(transferResult!=null){if(transferResult.startsWith("blob-")||"corrupt".equals(transferResult))fail();return transferResult;}
+    }
+    requireForeground(ticket);
     if(slot.exists()){
       // A release ID is immutable; never overwrite assets of any loaded WebView.
       File existing=verifiedSlot(id);
