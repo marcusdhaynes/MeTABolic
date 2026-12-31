@@ -1,0 +1,37 @@
+name: MeTABolic authentication qualification
+on:
+  push:
+    branches: ['fix/**']
+    paths:
+      - 'public/somniel*.mjs'
+      - 'scripts/somniel-browser-qualification.mjs'
+      - '.github/workflows/somniel-login-qualification.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'public/somniel*.mjs'
+      - 'scripts/somniel-browser-qualification.mjs'
+      - '.github/workflows/somniel-login-qualification.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  authentication:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24'
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.npm
+          key: metabolic-browser-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-playwright-1.56.1
+      - run: npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/somniel-browser-qualification.mjs

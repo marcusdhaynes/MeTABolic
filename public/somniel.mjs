@@ -16,7 +16,11 @@ async function loadLive(name,fallback,valid){
 const CALLBACK='https://marcusdhaynes.github.io/Somniel/somniel-login/account/';
 const PENDING='metabolic.oauth.pending.v2',VERIFIER='metabolic.oauth.verifier.v2';
 const OWNER_CALLBACK='https://marcusdhaynes.github.io/MeTABolic/';
-const hosted=location.origin==='https://marcusdhaynes.github.io'&&/^\/MeTABolic\/(?:index\.html)?$/.test(location.pathname);
+// Only known MeTABolic deployment origins and entry paths may own an OAuth return.
+const pagesHosted=location.origin==='https://marcusdhaynes.github.io'&&/^\/MeTABolic\/(?:index\.html)?$/.test(location.pathname);
+const directHosted=(location.origin==='https://metabolic.somniel.com'&&/^\/(?:index\.html)?$/.test(location.pathname))||
+ (['https://somniel.com','https://www.somniel.com'].includes(location.origin)&&/^\/metabolic\/(?:index\.html)?$/.test(location.pathname));
+const hosted=pagesHosted||directHosted;
 const encode=bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 let authError='',nativeClient=null,nativeRestoring=native;
 function nativeError(message){authError=message;if(root?.isConnected)show(root);const banner=document.getElementById('auth-recovery');if(banner){banner.hidden=false;banner.querySelector('p').textContent=message}}
@@ -27,7 +31,16 @@ async function beginOAuth(provider,remember=false,requested=false){
  const challenge=encode(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
  const store=window.top.sessionStorage;const marker=JSON.stringify({nonce,started}),proof=JSON.stringify({nonce,started,verifier,provider});store.setItem(PENDING,marker);store.setItem(VERIFIER,proof);try{localStorage.setItem(PENDING,marker);localStorage.setItem(VERIFIER,proof)}catch{}
  ownerAdapter?.capture({requested,provider,challenge});
- window.top.location.assign(requested&&ownerAdapter?api.oauthURL(provider,CALLBACK,challenge,{ownerConsent:true}):api.oauthURL(provider,CALLBACK,challenge));
+ // On live MeTABolic origins the registered callback is same-origin, so the
+ // PKCE verifier never crosses a domain or depends on another app's relay.
+ // The existing GitHub Pages relay is kept for its allowlisted callback.
+ let callback=CALLBACK;
+ if(directHosted){
+  const target=new URL(location.pathname,location.origin);
+  target.searchParams.set('metabolic_oauth',nonce);
+  callback=target.href;
+ }
+ window.top.location.assign(requested&&ownerAdapter?api.oauthURL(provider,callback,challenge,{ownerConsent:true}):api.oauthURL(provider,callback,challenge));
 }
 
 async function modules(){
@@ -36,7 +49,7 @@ async function modules(){
   loadLive('panel.mjs','./somniel-panel.mjs',m=>typeof m.mountSomnielLogin==='function'&&typeof m.showSomnielAccount==='function'&&typeof m.applyProviderAvailability==='function')
  ]);
  if(!identity)identity=new api.SomnielIdentity(undefined,Date.now,localStorage,{sessionKey:'metabolic.somniel.v1',rpcNames:['metabolic_read','metabolic_write']});
- if(hosted&&!nativeContainer&&!ownerPrepared){ownerPrepared=true;try{
+ if(pagesHosted&&!nativeContainer&&!ownerPrepared){ownerPrepared=true;try{
   const [client,config]=await Promise.all([import(LIVE+'direct-owner-consent-client.mjs?load='+Date.now()),import(LIVE+'shellagram-owner-consent-config.mjs?load='+Date.now())]);
   const c=config.qualifiedShellagramOwnerConsent('metabolic-pages',OWNER_CALLBACK);
   if(c)ownerAdapter=client.createDirectOwnerConsentAdapter({...c,identity,storage:sessionStorage,appId:'metabolic-pages',postLaunch:({action,launch})=>{const form=document.createElement('form');form.method='POST';form.action=action;form.target='_top';form.hidden=true;const input=document.createElement('input');input.type='hidden';input.name='launch';input.value=launch;form.append(input);document.body.append(form);form.submit()}});
@@ -60,19 +73,21 @@ const appReady=async()=>{if(document.readyState!=='complete')await new Promise(r
  }
  if(url.searchParams.has('metabolic_oauth')||url.searchParams.has('code')||url.searchParams.has('error')){
   const nonce=url.searchParams.get('metabolic_oauth'),code=url.searchParams.get('code'),error=url.searchParams.has('error');
-  let pending;try{pending=JSON.parse(sessionStorage.getItem(VERIFIER)||localStorage.getItem(VERIFIER)||'null')}catch{}
+  let pending;
+  for(const storage of [sessionStorage,localStorage]){try{const candidate=JSON.parse(storage.getItem(VERIFIER)||'null');if(candidate?.nonce===nonce){pending=candidate;break}}catch{}}
   for(const k of ['metabolic_oauth','code','error','error_description'])url.searchParams.delete(k);
   const clean=url.pathname+url.search+url.hash;
-  sessionStorage.removeItem(PENDING);sessionStorage.removeItem(VERIFIER);try{const saved=JSON.parse(localStorage.getItem(VERIFIER)||'null');if(saved?.nonce===nonce){localStorage.removeItem(PENDING);localStorage.removeItem(VERIFIER)}}catch{}
+  for(const storage of [sessionStorage,localStorage]){try{const saved=JSON.parse(storage.getItem(VERIFIER)||'null');if(saved?.nonce===nonce){storage.removeItem(PENDING);storage.removeItem(VERIFIER)}}catch{}}
   if(error||!pending||!nonce||nonce!==pending.nonce||!/^[-A-Za-z0-9_]{43}$/.test(pending.verifier||'')||!Number.isFinite(pending.started)||Date.now()-pending.started<0||Date.now()-pending.started>600000||!code||code.length>2048){history.replaceState(null,'',clean);throw Error('Sign-in could not be completed. Open your account and try again.')}
   try{
    await identity.exchangeCode(code,pending.verifier);
   }catch(e){history.replaceState(null,'',clean);throw e}
-  // exchangeCode persists the refresh token. Re-enter the normal application
-  // through a clean navigation, so no callback document or stale preview can
-  // attempt to render the signed-in journal.
+  // The real app shell is already loaded and verified by appReady(). Don't
+  // reload after exchangeCode: that needlessly rotates the fresh refresh token
+  // and can race a second open page. Remove the one-use callback before rendering.
   if(!localStorage.getItem('metabolic.somniel.v1')){history.replaceState(null,'',clean);throw Error('Your browser could not retain the sign-in session. Allow site storage and try again.')}
   if(ownerAdapter){const outcome=await ownerAdapter.afterPkce({provider:pending.provider,verifier:pending.verifier,verifiedSignIn:true});if(outcome.kind==='approval-pending'){returningToApp=true;return;}}
-  returningToApp=true;location.replace(clean);return
+  history.replaceState(null,'',clean);
+  await verified();return
  }else if(await identity.restore()){await verified();nativeClient?.clear()}else nativeClient?.resume()
 }catch(e){console.error('MeTABolic authentication recovery:',e.stack||e.message);authError=e.message||'Account connection unavailable — sign in to retry';document.documentElement.dataset.syncStatus=authError;for(const el of document.querySelectorAll('body [data-sync-label]'))el.textContent=authError;if(root?.isConnected)show(root);const banner=document.getElementById('auth-recovery');if(banner){banner.hidden=false;banner.querySelector('p').textContent=authError}}finally{nativeRestoring=false;if(!returningToApp)window.dispatchEvent(new Event('metabolic:auth-settled'))}})();

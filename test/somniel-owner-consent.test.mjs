@@ -3,7 +3,7 @@ const source=readFileSync(new URL('../public/somniel.mjs',import.meta.url),'utf8
 const fn=source.slice(source.indexOf('async function beginOAuth('),source.indexOf('\nasync function modules()'));
 function fixture({native=false,owner=true}={}){
  const calls=[],storage=new Map();const st={setItem:(k,v)=>storage.set(k,v),getItem:k=>storage.get(k),removeItem:k=>storage.delete(k)};
- const context={nativeClient:native?{begin:async(...args)=>calls.push(['native',...args])}:null,nativeRestoring:false,user:null,identity:{signedIn:false},hosted:!native,
+ const context={nativeClient:native?{begin:async(...args)=>calls.push(['native',...args])}:null,nativeRestoring:false,user:null,identity:{signedIn:false},hosted:!native,directHosted:false,
  encode:b=>Buffer.from(b).toString('base64url'),crypto:webcrypto,TextEncoder,Date,window:{top:{sessionStorage:st,location:{assign:v=>calls.push(['navigate',v])}}},localStorage:st,PENDING:'p',VERIFIER:'v',CALLBACK:'https://fixture.invalid/callback/',ownerAdapter:owner?{capture:v=>calls.push(['capture',v])}:null,
  api:{oauthURL:(...args)=>{calls.push(['oauth',...args]);return 'https://fixture.invalid/oauth'}}};
  vm.createContext(context);vm.runInContext(fn,context);return{begin:context.beginOAuth,calls,storage};
@@ -17,7 +17,7 @@ test('hosted MeTABolic opt-in binds the existing PKCE and provider; normal and n
 });
 test('owner return is optional, exact hosted app only, and normal PKCE token persistence precedes the consent launch',()=>{
  assert.match(source,/const OWNER_CALLBACK='https:\/\/marcusdhaynes\.github\.io\/MeTABolic\/'/);
- assert.match(source,/if\(hosted&&!nativeContainer&&!ownerPrepared\)/);
+ assert.match(source,/if\(pagesHosted&&!nativeContainer&&!ownerPrepared\)/);
  assert.ok(source.includes("ownerAdapter.completeOwnerReturn(returned);await verified()"));
  assert.ok(source.indexOf("await identity.exchangeCode(code,pending.verifier)")<source.indexOf("await ownerAdapter.afterPkce({provider:pending.provider"));
  assert.ok(source.includes("if(outcome.kind==='approval-pending'){returningToApp=true;return;}"));
