@@ -71,7 +71,24 @@ export async function verifySomnielBrowser(browser,base,ok=console.log){
    await page.getByRole('button',{name:'Open profile and preferences'}).click();
    const selector=provider==='google'?'#oauth-google':'#oauth-telegram';
    await page.waitForFunction(s=>document.querySelector(s)&&!document.querySelector(s).disabled,selector);
-   if(native){const remember=page.locator('#keepSignedIn');if(await remember.count())await remember.check()}
+   // The signed fallback must be the contemporary canonical visual panel,
+   // not merely old working provider icons. Native owner approval is not
+   // implemented by the external-browser identity bridge.
+   const panel=page.locator('.somniel-mount[data-somniel-panel-version="1.10.1"]');
+   await panel.waitFor({state:'visible'});
+   for(const id of ['#authForm','.auth-tabs','.social-divider'])assert.equal(await panel.locator(id).isVisible(),false,id+' legacy login UI is visible');
+   assert.equal(await panel.locator('#keepSignedIn').isVisible(),true);
+   assert.match(await panel.locator('label:has(#keepSignedIn)').innerText(),/Stay Logged In/);
+   assert.equal(await panel.locator('#oauth-google').isEnabled(),true);
+   assert.equal(await panel.locator('#oauth-telegram').isEnabled(),true);
+   assert.equal(await panel.locator('#connectShellagram').isEnabled(),false);
+   assert.equal(await panel.locator('#connectShellagram').isChecked(),false);
+   assert.equal(await panel.locator('#nativeShellagramAvailability').isVisible(),true);
+   if(native){
+    const remember=panel.locator('#keepSignedIn');await remember.check();
+    assert.equal(await page.evaluate(()=>localStorage.getItem('metabolic.somniel.keepSignedIn.v1')),'1');
+    if(process.env.SOMNIEL_PANEL_SCREENSHOT)await page.screenshot({path:process.env.SOMNIEL_PANEL_SCREENSHOT+'-'+provider.replace(':','-')+'.png'});
+   }
    await page.locator(selector).click();
    try{await page.waitForFunction(()=>window.metabolicVerifiedId==='fixture-user',{},{timeout:20000})}
    catch(e){console.error('Synthetic entry failure',JSON.stringify({origin,path,provider,native,initiated:!!initiated,paths,errors,view:await page.evaluate(()=>({location:location.origin+location.pathname,queryKeys:[...new URLSearchParams(location.search).keys()],sync:document.documentElement.dataset.syncStatus,accountStatus:document.querySelector('.account-status')?.textContent,recovery:document.querySelector('#auth-recovery p')?.textContent,providerStatus:document.querySelector('.somniel-mount [role=status]')?.textContent,bridge:window.__authEntryTrace?.bridge?.length,exchange:window.__authEntryTrace?.exchange,refresh:window.__authEntryTrace?.refresh,pending:!!localStorage.getItem('metabolic.oauth.verifier.v2')}))}));throw e}
