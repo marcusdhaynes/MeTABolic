@@ -5,12 +5,18 @@ on:
     paths:
       - 'public/somniel*.mjs'
       - 'scripts/somniel-browser-qualification.mjs'
+      - 'scripts/desktop-oauth-browser-qualification.mjs'
+      - 'public/desktop-oauth-callback.html'
+      - 'test/desktop-oauth.test.mjs'
       - '.github/workflows/somniel-login-qualification.yml'
   pull_request:
     branches: [main]
     paths:
       - 'public/somniel*.mjs'
       - 'scripts/somniel-browser-qualification.mjs'
+      - 'scripts/desktop-oauth-browser-qualification.mjs'
+      - 'public/desktop-oauth-callback.html'
+      - 'test/desktop-oauth.test.mjs'
       - '.github/workflows/somniel-login-qualification.yml'
   workflow_dispatch:
 permissions:
@@ -35,3 +41,5 @@ jobs:
       - run: npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1
       - run: npx playwright install --with-deps chromium
       - run: node scripts/somniel-browser-qualification.mjs
+      - run: node --test test/desktop-oauth.test.mjs
+      - run: node scripts/desktop-oauth-browser-qualification.mjs
