@@ -277,7 +277,8 @@ public final class Acceptance extends Instrumentation {
     WebView[] h={null};for(int n=0;n<30&&h[0]==null;n++){runOnMainSync(()->h[0]=find(currentActivity.getWindow().getDecorView()));Thread.sleep(500);}
     WebView browser=h[0];require(browser!=null,"no production WebView");
     if(mode.equals("production-boot")){
-      require(id.equals(p.getString("provisional",""))&&p.getInt("provisionalAttempts",0)==2,"second exact pending boot did not retry");
+      int expectedAttempt=Integer.parseInt(args.getString("expectedBootAttempt","2"));
+      require((expectedAttempt==2||expectedAttempt==3)&&id.equals(p.getString("provisional",""))&&p.getInt("provisionalAttempts",0)==expectedAttempt,"exact interrupted pending boot did not retry");
       Class<?> updaterClass=Class.forName("com.somniel.sur.metabolic.SurUpdater");
       Object updater=updaterClass.getConstructor(Context.class).newInstance(c);
       require(Boolean.FALSE.equals(updaterClass.getMethod("healthOk",String.class,int.class).invoke(updater,id,1)),"stale first boot attempt accepted");
@@ -431,13 +432,13 @@ probe(){
   elif [ "$1" = policy-offline ]; then
     adb shell am instrument -w -e mode "$1" "$runner" | tee "$fixture/$1.log"
   elif [[ "$1" == production-* ]]; then
-    adb shell am instrument -w -e mode "$1" -e productionReleaseId "$PRODUCTION_RELEASE_ID" -e productionManifestHash "$PRODUCTION_MANIFEST_SHA256" -e legacyDigest "$legacy_digest" -e legacyMarker "$legacy_marker" -e nativePredecessor "${native_predecessor:-false}" "$runner" | tee "$fixture/$1.log"
+    adb shell am instrument -w -e mode "$1" -e productionReleaseId "$PRODUCTION_RELEASE_ID" -e productionManifestHash "$PRODUCTION_MANIFEST_SHA256" -e legacyDigest "$legacy_digest" -e legacyMarker "$legacy_marker" -e nativePredecessor "${native_predecessor:-false}" -e expectedBootAttempt "${expected_boot_attempt:-2}" "$runner" | tee "$fixture/$1.log"
   else
     adb shell am instrument -w -e mode "$1" "$runner" | tee "$fixture/$1.log"
   fi
   if ! grep -Fq "PASS SUR ACCEPTANCE $1" "$fixture/$1.log" || grep -Fq "FAIL SUR ACCEPTANCE" "$fixture/$1.log"; then
     adb logcat -b crash -d | tail -180 || true
-    adb shell dumpsys activity exit-info "$pkg" | tail -120 || true
+    adb shell dumpsys activity exit-info "$pkg" | tee "$fixture/$1.exit-info" | tail -120 || true
     adb logcat -d -t 2500 | grep -E 'AndroidRuntime|chromium|WebView|ActivityManager|SUR ACCEPTANCE|Metabolic|MeTABolicSUR|FATAL EXCEPTION|lowmemory|lmkd' | tail -240 || true
     return 1
   fi
@@ -583,7 +584,28 @@ adb shell am force-stop "$pkg"
 for _ in $(seq 1 10); do [ -z "$(adb shell pidof "$pkg" || true)" ] && break; sleep 1; done
 sleep 2
 adb shell dumpsys activity exit-info "$pkg" | tail -45 || true
-probe production-boot
+if ! probe production-boot; then
+  # Recover once ONLY from the confirmed external Google font-provider process
+  # death that Android's own exit record identifies for the exact app PID.
+  # Native code remains untouched; never retry app exceptions, a health failure
+  # or a missing pending slot, and never reset the native 3-attempt budget.
+  python3 - "$fixture/production-boot.log" "$fixture/production-boot.exit-info" <<'PYTHON'
+import re,sys
+log=open(sys.argv[1]).read()
+exits=open(sys.argv[2]).read()
+pid=re.search(r'production-boot starting exact activity on pid (\d+)',log)
+assert pid and 'attempt=2' in log and 'shortMsg=Process crashed.' in log
+assert 'FAIL SUR ACCEPTANCE' not in log
+records=re.split(r'ApplicationExitInfo #\d+:',exits)
+matched=[r for r in records if re.search(r'\bpid='+pid.group(1)+r'\b',r)]
+assert len(matched)==1 and 'reason=12 (DEPENDENCY DIED)' in matched[0] and 'com.google.android.gms/.fonts.provider.FontsProvider' in matched[0]
+print('Verified exact native process was killed by Android because external GMS font provider died; one remaining normal retry, native state unchanged')
+PYTHON
+  adb shell am force-stop "$pkg"
+  sleep 15
+  expected_boot_attempt=3
+  probe production-boot
+fi
 adb shell am force-stop "$pkg"
 probe production-offline
 adb shell dumpsys battery reset
