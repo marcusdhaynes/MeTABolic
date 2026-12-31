@@ -73,10 +73,10 @@ fn manifest(raw:&[u8],pin:&str,key_id:&str)->R<Manifest>{
  Ok(m)
 }
 #[derive(Clone,Deserialize,Serialize,Debug)]
-struct Pending{id:String,build:u64,booted:bool}
+struct Pending{id:String,build:u64,booted:bool,#[serde(default)] attempts:u8}
 #[derive(Clone,Deserialize,Serialize,Debug)]
 struct State{current:Option<String>,previous:Option<String>,floor:u64,pending:Option<Pending>,last_check:u64,etag:Option<String>,install_id:String,quarantine:BTreeSet<String>,#[serde(default)] failures:u32,#[serde(default)] backoff_until:u64}
-pub struct Boot{pub root:PathBuf,pub id:String,pub provisional:bool,pub timeout:u64,files:Option<BTreeMap<String,FileSpec>>}
+pub struct Boot{pub root:PathBuf,pub id:String,pub provisional:bool,pub attempt:u8,pub timeout:u64,files:Option<BTreeMap<String,FileSpec>>}
 impl Boot{
  pub fn asset(&self,path:&str)->Option<Vec<u8>>{
   let root=self.root.canonicalize().ok()?;let child=self.root.join(path).canonicalize().ok()?;
@@ -150,7 +150,7 @@ fn checked_slot(root:&Path,id:&str)->R<(PathBuf,Manifest)>{
  for f in &m.files{let p=dir.join(&f.path);if !p.canonicalize().map_err(err)?.starts_with(&canon){return Err("slot-escape".into())}verify_file(&p,f,&||Ok(()))?;}
  Ok((dir,m))
 }
-fn boot(dir:PathBuf,m:Manifest,provisional:bool)->Boot{Boot{root:dir,id:m.release_id,provisional,timeout:m.health.timeout_ms,files:Some(m.files.into_iter().map(|f|(f.path.clone(),f)).collect())}}
+fn boot(dir:PathBuf,m:Manifest,attempt:u8)->Boot{Boot{root:dir,id:m.release_id,provisional:attempt>0,attempt,timeout:m.health.timeout_ms,files:Some(m.files.into_iter().map(|f|(f.path.clone(),f)).collect())}}
 pub struct Store{root:PathBuf,factory:PathBuf,factory_id:String,factory_files:BTreeMap<String,FileSpec>,state:State,_lock:fs::File,resumed_bytes:u64}
 pub fn factory_spec(path:String,b:&[u8])->FileSpec{FileSpec{path,kind:"interface".into(),sha256:digest(b),size_bytes:b.len() as u64}}
 pub fn factory_file_matches(path:&Path,s:&FileSpec)->bool{read_verified(path,s).is_ok()}
@@ -175,21 +175,29 @@ impl Store{
  fn save(&mut self)->R<()>{atomic(&self.root.join("state.json"),&serde_json::to_vec(&self.state).map_err(err)?)}
  pub fn begin_boot(&mut self)->R<Boot>{
   if let Some(p)=self.state.pending.clone(){
-   if !p.booted{if let Ok((dir,m))=checked_slot(&self.root,&p.id){if m.build_number==p.build&&m.build_number>=self.state.floor{
-     self.state.pending.as_mut().unwrap().booted=true;self.save()?;return Ok(boot(dir,m,true))
+   // A process close before native health acknowledgement is not a proved
+   // render failure. Retry the exact cryptographically verified pending slot
+   // at most three times; actual watchdog/signature failures still rollback.
+   let attempts=p.attempts.max(if p.booted{1}else{0});
+   if attempts<3{if let Ok((dir,m))=checked_slot(&self.root,&p.id){if m.build_number==p.build&&m.build_number>=self.state.floor{
+     let pending=self.state.pending.as_mut().unwrap();pending.booted=true;pending.attempts=attempts+1;
+     self.save()?;return Ok(boot(dir,m,attempts+1))
    }}}
-   self.rollback(&p.id)?;
+   self.rollback_pending(&p.id)?;
   }
-  if let Some(id)=self.state.current.clone(){if let Ok((dir,m))=checked_slot(&self.root,&id){return Ok(boot(dir,m,false))}self.state.current=None;self.state.etag=None;self.save()?;}
-  if let Some(id)=self.state.previous.clone(){if let Ok((dir,m))=checked_slot(&self.root,&id){self.state.current=Some(id);self.state.etag=None;self.save()?;return Ok(boot(dir,m,false))}}
-  Ok(Boot{root:self.factory.clone(),id:self.factory_id.clone(),provisional:false,timeout:8000,files:Some(self.factory_files.clone())})
+  if let Some(id)=self.state.current.clone(){if let Ok((dir,m))=checked_slot(&self.root,&id){return Ok(boot(dir,m,0))}self.state.current=None;self.state.etag=None;self.save()?;}
+  if let Some(id)=self.state.previous.clone(){if let Ok((dir,m))=checked_slot(&self.root,&id){self.state.current=Some(id);self.state.etag=None;self.save()?;return Ok(boot(dir,m,0))}}
+  Ok(Boot{root:self.factory.clone(),id:self.factory_id.clone(),provisional:false,attempt:0,timeout:8000,files:Some(self.factory_files.clone())})
  }
- pub fn commit(&mut self,id:&str)->R<()>{
-  let p=self.state.pending.clone().filter(|p|p.booted&&p.id==id).ok_or("wrong-boot")?;
+ pub fn commit(&mut self,id:&str,attempt:u8)->R<()>{
+  let p=self.state.pending.clone().filter(|p|p.booted&&p.id==id&&attempt>0&&p.attempts==attempt).ok_or("wrong-boot")?;
   let (_,m)=checked_slot(&self.root,id)?;if m.build_number!=p.build{return Err("wrong-build".into())}
   self.state.previous=self.state.current.take();self.state.current=Some(p.id);self.state.floor=self.state.floor.max(p.build);self.state.pending=None;self.save()
  }
- pub fn rollback(&mut self,id:&str)->R<()>{
+ pub fn rollback(&mut self,id:&str,attempt:u8)->R<()>{
+  if self.state.pending.as_ref().is_some_and(|p|p.id==id&&attempt>0&&p.attempts==attempt){self.rollback_pending(id)?}Ok(())
+ }
+ fn rollback_pending(&mut self,id:&str)->R<()>{
   if self.state.pending.as_ref().is_some_and(|p|p.id==id){self.state.quarantine.insert(id.into());self.state.pending=None;self.state.etag=None;self.save()?}Ok(())
  }
  pub fn check(&mut self,generation:&AtomicU64,ticket:u64)->R<&'static str>{
@@ -242,7 +250,7 @@ impl Store{
    if result.is_err(){let _=fs::remove_dir_all(fresh);}result?;
   }
   checked_slot(&self.root,&m.release_id)?;active()?;
-  self.state.pending=Some(Pending{id:m.release_id,build:m.build_number,booted:false});self.state.etag=etag;self.success()?;Ok("staged")
+  self.state.pending=Some(Pending{id:m.release_id,build:m.build_number,booted:false,attempts:0});self.state.etag=etag;self.success()?;Ok("staged")
  }
 }
 fn scan_factory(root:&Path,dir:&Path,out:&mut BTreeMap<String,PathBuf>,active:&impl Fn()->R<()>)->R<()>{

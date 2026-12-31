@@ -107,6 +107,24 @@ try {
   New-NetFirewallRule -Name $name -DisplayName $name -Direction Outbound -Action Block -Program $program -Profile Any -Enabled True|Out-Null
   $rules+=$name
  }
+ # Start the verified pending release then close before its first native
+ # health acknowledgement. A new exact attempt should render offline.
+ $script:process=Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -PassThru
+ $deadline=(Get-Date).AddSeconds(60)
+ $cut=$false
+ do {
+   if($process.HasExited){throw 'Native exited before first pending boot'}
+   $stateNow=Get-Content -Raw $state|ConvertFrom-Json
+   if($stateNow.pending.id -eq $e.targetId -and $stateNow.pending.attempts -eq 1){
+     Stop-Process -Id $process.Id -Force;$process.WaitForExit(15000)|Out-Null;$cut=$true;break
+   }
+   Start-Sleep -Milliseconds 25
+ } until ((Get-Date)-gt $deadline)
+ if(!$cut){throw 'Could not interrupt genuine pending boot before ACK'}
+ $script:process=$null
+ $stateNow=Get-Content -Raw $state|ConvertFrom-Json
+ if($stateNow.pending.id -ne $e.targetId -or $stateNow.pending.attempts -ne 1){throw 'Interrupted pending verified slot lost'}
+ Write-Host 'Actual first pending verified launch interrupted; exact slot retained for bounded retry'
  Open-App retain $e.targetSource
  $deadline=(Get-Date).AddSeconds(35)
  do{Start-Sleep -Seconds 1;$s=Get-Content -Raw $state|ConvertFrom-Json}until(($s.current -and !$s.pending) -or (Get-Date)-gt $deadline)
