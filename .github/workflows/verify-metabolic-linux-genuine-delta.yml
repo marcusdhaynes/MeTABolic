@@ -17,7 +17,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import subprocess
-          expected={'.github/workflows/verify-metabolic-linux-genuine-delta.yml','sur/desktop-tauri/src-tauri/src/main.rs','sur/desktop-tauri/src-tauri/src/sur_v2.rs','sur/desktop/pin-current-large-delta.mjs','sur/desktop/prepare-genuine-linux-v2-delta.mjs','sur/desktop/verify-genuine-v2-linux.sh'}
+          expected={'.github/workflows/verify-metabolic-linux-genuine-delta.yml','sur/desktop-tauri/src-tauri/src/main.rs','sur/desktop-tauri/src-tauri/src/sur_v2.rs','sur/desktop/pin-current-large-delta.mjs','sur/desktop/prepare-genuine-linux-v2-delta.mjs','sur/desktop/verify-genuine-v2-linux.sh','sur/desktop/verify-v2-linux-preference.py'}
           actual=set(subprocess.check_output(['git','diff','--name-only','a36aff77b5f2ef63d1431dfde24d86d5533f9a43','HEAD'],text=True).splitlines())
           assert actual==expected,(actual,expected)
           PY
