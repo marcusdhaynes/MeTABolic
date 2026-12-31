@@ -1,0 +1,158 @@
+name: Publish only verified exact current MeTABolic Linux unsigned AppImage replacement
+on:
+  push:
+    branches: [verify/metabolic-publish-final-linux-1000402]
+    paths: ['.github/workflows/publish-metabolic-final-linux-1000402.yml']
+permissions: {contents: read, actions: read}
+concurrency: {group: metabolic-linux-current-1000402, cancel-in-progress: false}
+jobs:
+  publish:
+    if: github.repository == 'marcusdhaynes/MeTABolic' && github.ref == 'refs/heads/verify/metabolic-publish-final-linux-1000402'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions: {contents: write, actions: read}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: linux-sur-v2-current-1000402-9428283
+      ASSET: MeTABolic-linux-x86_64-unsigned.AppImage
+      HEAD: 9428283b1be5c2943e18bbdf018ce2b3b5dc1338
+      RAW_SHA: 273dd7247e6415bf6dfedef4105c8c81fdb87e8db60d3b06788df9307b39cd8e
+      RAW_SIZE: '90163704'
+      ZIP_SHA: 2543dcebcd1f8ad1486cc1936b95e336c3ea1b214f3c4762f1b383607d128a02
+      ZIP_SIZE: '89544405'
+      ARTIFACT: '18296264359'
+      ELF_SHA: db1302bf7be12781758737248a0c7d9f52b5fb44833688fabffb578b31f307b5
+      ELF_SIZE: '49678584'
+      ELF_ZIP_SHA: 45d39064c30f254991c86040bf47aadc449b4b876b90236e1780d34937b704df
+      ELF_ZIP_SIZE: '12255052'
+      ELF_ARTIFACT: '18296348848'
+      FACTORY: metabolic-8958004233172233-1000402
+      FACTORY_SHA: c92a6f9f12b691af362cfa606c9a234837c83364a3ab54138500bb096c8c395f
+      SOURCE: 1d7a31f7dc9d2e6dbcffde1f73e4da419c5249b4
+      PREVIOUS_TAG: linux-sur-v2-genuine-1000376-1000379-a36aff7
+      PREVIOUS_SIZE: '90155512'
+      PREVIOUS_SHA: f7ac43753f21b422ff42ea19e8d928bfc6eaec8835179f3110f409ac1e2bf49b
+    steps:
+      - name: Verify exact held runtime, predecessor migration, immutable package and ELF before any mutation
+        run: |
+          set -euo pipefail
+          mkdir held
+          base="repos/$GITHUB_REPOSITORY"
+          for run in 52882780742 52885055025; do gh api "$base/actions/runs/$run" > "held/run-$run.json"; done
+          for job in 163717568439 163722982907 163723237277 163725610921 163726554109; do gh api "$base/actions/jobs/$job" > "held/job-$job.json"; done
+          for id in "$ARTIFACT" "$ELF_ARTIFACT"; do gh api "$base/actions/artifacts/$id" > "held/$id.json"; done
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 180 --max-filesize "$ZIP_SIZE" --header "Authorization: Bearer $GH_TOKEN" --header 'Accept: application/vnd.github+json' "https://api.github.com/$base/actions/artifacts/$ARTIFACT/zip" -o "held/$ARTIFACT.zip"
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 180 --max-filesize "$ELF_ZIP_SIZE" --header "Authorization: Bearer $GH_TOKEN" --header 'Accept: application/vnd.github+json' "https://api.github.com/$base/actions/artifacts/$ELF_ARTIFACT/zip" -o "held/$ELF_ARTIFACT.zip"
+          curl -fsS --max-time 30 https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.json -o held/manifest.json
+          curl -fsS --max-time 30 https://marcusdhaynes.github.io/MeTABolic/index.html -o held/live.html
+          python3 - <<'PY'
+          import os,pathlib,json,hashlib,struct,zipfile,io,stat,tarfile,base64
+          p=pathlib.Path('held');sha=lambda b:hashlib.sha256(b).hexdigest()
+          for run,head in [(52882780742,'8f951c6ee3e95c264bd91c181258ebbac3966b2d'),(52885055025,os.environ['HEAD'])]:
+            r=json.loads((p/f'run-{run}.json').read_text());assert r['id']==run and r['head_sha']==head and r['event']=='push' and r['status']=='completed' and r['conclusion']=='success'
+          for jid,rid,step in [(163717568439,52882780742,'Real untouched Linux AppImage cold signed delta, retained preferences and two offline reopens'),(163722982907,52885055025,'Require exact app-specific current factory and old public native evidence'),(163723237277,52885055025,'Preserve reviewed exact ELF and package official standalone AppImage'),(163725610921,52885055025,'Actual old public AppImage same-path replacement and both offline reopens'),(163726554109,52885055025,'Actual old public AppImage same-path replacement and both offline reopens')]:
+            j=json.loads((p/f'job-{jid}.json').read_text());assert j['id']==jid and j['run_id']==rid and j['status']=='completed' and j['conclusion']=='success' and sum(x['name']==step and x['conclusion']=='success' for x in j['steps'])==1
+          def members(ids,name,size,digest,expected):
+            a=json.loads((p/f'{ids}.json').read_text());b=(p/f'{ids}.zip').read_bytes()
+            assert a['id']==int(ids) and a['name']==name and not a['expired'] and a['workflow_run']['id']==52885055025 and a['workflow_run']['head_sha']==os.environ['HEAD'] and a['size_in_bytes']==len(b)==int(size) and a['digest']=='sha256:'+sha(b)=='sha256:'+digest
+            with zipfile.ZipFile(io.BytesIO(b)) as z:
+              xs=z.infolist();assert len(xs)==len(expected) and {x.filename for x in xs}==set(expected)
+              data={}
+              for x in xs:
+                assert not x.is_dir() and not stat.S_ISLNK(x.external_attr>>16) and x.file_size<=expected[x.filename]
+                data[x.filename]=z.read(x)
+              return data
+          name=os.environ['ASSET'];ename='MeTABolic-linux-x64-unsigned-portable'
+          image=members(os.environ['ARTIFACT'],'exact-final-linux-appimage-HELD',os.environ['ZIP_SIZE'],os.environ['ZIP_SHA'],{'app/'+name:int(os.environ['RAW_SIZE']),'evidence/package.json':4096})
+          native=members(os.environ['ELF_ARTIFACT'],'exact-final-linux-native-elf-HELD',os.environ['ELF_ZIP_SIZE'],os.environ['ELF_ZIP_SHA'],{ename:int(os.environ['ELF_SIZE'])})
+          img=image['app/'+name];exe=native[ename];meta=json.loads(image['evidence/package.json'])
+          assert meta=={'exe':{'sha256':os.environ['ELF_SHA'],'size':int(os.environ['ELF_SIZE'])},'appimage':{'sha256':os.environ['RAW_SHA'],'size':int(os.environ['RAW_SIZE'])},'head':os.environ['HEAD']}
+          assert len(img)==int(os.environ['RAW_SIZE']) and sha(img)==os.environ['RAW_SHA'] and img[:4]==b'\x7fELF' and img[8:11]==b'AI\x02'
+          assert len(exe)==int(os.environ['ELF_SIZE']) and sha(exe)==os.environ['ELF_SHA'] and exe[:6]==b'\x7fELF\x02\x01' and struct.unpack_from('<H',exe,18)[0]==62
+          raw=(p/'manifest.json').read_bytes();assert sha(raw)==os.environ['FACTORY_SHA']
+          m=json.loads(raw);assert m['releaseId']==os.environ['FACTORY'] and m['buildNumber']==1000402 and m['rollout']['percent']==100 and m['signature']['keyId']=='metabolic-sur-2026-1'
+          expected={f['path']:f for f in m['files']};names=set(expected)|{'bundled-release.json'};first=min(names);needle=first.encode()+b'\0';offset=0;verified=False
+          while True:
+            pos=exe.find(needle,offset)
+            if pos<0:break
+            offset=pos+1
+            if exe[pos+257:pos+262]!=b'ustar':continue
+            try:
+              with tarfile.open(fileobj=io.BytesIO(exe[pos:]),mode='r:') as tar:
+                inventory=tar.getmembers()
+                if len(inventory)!=len(names) or {x.name for x in inventory}!=names or not all(x.isfile() for x in inventory):continue
+                for x in inventory:
+                  data=tar.extractfile(x).read()
+                  if x.name=='bundled-release.json':assert data==raw
+                  else:
+                    f=expected[x.name];assert len(data)==f['sizeBytes'] and sha(data)==f['sha256']
+                    if x.name=='index.html':assert data==(p/'live.html').read_bytes() and ('name="metabolic-build" content="'+os.environ['SOURCE']+'"').encode() in data
+                verified=True;break
+            except (tarfile.TarError,OSError,ValueError):continue
+          assert verified,'embedded exact independent full factory inventory missing'
+          assert expected['anatomy-surface.glb']['sha256']=='ce9859de013c2ee9713dbe3158275208b57be1b4ff31957eca87195b991c0ab1' and expected['catalog.json']['sha256']=='fde91a311677940bb94de670dcff4580c7aede7d255225dff8921dfbe3cec142'
+          sig=m.pop('signature');assert sig['algorithm']=='ecdsa-p256-sha256'
+          (p/'payload.json').write_text(json.dumps(m,sort_keys=True,separators=(',',':'),ensure_ascii=False),encoding='utf8')
+          (p/'signature.der').write_bytes(base64.b64decode(sig['value'],validate=True));(p/'public.der').write_bytes(base64.b64decode('MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXV8TJ1SgOPkgouYQIo69wVa5W88suuSOtl/JAbCqVMMJ3yrAzGnSF+K/ZuZAk4fWzHRdHD63zQ/jhatnwZpb+Q=='))
+          assert sha((p/'public.der').read_bytes())=='c89c840d0abe2292058531e725476758aae704fef5d182365213091e362483aa'
+          (p/name).write_bytes(img);(p/'native-elf').write_bytes(exe)
+          print('PASS immutable AppImage package and standalone ELF exact bytes, all embedded current signed content')
+          PY
+          openssl pkey -pubin -inform DER -in held/public.der -out held/public.pem
+          openssl dgst -sha256 -verify held/public.pem -signature held/signature.der held/payload.json
+          chmod +x "held/$ASSET"
+          mkdir held/extracted
+          (cd held/extracted; "../$ASSET" --appimage-extract >/dev/null)
+          cmp held/native-elf held/extracted/squashfs-root/usr/bin/metabolic-sur
+          echo "$ELF_SHA  held/extracted/squashfs-root/usr/bin/metabolic-sur"|sha256sum -c -
+          file "held/$ASSET" held/native-elf
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 180 --max-filesize "$PREVIOUS_SIZE" "https://github.com/$GITHUB_REPOSITORY/releases/download/$PREVIOUS_TAG/$ASSET" -o held/old.AppImage
+          echo "$PREVIOUS_SHA  held/old.AppImage" | sha256sum -c -
+      - name: Publish unique nonlatest unsigned exact native AppImage and never overwrite prior packages
+        run: |
+          set -euo pipefail
+          base="repos/$GITHUB_REPOSITORY"
+          if gh api --include "$base/git/ref/tags/$TAG" > held/absence.txt 2>&1; then echo 'Tag exists; refuse replacement';exit 1;fi
+          grep -Eq 'HTTP/[^ ]+ 404|HTTP 404' held/absence.txt
+          gh api --paginate "$base/releases?per_page=100" --jq ".[] | select(.tag_name!=null and .tag_name==\"$TAG\") | .id" > held/collision.txt
+          test ! -s held/collision.txt
+          snapshot() {
+            gh api "$base/releases/latest" --jq '{id,tag_name,target_commitish,draft,prerelease}' > "held/latest-$1.json"
+            gh api --paginate "$base/releases?per_page=100" --jq ".[] | select(.tag_name!=\"$TAG\") | {id,tag_name,target_commitish,draft,prerelease,assets:[.assets[]|{id,name,size,digest,browser_download_url}]}" > "held/all-$1.jsonl"
+            python3 - "$1" <<'PY'
+          import sys,pathlib,json
+          p=pathlib.Path('held');s=sys.argv[1]
+          data={'latest':json.loads((p/f'latest-{s}.json').read_text()),'all':sorted((json.loads(x) for x in (p/f'all-{s}.jsonl').read_text().splitlines()),key=lambda x:x['id'])}
+          (p/f'snap-{s}.json').write_text(json.dumps(data,sort_keys=True))
+          PY
+          }
+          snapshot before
+          cat > held/notes.txt <<'NOTES'
+          Linux x86-64 standalone AppImage, unsigned native package; Ubuntu 24.04 LTS / GLIBC 2.39-compatible hosts with standard Mesa GLES2, GStreamer base and FUSE (or the documented extract-and-run mode). Replace the prior AppImage once at the same path while closed, preserving user data. Exact current signed app interface1000402 embedded, including original anatomy and repaired Google/Telegram sign-in. Ordinary signed app content has no metered or policy-size download limit, is resumable and verified, and activates on app close/reopen. Existing native AppImage self-updates and untested Linux distributions remain unqualified. Actual former public AppImage same-path upgrade retained native measurement preference and installation identity, both factory-only and authentic older committed history; two real offline reopens. Separate actual native 25,911,808-byte signed cold delta resumed from accepted 4,194,304-byte prefix and preserved data.
+          
+          Runtime evidence: https://github.com/marcusdhaynes/MeTABolic/actions/runs/52882780742
+          Exact final migration: https://github.com/marcusdhaynes/MeTABolic/actions/runs/52885055025
+          SHA-256 273dd7247e6415bf6dfedef4105c8c81fdb87e8db60d3b06788df9307b39cd8e
+          NOTES
+          gh api --method POST "$base/releases" -f tag_name="$TAG" -f target_commitish="$HEAD" -f name='MeTABolic Linux x86-64 AppImage (unsigned; automatic signed content)' -F draft=true -F prerelease=false -f make_latest=false -f body="$(cat held/notes.txt)" > held/draft.json
+          rid=$(jq -er --arg tag "$TAG" --arg head "$HEAD" 'select(.draft and .tag_name==$tag and .target_commitish==$head and (.assets|length)==0)|.id' held/draft.json)
+          [[ "$rid" =~ ^[0-9]+$ ]]
+          gh release upload "$TAG" "held/$ASSET" --repo "$GITHUB_REPOSITORY"
+          gh api "$base/releases/$rid" > held/upload.json
+          aid=$(jq -er --arg name "$ASSET" --argjson size "$RAW_SIZE" --arg digest "sha256:$RAW_SHA" 'select(.draft and (.assets|length)==1 and .assets[0].name==$name and .assets[0].size==$size and .assets[0].state=="uploaded" and (.assets[0].digest==null or .assets[0].digest==$digest))|.assets[0].id' held/upload.json)
+          [[ "$aid" =~ ^[0-9]+$ ]]
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 180 --max-filesize "$RAW_SIZE" --header "Authorization: Bearer $GH_TOKEN" --header 'Accept: application/octet-stream' "https://api.github.com/$base/releases/assets/$aid" -o held/draft-redownload.AppImage
+          echo "$RAW_SHA  held/draft-redownload.AppImage"|sha256sum -c -
+          test "$(stat -c %s held/draft-redownload.AppImage)" = "$RAW_SIZE"
+          snapshot prepublish;cmp held/snap-before.json held/snap-prepublish.json
+          gh api --method PATCH "$base/releases/$rid" -F draft=false -f make_latest=false > held/published.json
+          jq -e --arg tag "$TAG" --arg name "$ASSET" --argjson size "$RAW_SIZE" --argjson id "$aid" '.draft==false and .prerelease==false and .tag_name==$tag and (.assets|length)==1 and .assets[0].name==$name and .assets[0].size==$size and .assets[0].id==$id' held/published.json
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$ASSET"
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 180 --max-filesize "$RAW_SIZE" "$url" -o held/public-redownload.AppImage
+          echo "$RAW_SHA  held/public-redownload.AppImage"|sha256sum -c -
+          test "$(stat -c %s held/public-redownload.AppImage)" = "$RAW_SIZE"
+          test "$(gh api "$base/git/ref/tags/$TAG" --jq .object.sha)" = "$HEAD"
+          snapshot after;cmp held/snap-before.json held/snap-after.json
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 180 --max-filesize "$PREVIOUS_SIZE" "https://github.com/$GITHUB_REPOSITORY/releases/download/$PREVIOUS_TAG/$ASSET" -o held/old-after.AppImage
+          echo "$PREVIOUS_SHA  held/old-after.AppImage"|sha256sum -c -
+          echo "PASS exact public nonlatest unsigned current Linux native replacement and unchanged old asset/all releases: $url"
