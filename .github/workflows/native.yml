@@ -1,18 +1,13 @@
-name: Native platform builds
+# Historical native/mobile and Electron developmental artifacts, not current
+# SUR distribution. Routine signed content must never trigger a native build.
+name: Legacy native development artifacts (explicit manual only)
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'native/**'
-      - 'public/**'
-      - 'scripts/catalog.py'
-      - 'scripts/check-data.mjs'
-      - 'scripts/vendor.mjs'
-      - 'scripts/build-anatomy.mjs'
-      - 'scripts/anatomy-engine.mjs'
-      - 'scripts/version-shell.mjs'
-      - '.github/workflows/native.yml'
   workflow_dispatch:
+    inputs:
+      legacyDevelopmentArtifacts:
+        description: 'Build historical development artifacts only (not public releases or current native lineage)'
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -20,6 +15,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   assets:
+    if: github.repository == 'marcusdhaynes/MeTABolic' && github.ref == 'refs/heads/main' && inputs.legacyDevelopmentArtifacts == true
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -36,7 +32,7 @@ jobs:
       - run: node scripts/version-shell.mjs public
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: metabolic-web-assets
+          name: legacy-development-metabolic-web-assets
           path: public
           retention-days: 5
   desktop:
@@ -68,7 +64,7 @@ jobs:
         run: node --input-type=module -e "import {spawn} from 'node:child_process'; const p=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:'18888'}}); try { for(let i=0;i<50;i++){try{const r=await fetch('http://localhost:18888');if(r.ok && (await r.text()).includes('MeTABolic'))process.exitCode=0;else throw Error('Invalid shell');break}catch{if(i===49)throw Error('Server startup failed');await new Promise(r=>setTimeout(r,100))}} } finally {p.kill()}"
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
-          name: metabolic-web-assets
+          name: legacy-development-metabolic-web-assets
           path: native/desktop/public
       - name: Install pinned direct dependencies
         working-directory: native/desktop
@@ -84,7 +80,7 @@ jobs:
         run: tar -czf MeTABolic-${{ matrix.name }}.tar.gz -C dist .
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: MeTABolic-${{ matrix.name }}
+          name: legacy-development-MeTABolic-${{ matrix.name }}
           path: native/desktop/MeTABolic-${{ matrix.name }}.tar.gz
           if-no-files-found: error
   android:
@@ -109,7 +105,7 @@ jobs:
             native/mobile/maven-central.init.gradle
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
-          name: metabolic-web-assets
+          name: legacy-development-metabolic-web-assets
           path: native/mobile/public
       - working-directory: native/mobile
         run: npm install --no-audit --no-fund && npx cap add android && python3 permissions.py android && npx cap sync android
@@ -142,7 +138,7 @@ jobs:
           done
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: MeTABolic-Android-debug
+          name: legacy-development-MeTABolic-Android-debug
           path: native/mobile/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
   ios:
@@ -158,7 +154,7 @@ jobs:
           node-version: '24'
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
-          name: metabolic-web-assets
+          name: legacy-development-metabolic-web-assets
           path: native/mobile/public
       - working-directory: native/mobile
         run: npm install --no-audit --no-fund && npx cap add ios && python3 permissions.py ios && npx cap sync ios
@@ -168,6 +164,6 @@ jobs:
         run: tar -czf MeTABolic-iOS-simulator.tar.gz -C build/Build/Products/Debug-iphonesimulator App.app
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: MeTABolic-iOS-simulator
+          name: legacy-development-MeTABolic-iOS-simulator
           path: native/mobile/MeTABolic-iOS-simulator.tar.gz
           if-no-files-found: error

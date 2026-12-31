@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "appId": "metabolic",
+  "repository": "marcusdhaynes/MeTABolic",
+  "factory": {
+    "releaseId": "metabolic-8958004233172233-1000402",
+    "buildNumber": 1000402,
+    "manifestSha256": "c92a6f9f12b691af362cfa606c9a234837c83364a3ab54138500bb096c8c395f",
+    "sourceSha": "1d7a31f7dc9d2e6dbcffde1f73e4da419c5249b4"
+  },
+  "platforms": {
+    "android": {
+      "sourceCommit": "4fc4eb3727a3ae3d9abf1534bb8c797696d8acbf",
+      "qualificationRef": "verify/metabolic-android-current-signed-factory",
+      "tag": "android-sur-v2-200443",
+      "package": "com.somniel.metabolic",
+      "versionCode": 200443,
+      "nativeSigned": true,
+      "certificateSha256": "324a91539cc282d682124b59cdb78e2a58e0be1552946a8d5ec2c073772db28e",
+      "releaseId": 504783092,
+      "assetId": 975317254,
+      "asset": "MeTABolic-Android-SUR.apk",
+      "bytes": 11579510,
+      "sha256": "8371138af50b426ebcd0c36b9fced9ecbd1cfc68612431ed81e92285c36e7626",
+      "proofs": [
+        {"run": 52874071772, "head": "7096a0cae2c352a1b3787b4d75512d822c18efe4", "jobs": [163686421470, 163687185583, 163687185569]},
+        {"run": 52880949269, "head": "4fc4eb3727a3ae3d9abf1534bb8c797696d8acbf", "jobs": [163709548797, 163710284724, 163710284797]},
+        {"run": 52882173191, "head": "8ce871556e4352a932daa5e21fe4765a24a6a386", "jobs": [163713318818]}
+      ]
+    },
+    "windows-x64": {
+      "sourceCommit": "28336124624bbe9f1935471f9ae27053ebf0441c",
+      "qualificationRef": "verify/metabolic-windows-current-factory",
+      "tag": "windows-sur-v2-current-1000402-2833612",
+      "nativeSigned": false,
+      "releaseId": 504801669,
+      "assetId": 975405611,
+      "asset": "MeTABolic-windows-x64-unsigned-portable.exe",
+      "bytes": 45063168,
+      "sha256": "fc8b36389ddbcbd262d66141486fdcfce2e3669ef00654f6c4ab25c3d09ca00c",
+      "proofs": [
+        {"run": 52879290378, "head": "57e8f6beea88c7e6e27c023a465fd02ca54e96d8", "jobs": [163709757067]},
+        {"run": 52883422644, "head": "28336124624bbe9f1935471f9ae27053ebf0441c", "jobs": [163717687562, 163720267237, 163720267239]},
+        {"run": 52884940362, "head": "ad4394100afa5771b83297c9646487190b9bb2f0", "jobs": [163722591756]}
+      ]
+    },
+    "linux-x64": {
+      "sourceCommit": "9428283b1be5c2943e18bbdf018ce2b3b5dc1338",
+      "qualificationRef": "verify/metabolic-linux-current-factory",
+      "tag": "linux-sur-v2-current-1000402-9428283",
+      "nativeSigned": false,
+      "releaseId": 504811849,
+      "assetId": 975456028,
+      "asset": "MeTABolic-linux-x86_64-unsigned.AppImage",
+      "bytes": 90163704,
+      "sha256": "273dd7247e6415bf6dfedef4105c8c81fdb87e8db60d3b06788df9307b39cd8e",
+      "proofs": [
+        {"run": 52882780742, "head": "8f951c6ee3e95c264bd91c181258ebbac3966b2d", "jobs": [163717568439]},
+        {"run": 52885055025, "head": "9428283b1be5c2943e18bbdf018ce2b3b5dc1338", "jobs": [163723237277, 163725610921, 163726554109]},
+        {"run": 52886528429, "head": "5a102ae203cd659adcda8dbece7417eb5abb99df", "jobs": [163727980182]}
+      ]
+    }
+  }
+}
