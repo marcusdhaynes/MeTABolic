@@ -83,10 +83,42 @@ assert ('name="metabolic-build" content="'+e['priorSource']+'"').encode() in (f[
 assert not ({x['sha256'] for x in e['missing']} & {x['sha256'] for x in e['priorFiles']})
 print('PASS exact genuine factory source, prior raw manifest and all installed prior object bytes, no missing object in factory')
 PY
-# Prior signed factory and actual user preference are seeded offline. Reopen
-# online, interrupt the native large object download midway, then reopen the
-# exact same app again. No seeded object/cache or network policy override.
+# Observe actual profile files read-only. This is a disposable synthetic
+# profile; log storage paths and the single synthetic preference, never journal
+# data. WebKitGTK may asynchronously flush the localStorage SQLite database.
+profile_diagnostic(){
+  python3 - "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_CONFIG_HOME" <<'PYPROFILE'
+import pathlib,sys,sqlite3,json
+for d in sys.argv[1:]:
+ root=pathlib.Path(d); print("Actual synthetic profile root",root,root.exists())
+ for p in root.rglob("*"):
+  if not p.is_file() or p.is_symlink() or not ("localstorage" in str(p).lower() or p.name.lower().endswith(".sqlite3")):continue
+  print("Actual storage file",p.relative_to(root),p.stat().st_size)
+  if p.name.endswith(("-wal","-shm","-journal")):continue
+  try:
+   db=sqlite3.connect(p.resolve().as_uri()+"?mode=ro",uri=True,timeout=.3)
+   for tbl in [r[0] for r in db.execute("select name from sqlite_master where type='table'")]:
+    # WebKit LocalStorage (ItemTable key,value) only.
+    if tbl!="ItemTable":continue
+    for (value,) in db.execute("select value from ItemTable where key='metabolic-v1'"):
+     vals=[value] if isinstance(value,str) else [value.decode(enc,errors="ignore") for enc in ("utf-8","utf-16-le","utf-16-be")]
+     for v in vals:
+      try:print("Persisted synthetic measurementSystem",json.loads(v).get("measurementSystem"));break
+      except Exception:continue
+   db.close()
+  except sqlite3.Error as e:print("Storage read diagnostic",type(e).__name__)
+PYPROFILE
+}
+profile_diagnostic
+# First close immediately as users may, reopen offline from the identical
+# profile to prove preference durability independently of transfer and crash.
 close
+profile_diagnostic
+launch offline
+offline_preference retain || { profile_diagnostic; cat /tmp/metabolic-genuine-linux-app.log; exit 1; }
+close
+# Only after a normal real reopen proved durable retention, permit network
+# and interrupt the native large object download. No cache/profile seeding.
 launch "$EXE"
 NATIVE_PID="$(xprop -id "$WID" _NET_WM_PID | awk '{print $NF}')"
 test "$NATIVE_PID" -gt 1
@@ -117,7 +149,7 @@ SAVED="$(stat -c %s "$PART")"; test "$SAVED" -lt "$LARGE_SIZE"
 echo "Actual partial signed object retained after forced close: $SAVED bytes"
 same_exe
 launch "$EXE"
-/usr/bin/python3 sur/desktop/verify-v2-linux-preference.py retain
+/usr/bin/python3 sur/desktop/verify-v2-linux-preference.py retain || { profile_diagnostic; cat /tmp/metabolic-genuine-linux-app.log; exit 1; }
 for i in $(seq 1 300); do
   if [ -f "$ROOT/check-outcome.json" ]; then
     result="$(jq -r .result "$ROOT/check-outcome.json")"; cap="$(jq -r .budget "$ROOT/check-outcome.json")"
