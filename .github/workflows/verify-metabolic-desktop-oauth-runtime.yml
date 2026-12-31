@@ -1,0 +1,145 @@
+name: HELD MeTABolic genuine packaged Windows/Linux OAuth runtime, not publishable
+on:
+  push:
+    branches: [verify/metabolic-desktop-oauth-runtime]
+permissions: {contents: read}
+env:
+  CONFIRMED_CONTENT_SOURCE: '44ee4be420edb5e4222a473e9fd2be7bdf4a47ec'
+  CONFIRMED_RELEASE_ID: 'metabolic-905650a5039c80ea-1000417'
+  CONFIRMED_MANIFEST_SHA: '3f1d3f2ca256fc78c418fbafd8f1a0889152dd8e08b56c8679962e7d45c6eb3d'
+jobs:
+  input:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with: {node-version: '24'}
+      - name: Require reviewed native base, only disposable runner fixtures, exact signed current content
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          native='b034a46525c7e4b151dba43004b4536292238d03'
+          assert subprocess.run(['git','merge-base','--is-ancestor',native,'HEAD']).returncode==0
+          expected={'.github/workflows/verify-metabolic-desktop-oauth-runtime.yml','sur/desktop/package-genuine-linux-appimage.sh','sur/desktop/qualification/desktop-evaluator.mjs','sur/desktop/qualification/webkit-eval-probe.c','sur/desktop/qualification/verify-desktop-oauth-runtime.mjs','sur/desktop/qualification/system-browser-fixture.mjs','sur/desktop/qualification/verify-desktop-profile.mjs','sur/desktop/qualification/verify-desktop-oauth-windows.ps1','sur/desktop/qualification/verify-desktop-oauth-linux.sh'}
+          actual=set(subprocess.check_output(['git','diff','--name-only',native,'HEAD'],text=True).splitlines());assert actual==expected,(actual,expected)
+          PY
+          node sur/tools/prepare-current-native-factory.mjs "$CONFIRMED_RELEASE_ID" "$CONFIRMED_MANIFEST_SHA" "$CONFIRMED_CONTENT_SOURCE"
+          tar -czf sur/dist/sur-bundle.tar.gz -C sur/dist/bundle .
+          mkdir -p held/windows/previous held/windows/new held/linux/previous held/linux/new
+          cp sur/dist/bundle/bundled-release.json held/windows/new/
+          cp sur/dist/bundle/bundled-release.json held/linux/new/
+          curl -fsSL --retry 3 --max-time 180 --max-filesize 45063168 https://github.com/marcusdhaynes/MeTABolic/releases/download/windows-sur-v2-current-1000402-2833612/MeTABolic-windows-x64-unsigned-portable.exe -o held/windows/previous/MeTABolic.exe
+          curl -fsSL --retry 3 --max-time 180 --max-filesize 90163704 https://github.com/marcusdhaynes/MeTABolic/releases/download/linux-sur-v2-current-1000402-9428283/MeTABolic-linux-x86_64-unsigned.AppImage -o held/linux/previous/MeTABolic.AppImage
+          echo 'fc8b36389ddbcbd262d66141486fdcfce2e3669ef00654f6c4ab25c3d09ca00c  held/windows/previous/MeTABolic.exe'|sha256sum -c -
+          echo '273dd7247e6415bf6dfedef4105c8c81fdb87e8db60d3b06788df9307b39cd8e  held/linux/previous/MeTABolic.AppImage'|sha256sum -c -
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: exact-verified-signed-oauth-factory, path: sur/dist/sur-bundle.tar.gz, if-no-files-found: error}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: exact-public-windows-predecessor, path: held/windows, if-no-files-found: error}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: exact-public-linux-predecessor, path: held/linux, if-no-files-found: error}
+  build:
+    needs: input
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with: {node-version: '24'}
+      - uses: actions/download-artifact@v4
+        with: {name: exact-verified-signed-oauth-factory, path: sur/dist}
+      - name: Exact native production compilation (held binary only)
+        shell: bash
+        run: |
+          bash sur/desktop/build-desktop.sh
+          cargo test --release --manifest-path sur/desktop-tauri/src-tauri/Cargo.toml -- --nocapture
+      - name: Windows held PE package
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $p='sur/desktop/dist/MeTABolic-windows-x64-unsigned-portable.exe'
+          if((Get-AuthenticodeSignature $p).Status -ne 'NotSigned'){throw 'Unexpected native signature'}
+          mkdir held
+          Copy-Item $p held/
+          $j=@{source=$env:GITHUB_SHA;sha256=(Get-FileHash $p -Algorithm SHA256).Hash.ToLowerInvariant();size=(Get-Item $p).Length}
+          $j|ConvertTo-Json|Set-Content -Encoding utf8 held/package.json
+      - name: Linux exact standalone AppImage + separately compiled non-shipping probe
+        if: runner.os == 'Linux'
+        run: |
+          mkdir exact held fixture
+          cp sur/desktop/dist/MeTABolic-linux-x64-unsigned-portable exact/
+          export EXPECTED="$(sha256sum exact/MeTABolic-linux-x64-unsigned-portable|cut -d' ' -f1)"
+          bash sur/desktop/package-genuine-linux-appimage.sh
+          cp "$RUNNER_TEMP/metabolic-appimage-only/MeTABolic-linux-x86_64-unsigned.AppImage" held/
+          # No test code linked to the production binary. This separate
+          # observer uses standard WebKit APIs only on disposable runner.
+          cc -shared -fPIC -O2 $(pkg-config --cflags webkit2gtk-4.1) sur/desktop/qualification/webkit-eval-probe.c -o fixture/webkit-eval-probe.so -ldl
+          python3 - <<'PY'
+          import pathlib,hashlib,json,os
+          x=pathlib.Path('held/MeTABolic-linux-x86_64-unsigned.AppImage')
+          (pathlib.Path('held/package.json')).write_text(json.dumps({'source':os.environ['GITHUB_SHA'],'sha256':hashlib.sha256(x.read_bytes()).hexdigest(),'size':x.stat().st_size,'nativeSha':os.environ['EXPECTED']}))
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: "exact-desktop-held-${{ runner.os }}", path: held, if-no-files-found: error}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: runner.os == 'Linux'
+        with: {name: disposable-webkit-test-observer-NOT-A-PRODUCT, path: fixture/webkit-eval-probe.so, if-no-files-found: error}
+  actual:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with: {node-version: '24'}
+      - uses: actions/download-artifact@v4
+        with: {name: "exact-desktop-held-${{ runner.os }}", path: held/new}
+      - uses: actions/download-artifact@v4
+        if: runner.os == 'Linux'
+        with: {name: disposable-webkit-test-observer-NOT-A-PRODUCT, path: held/new}
+      - uses: actions/download-artifact@v4
+        if: runner.os == 'Windows'
+        with: {name: exact-public-windows-predecessor, path: held}
+      - uses: actions/download-artifact@v4
+        if: runner.os == 'Linux'
+        with: {name: exact-public-linux-predecessor, path: held}
+      - name: Verify exact held package bytes and install external genuine browser (test only)
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import pathlib,hashlib,json,os
+          p=pathlib.Path('held/new')
+          meta=json.loads((p/'package.json').read_text(encoding='utf-8-sig'));assert meta['source']==os.environ['GITHUB_SHA']
+          binary=next(x for x in p.iterdir() if x.suffix in ('.exe','.AppImage'));assert binary.stat().st_size==meta['size'];assert hashlib.sha256(binary.read_bytes()).hexdigest()==meta['sha256']
+          PY
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1
+          npx playwright install chromium
+      - name: Real actual Windows predecessor, offline migration and native ACL/loopback/security
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./sur/desktop/qualification/verify-desktop-oauth-windows.ps1
+      - name: Real fresh Linux AppImage runtime prerequisites (do not install system WebKitGTK)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb openbox xdotool jq iproute2 dbus-x11 x11-utils xdg-utils desktop-file-utils python3-pyatspi at-spi2-core libfuse2t64 libegl1 libgl1 libgles2 gstreamer1.0-plugins-base libegl-mesa0 libgl1-mesa-dri libgbm1 libdrm2 libglx-mesa0 libglx0 libopengl0 libxkbcommon0 libwayland-client0
+          if dpkg-query -W libwebkit2gtk-4.1-0; then echo 'Unexpected system WebKitGTK'; exit 1; fi
+          IMG="$PWD/held/new/MeTABolic-linux-x86_64-unsigned.AppImage";chmod +x "$IMG" held/previous/MeTABolic.AppImage
+          inspect="$RUNNER_TEMP/metabolic-oauth-inspect";mkdir "$inspect";(cd "$inspect";"$IMG" --appimage-extract >/dev/null)
+          echo "$(jq -r .nativeSha held/new/package.json)  $inspect/squashfs-root/usr/bin/metabolic-sur"|sha256sum -c -
+          rm -rf "$inspect"
+      - name: Real actual Linux bundled WebKitGTK, prior profile, signed migration and hostile raw IPC
+        if: runner.os == 'Linux'
+        run: dbus-run-session -- xvfb-run -a bash sur/desktop/qualification/verify-desktop-oauth-linux.sh
