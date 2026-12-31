@@ -1,0 +1,159 @@
+name: One-time exact audited MeTABolic current signed Android publication
+on:
+  push:
+    branches: [verify/metabolic-publish-final-native-200443]
+    paths: ['.github/workflows/publish-metabolic-final-native-200443.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: metabolic-android-final-200443
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'marcusdhaynes/MeTABolic' && github.ref == 'refs/heads/verify/metabolic-publish-final-native-200443'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: android-sur-v2-200443
+      VERSION: '200443'
+      ASSET: MeTABolic-Android-SUR.apk
+      RAW_SHA: 8371138af50b426ebcd0c36b9fced9ecbd1cfc68612431ed81e92285c36e7626
+      RAW_SIZE: '11579510'
+      CERT_SHA: 324a91539cc282d682124b59cdb78e2a58e0be1552946a8d5ec2c073772db28e
+      QUALIFIED_HEAD: 4fc4eb3727a3ae3d9abf1534bb8c797696d8acbf
+      FACTORY_RUN: '52880949269'
+      FACTORY_BUILD_JOB: '163709548797'
+      FACTORY_34_JOB: '163710284724'
+      FACTORY_36_JOB: '163710284797'
+      ARTIFACT_ID: '18295211351'
+      ZIP_SHA: 63d1deaee2834928a4bc41fa7b0841e33cc88ff530df90e6b2d7db712aa24a90
+      ZIP_SIZE: '11283871'
+      CURRENT_CONTENT: metabolic-8958004233172233-1000402
+      CURRENT_MANIFEST_SHA: c92a6f9f12b691af362cfa606c9a234837c83364a3ab54138500bb096c8c395f
+      CURRENT_SOURCE: 1d7a31f7dc9d2e6dbcffde1f73e4da419c5249b4
+    steps:
+      - name: Independently verify exact final artifact, all factory and runtime Android acceptance
+        run: |
+          set -euo pipefail
+          mkdir -p held
+          base="repos/$GITHUB_REPOSITORY"
+          run() {
+            gh api "$base/actions/runs/$1" > "held/run-$1.json"
+            jq -e --argjson id "$1" --arg head "$2" '.id==$id and .head_sha==$head and .event=="push" and .status=="completed" and .conclusion=="success"' "held/run-$1.json"
+          }
+          job() {
+            gh api "$base/actions/jobs/$1" > "held/job-$1.json"
+            jq -e --argjson id "$1" --argjson rid "$2" --arg step "$3" '.id==$id and .run_id==$rid and .status=="completed" and .conclusion=="success" and ([.steps[]|select(.name==$step and .conclusion=="success")]|length)==1' "held/job-$1.json"
+          }
+          run 52874071772 7096a0cae2c352a1b3787b4d75512d822c18efe4
+          job 163686421470 52874071772 'Verify every exact APK factory byte and monotonic existing identity'
+          job 163687185583 52874071772 'Actual exact signed APK upgrades and metered unplugged interrupted-download recovery'
+          job 163687185569 52874071772 'Actual exact signed APK upgrades and metered unplugged interrupted-download recovery'
+          run "$FACTORY_RUN" "$QUALIFIED_HEAD"
+          job "$FACTORY_BUILD_JOB" "$FACTORY_RUN" 'Verify every exact APK factory byte and monotonic existing identity'
+          for id in "$FACTORY_34_JOB" "$FACTORY_36_JOB"; do
+            job "$id" "$FACTORY_RUN" 'Actual exact current-factory same-signer upgrades from 200435 factory and committed historical slot, offline retained data'
+          done
+          test "$FACTORY_34_JOB" != "$FACTORY_36_JOB"
+          gh api "$base/actions/artifacts/$ARTIFACT_ID" > held/artifact.json
+          jq -e --argjson id "$ARTIFACT_ID" --argjson rid "$FACTORY_RUN" --arg head "$QUALIFIED_HEAD" --argjson size "$ZIP_SIZE" --arg digest "sha256:$ZIP_SHA" '.id==$id and .name=="MeTABolic-current-signed-factory-UNQUALIFIED-held" and .workflow_run.id==$rid and .workflow_run.head_sha==$head and .size_in_bytes==$size and .digest==$digest and .expired==false' held/artifact.json
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize "$ZIP_SIZE" --header "Authorization: Bearer $GH_TOKEN" --header 'Accept: application/vnd.github+json' "https://api.github.com/$base/actions/artifacts/$ARTIFACT_ID/zip" --output held/original.zip
+          python3 - <<'PY'
+          import os,pathlib,hashlib,zipfile,stat
+          p=pathlib.Path('held');sha=lambda b:hashlib.sha256(b).hexdigest(); b=(p/'original.zip').read_bytes()
+          assert len(b)==int(os.environ['ZIP_SIZE']) and sha(b)==os.environ['ZIP_SHA']
+          with zipfile.ZipFile(p/'original.zip') as z:
+              xs=z.infolist();assert len(xs)==1 and xs[0].filename=='app-release.apk' and not xs[0].is_dir() and not stat.S_ISLNK(xs[0].external_attr>>16) and xs[0].file_size==int(os.environ['RAW_SIZE'])
+              apk=z.read(xs[0])
+          assert len(apk)==int(os.environ['RAW_SIZE']) and sha(apk)==os.environ['RAW_SHA']
+          (p/os.environ['ASSET']).write_bytes(apk)
+          print('PASS exact independently re-downloaded immutable qualified APK')
+          PY
+          bin="$ANDROID_HOME/build-tools/35.0.0"
+          test -x "$bin/apksigner" || "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
+          "$bin/apksigner" verify --verbose --print-certs "held/$ASSET" > held/signers.txt
+          grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' held/signers.txt
+          grep -F 'Verified using v3 scheme (APK Signature Scheme v3): true' held/signers.txt
+          grep -iF "certificate SHA-256 digest: $CERT_SHA" held/signers.txt
+          "$bin/aapt" dump badging "held/$ASSET" > held/badging.txt
+          grep -F "package: name='com.somniel.metabolic' versionCode='$VERSION'" held/badging.txt
+          curl -fsS --retry 3 --max-time 30 https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.json -o held/manifest.json
+          curl -fsS --retry 3 --max-time 30 https://marcusdhaynes.github.io/MeTABolic/index.html -o held/live.html
+          python3 - <<'PY'
+          import os,pathlib,hashlib,zipfile,json,base64
+          p=pathlib.Path('held');sha=lambda b:hashlib.sha256(b).hexdigest();raw=(p/'manifest.json').read_bytes()
+          assert sha(raw)==os.environ['CURRENT_MANIFEST_SHA'];m=json.loads(raw)
+          assert m['releaseId']==os.environ['CURRENT_CONTENT'] and m['signature']['keyId']=='metabolic-sur-2026-1' and m['rollout']['percent']==100
+          sig=m.pop('signature');assert sig['algorithm']=='ecdsa-p256-sha256'
+          (p/'payload.json').write_text(json.dumps(m,sort_keys=True,separators=(',',':'),ensure_ascii=False))
+          (p/'signature.der').write_bytes(base64.b64decode(sig['value'],validate=True))
+          (p/'public.der').write_bytes(base64.b64decode('MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXV8TJ1SgOPkgouYQIo69wVa5W88suuSOtl/JAbCqVMMJ3yrAzGnSF+K/ZuZAk4fWzHRdHD63zQ/jhatnwZpb+Q=='))
+          assert sha((p/'public.der').read_bytes())=='c89c840d0abe2292058531e725476758aae704fef5d182365213091e362483aa'
+          with zipfile.ZipFile(p/os.environ['ASSET']) as z:
+              entries=[n for n in z.namelist() if n.startswith('assets/www/') and not n.endswith('/')]
+              assert len(entries)==len(set(entries)) and set(entries)=={'assets/www/'+f['path'] for f in m['files']}
+              for f in m['files']:
+                  b=z.read('assets/www/'+f['path']);assert sha(b)==f['sha256'] and len(b)==f['sizeBytes']
+              html=z.read('assets/www/index.html')
+              assert html==(p/'live.html').read_bytes() and ('name="metabolic-build" content="'+os.environ['CURRENT_SOURCE']+'"').encode() in html
+              assert sha(z.read('assets/www/anatomy-surface.glb'))=='ce9859de013c2ee9713dbe3158275208b57be1b4ff31957eca87195b991c0ab1'
+          PY
+          openssl pkey -pubin -inform DER -in held/public.der -out held/public.pem
+          openssl dgst -sha256 -verify held/public.pem -signature held/signature.der held/payload.json
+      - name: Publish only absent exact tag as verified nonlatest single APK
+        run: |
+          set -euo pipefail
+          base="repos/$GITHUB_REPOSITORY"
+          # Refuse any mutation if tag already exists or absence uncertain.
+          if gh api --include "$base/git/ref/tags/$TAG" > held/tag-absence.txt 2>&1; then echo 'Tag exists; refuse overwrite'; exit 1; fi
+          grep -Eq 'HTTP/[^ ]+ 404|HTTP 404' held/tag-absence.txt
+          gh api --paginate "$base/releases?per_page=100" --jq ".[] | select(.tag_name==\"$TAG\") | .id" > held/release-collision.txt
+          test ! -s held/release-collision.txt
+          snapshot(){
+            gh api "$base/releases/latest" > "held/latest-$1.json"
+            gh api --paginate "$base/releases?per_page=100" --jq '.[]' > "held/releases-$1.jsonl"
+            python3 - "$1" <<'PY'
+          import pathlib,json,os,sys
+          p=pathlib.Path('held');s=sys.argv[1];latest=json.loads((p/f'latest-{s}.json').read_text())
+          rows=[json.loads(x) for x in (p/f'releases-{s}.jsonl').read_text().splitlines() if x.strip()]
+          fields=['id','tag_name','target_commitish','name','body','draft','prerelease']
+          af=['id','name','label','size','digest','state','browser_download_url']
+          prior=[{**{k:r.get(k) for k in fields},'assets':sorted([{k:a.get(k) for k in af} for a in r['assets']],key=lambda a:a['id'])} for r in rows if r['tag_name']!=os.environ['TAG']]
+          d={'latest':{k:latest.get(k) for k in fields},'releases':sorted(prior,key=lambda r:r['id'])}
+          (p/f'snapshot-{s}.json').write_text(json.dumps(d,sort_keys=True))
+          PY
+          }
+          snapshot before
+          cat > held/notes.txt <<NOTES
+          Same permanent package/certificate, versionCode $VERSION. Install directly over the existing MeTABolic APK, never uninstall; exact current signed content $CURRENT_CONTENT is embedded. No ordinary content size, metered or charging eligibility cap; actual resumable signed transfer and offline restart/data-retention passed on Android 14 and 16. Original 3D model and content preserved. Google and Telegram fixes are the exact signed deployed source $CURRENT_SOURCE (official account login remains subject to provider consent). Physical devices are not tested.
+          SHA-256: $RAW_SHA
+          Native runtime acceptance: https://github.com/$GITHUB_REPOSITORY/actions/runs/52874071772
+          Exact current signed factory acceptance: https://github.com/$GITHUB_REPOSITORY/actions/runs/$FACTORY_RUN
+          NOTES
+          gh api --method POST "$base/releases" -f tag_name="$TAG" -f target_commitish="$QUALIFIED_HEAD" -f name="MeTABolic Android SUR v2 ($VERSION)" -F draft=true -F prerelease=false -f make_latest=false -f body="$(cat held/notes.txt)" > held/draft.json
+          rid=$(jq -er --arg tag "$TAG" --arg head "$QUALIFIED_HEAD" 'select(.draft==true and .tag_name==$tag and .target_commitish==$head and (.assets|length)==0)|.id' held/draft.json)
+          gh release upload "$TAG" "held/$ASSET" --repo "$GITHUB_REPOSITORY"
+          gh api "$base/releases/$rid" > held/draft-uploaded.json
+          aid=$(jq -er --arg name "$ASSET" --argjson size "$RAW_SIZE" --arg digest "sha256:$RAW_SHA" 'select(.draft==true and (.assets|length)==1 and .assets[0].name==$name and .assets[0].size==$size and .assets[0].state=="uploaded" and (.assets[0].digest==null or .assets[0].digest==$digest))|.assets[0].id' held/draft-uploaded.json)
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize "$RAW_SIZE" --header "Authorization: Bearer $GH_TOKEN" --header 'Accept: application/octet-stream' "https://api.github.com/$base/releases/assets/$aid" --output held/draft-redownload.apk
+          test "$(stat -c %s held/draft-redownload.apk)" = "$RAW_SIZE"
+          echo "$RAW_SHA  held/draft-redownload.apk" | sha256sum -c -
+          snapshot prepublish
+          cmp held/snapshot-before.json held/snapshot-prepublish.json
+          gh api --method PATCH "$base/releases/$rid" -F draft=false -f make_latest=false > held/published.json
+          jq -e --arg tag "$TAG" --arg name "$ASSET" --argjson size "$RAW_SIZE" --argjson aid "$aid" '.draft==false and .prerelease==false and .tag_name==$tag and (.assets|length)==1 and .assets[0].name==$name and .assets[0].size==$size and .assets[0].id==$aid' held/published.json
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$ASSET"
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize "$RAW_SIZE" "$url" -o held/public-redownload.apk
+          test "$(stat -c %s held/public-redownload.apk)" = "$RAW_SIZE"
+          echo "$RAW_SHA  held/public-redownload.apk" | sha256sum -c -
+          test "$(gh api "$base/git/ref/tags/$TAG" --jq .object.sha)" = "$QUALIFIED_HEAD"
+          snapshot after
+          cmp held/snapshot-before.json held/snapshot-after.json
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 11571318 "https://github.com/$GITHUB_REPOSITORY/releases/download/android-sur-v2-200435/MeTABolic-Android-SUR.apk" -o held/previous.apk
+          echo '713f47417c134d05a778b7140615386fede4a357fde28717c9da0229479c726e  held/previous.apk' | sha256sum -c -
+          echo "PASS exact public verified same-signer replacement with all prior release metadata and prior APK unchanged: $url"
