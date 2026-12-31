@@ -114,11 +114,11 @@ impl Runtime {
         let Some(store)=&self.store else{return false};
         let Ok(mut s)=store.lock() else{return false};
         if self.health_done.swap(true,Ordering::AcqRel){return false}
-        if s.commit(&self.boot.id).is_ok(){true}else{let _=s.rollback(&self.boot.id);false}
+        if s.commit(&self.boot.id,self.boot.attempt).is_ok(){true}else{let _=s.rollback(&self.boot.id,self.boot.attempt);false}
     }
     fn rollback_if_unhealthy(&self){
        if !self.boot.provisional||self.health_done.load(Ordering::Acquire){return}
-       if let Some(store)=&self.store { if let Ok(mut s)=store.lock(){if !self.health_done.swap(true,Ordering::AcqRel){let _=s.rollback(&self.boot.id);}}}
+       if let Some(store)=&self.store { if let Ok(mut s)=store.lock(){if !self.health_done.swap(true,Ordering::AcqRel){let _=s.rollback(&self.boot.id,self.boot.attempt);}}}
     }
 }
 

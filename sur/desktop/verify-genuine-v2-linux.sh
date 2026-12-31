@@ -109,6 +109,22 @@ close
 # App-only isolated network namespace, identical runner UID and profile,
 # no host network changes and only after online native staging.
 
+# Start the real verified pending release offline and abruptly close its
+# first boot before the native health nonce is acknowledged.
+offline >/tmp/metabolic-genuine-linux-app.log 2>&1 & APP=$!
+CUT=0
+for i in $(seq 1 2400); do
+  if jq -e --arg r "$TARGET" '.pending.id==$r and .pending.attempts==1' "$ROOT/state.json" >/dev/null; then
+    native="$(pgrep -u "$USER" -x metabolic-sur || true)"
+    if [[ "$native" =~ ^[0-9]+$ ]] && [[ "$(readlink "/proc/$native/exe")" == */usr/bin/metabolic-sur ]]; then
+      kill -KILL "$native"; wait "$APP" || true; APP=''; CUT=1; break
+    fi
+  fi
+  sleep 0.025
+done
+test "$CUT" = 1
+jq -e --arg r "$TARGET" '.pending.id==$r and .pending.attempts==1' "$ROOT/state.json"
+echo 'Actual first pending verified launch interrupted; exact signed slot retained for bounded retry'
 launch offline
 /usr/bin/python3 sur/desktop/verify-v2-linux-preference.py retain
 for i in $(seq 1 60); do
