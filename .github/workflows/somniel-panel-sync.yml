@@ -1,0 +1,313 @@
+name: Synchronize current canonical Somniel Login presentation
+on:
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/somniel-panel-sync.yml'
+      - 'scripts/sync-somniel-panel.py'
+      - 'docs/somniel-panel.lock.json'
+      - 'test/somniel-panel-sync.test.py'
+      - 'public/somniel-panel.mjs'
+permissions: {contents: read}
+concurrency:
+  group: metabolic-canonical-panel-sync
+  cancel-in-progress: false
+jobs:
+  detect:
+    if: github.repository == 'marcusdhaynes/MeTABolic' && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {contents: read, actions: read}
+    outputs:
+      drift: ${{ steps.detect.outputs.drift }}
+      source: ${{ steps.detect.outputs.source }}
+      digest: ${{ steps.detect.outputs.digest }}
+      base: ${{ steps.detect.outputs.base }}
+      lock_digest: ${{ steps.detect.outputs.lock_digest }}
+      recover_head: ${{ steps.detect.outputs.recover_head }}
+      recover_branch: ${{ steps.detect.outputs.recover_branch }}
+      recover_run: ${{ steps.detect.outputs.recover_run }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {persist-credentials: false, fetch-depth: 2}
+      - name: Validate exact current owner source and compatible visual-only changes
+        id: detect
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 test/somniel-panel-sync.test.py
+          python3 scripts/sync-somniel-panel.py --verify-local
+          # A PR can qualify the implementation and actual canonical source,
+          # but may NEVER publish, recover or take a production action.
+          if test "$GITHUB_EVENT_NAME" = pull_request; then
+            python3 scripts/sync-somniel-panel.py --apply
+            git diff --quiet || { echo 'Canonical source changed during review; refresh the candidate'; exit 1; }
+            echo drift=false >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Recover ONLY a known exact sync candidate whose ordinary main
+          # release was never dispatched (e.g. runner death just after FF).
+          parent=$(git show -s --format=%P HEAD)
+          source=$(jq -er .commit docs/somniel-panel.lock.json)
+          if test "$(git show -s --format=%s HEAD)" = "Synchronize compatible canonical Somniel Login visual $source"; then
+            [[ "$parent" =~ ^[a-f0-9]{40}$ ]]
+            test "$(git diff --name-only "$parent" HEAD | sort | tr '\n' ' ')" = 'docs/somniel-panel.lock.json public/somniel-panel.mjs '
+            prior_branch="sync/canonical-panel-${source:0:12}-${parent:0:12}"
+            normal=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=main&head_sha=$GITHUB_SHA" --jq '[.workflow_runs[] | select(.head_sha == "'"$GITHUB_SHA"'" and .head_branch=="main")]|length')
+              if test "$normal" = 0; then
+                remote=$(git ls-remote origin "refs/heads/$prior_branch" | cut -f1)
+                test "$remote" = "$GITHUB_SHA" || { echo 'Missing exact retained sync candidate; hold'; exit 1; }
+                prior_run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=$prior_branch&event=workflow_dispatch&head_sha=$GITHUB_SHA" --jq '[.workflow_runs[] | select(.head_sha == "'"$GITHUB_SHA"'" and .conclusion=="success")][0].id // empty')
+                test -n "$prior_run"
+                gh api "repos/$GITHUB_REPOSITORY/actions/runs/$prior_run/jobs" --jq '[.jobs[] | select(.name=="browser" and .conclusion=="success")]|length' | grep -qx 1
+                printf 'drift=false\nrecover_head=%s\nrecover_branch=%s\nrecover_run=%s\nbase=%s\nsource=%s\ndigest=%s\nlock_digest=%s\n' "$GITHUB_SHA" "$prior_branch" "$prior_run" "$parent" "$source" "$(sha256sum public/somniel-panel.mjs | cut -d ' ' -f1)" "$(sha256sum docs/somniel-panel.lock.json | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+          fi
+          python3 scripts/sync-somniel-panel.py --apply
+          if git diff --quiet; then echo drift=false >> "$GITHUB_OUTPUT"; exit 0; fi
+          test "$(git diff --name-only | sort | tr '\n' ' ')" = 'docs/somniel-panel.lock.json public/somniel-panel.mjs '
+          echo drift=true >> "$GITHUB_OUTPUT"
+          echo "source=$(jq -er .commit docs/somniel-panel.lock.json)" >> "$GITHUB_OUTPUT"
+          echo "digest=$(sha256sum public/somniel-panel.mjs | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "lock_digest=$(sha256sum docs/somniel-panel.lock.json | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "base=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+  qualify:
+    if: github.ref == 'refs/heads/main' && needs.detect.outputs.drift == 'true'
+    needs: detect
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    permissions: {contents: read}
+    outputs:
+      source: ${{ steps.qualified.outputs.source }}
+      digest: ${{ steps.qualified.outputs.digest }}
+      base: ${{ steps.qualified.outputs.base }}
+      lock_digest: ${{ steps.qualified.outputs.lock_digest }}
+    env:
+      SOURCE: ${{ needs.detect.outputs.source }}
+      DIGEST: ${{ needs.detect.outputs.digest }}
+      LOCK_DIGEST: ${{ needs.detect.outputs.lock_digest }}
+      BASE: ${{ needs.detect.outputs.base }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {ref: main, fetch-depth: 1, persist-credentials: false}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with: {node-version: '24'}
+      - name: Recreate identical candidate on unchanged main; deny pending publication
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$BASE"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$BASE"
+          python3 scripts/sync-somniel-panel.py --apply
+          test "$(jq -er .commit docs/somniel-panel.lock.json)" = "$SOURCE"
+          test "$(sha256sum public/somniel-panel.mjs | cut -d ' ' -f1)" = "$DIGEST"
+          test "$(sha256sum docs/somniel-panel.lock.json | cut -d ' ' -f1)" = "$LOCK_DIGEST"
+          test "$(git diff --name-only | sort | tr '\n' ' ')" = 'docs/somniel-panel.lock.json public/somniel-panel.mjs '
+          python3 scripts/sync-somniel-panel.py --verify-local
+          npm run check
+          npm test
+      - name: Qualify exact app login presentation and provider flows
+        run: |
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1
+          npx playwright install --with-deps chromium
+          node scripts/somniel-browser-qualification.mjs
+      - name: Record exact read-only qualification result
+        id: qualified
+        run: |
+          set -euo pipefail
+          test "$(sha256sum public/somniel-panel.mjs | cut -d ' ' -f1)" = "$DIGEST"
+          test "$(sha256sum docs/somniel-panel.lock.json | cut -d ' ' -f1)" = "$LOCK_DIGEST"
+          test "$(jq -er .commit docs/somniel-panel.lock.json)" = "$SOURCE"
+          test "$(git diff --name-only | sort | tr '\n' ' ')" = 'docs/somniel-panel.lock.json public/somniel-panel.mjs '
+          printf 'source=%s\ndigest=%s\nlock_digest=%s\nbase=%s\n' "$SOURCE" "$DIGEST" "$LOCK_DIGEST" "$BASE" >> "$GITHUB_OUTPUT"
+  publish-qualified:
+    if: github.ref == 'refs/heads/main' && needs.qualify.result == 'success' && needs.qualify.outputs.source != ''
+    needs: [detect, qualify]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    permissions:
+      contents: write
+      actions: write
+    env:
+      SOURCE: ${{ needs.qualify.outputs.source }}
+      DIGEST: ${{ needs.qualify.outputs.digest }}
+      LOCK_DIGEST: ${{ needs.qualify.outputs.lock_digest }}
+      BASE: ${{ needs.qualify.outputs.base }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {ref: main, fetch-depth: 1}
+      - name: Recreate exact qualified data-only candidate; no npm or candidate execution
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$BASE"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$BASE"
+          python3 scripts/sync-somniel-panel.py --apply
+          test "$(jq -er .commit docs/somniel-panel.lock.json)" = "$SOURCE"
+          test "$(sha256sum public/somniel-panel.mjs | cut -d ' ' -f1)" = "$DIGEST"
+          test "$(sha256sum docs/somniel-panel.lock.json | cut -d ' ' -f1)" = "$LOCK_DIGEST"
+          test "$(git diff --name-only | sort | tr '\n' ' ')" = 'docs/somniel-panel.lock.json public/somniel-panel.mjs '
+      - name: Create bounded candidate, run existing full qualification and publish using atomic non-force base lease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$BASE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=main&per_page=20" --jq '[.workflow_runs[] | select(.status != "completed")] | length')" = 0
+          for history in sur-content-history sur-content-history-v2; do
+            if test -n "$(git ls-remote origin "refs/heads/$history")"; then
+              git fetch --depth 1 origin "refs/heads/$history"
+              if git cat-file -e FETCH_HEAD:pending.json 2>/dev/null; then echo 'Pending SUR publication; hold'; exit 1; fi
+            fi
+          done
+          branch="sync/canonical-panel-${SOURCE:0:12}-${BASE:0:12}"
+          git config user.name 'MeTABolic panel sync'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$branch"
+          git add docs/somniel-panel.lock.json public/somniel-panel.mjs
+          git commit -m "Synchronize compatible canonical Somniel Login visual $SOURCE"
+          head=$(git rev-parse HEAD)
+          # Reuse a transiently interrupted candidate ONLY if the exact tree
+          # and base match. Never overwrite branches or force-push any ref.
+          remote=$(git ls-remote origin "refs/heads/$branch" | cut -f1)
+          if test -n "$remote"; then
+            git fetch --depth 2 origin "refs/heads/$branch"
+            test "$(git rev-parse FETCH_HEAD)" = "$remote"
+            test "$(git rev-parse FETCH_HEAD^{tree})" = "$(git rev-parse HEAD^{tree})"
+            test "$(git rev-parse FETCH_HEAD^)" = "$BASE"
+            head="$remote"
+          else
+            git push origin "HEAD:refs/heads/$branch"
+          fi
+          # GITHUB_TOKEN-triggered pushes/PRs do not necessarily trigger Actions.
+          # Run the existing full qualification explicitly on the held branch.
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=$branch&event=workflow_dispatch&head_sha=$head" --jq '[.workflow_runs[] | select(.head_sha == "'"$head"'")][0].id // empty')
+          if test -z "$run"; then gh workflow run release.yml --ref "$branch"; fi
+          for attempt in $(seq 1 30); do
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=$branch&event=workflow_dispatch&head_sha=$head" --jq '[.workflow_runs[] | select(.head_sha == "'"$head"'")][0].id // empty')
+            if test -n "$run"; then break; fi
+            sleep 5
+          done
+          test -n "$run"
+          gh run watch "$run" --exit-status
+          # Production-only catalog/package/Pages gates intentionally skip
+          # on held branches; they remain mandatory on normal main.
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" --jq '([.jobs[] | select(.name=="browser" and .conclusion=="success")]|length)' | grep -qx 1
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" --jq '([.jobs[] | select((.name=="live-catalog" or .name=="package" or .name=="deploy") and .conclusion!="skipped")]|length)' | grep -qx 0
+          # New owner visual or rollback while the job was running means hold.
+          python3 scripts/sync-somniel-panel.py --apply
+          test "$(sha256sum public/somniel-panel.mjs | cut -d ' ' -f1)" = "$DIGEST"
+          test "$(sha256sum docs/somniel-panel.lock.json | cut -d ' ' -f1)" = "$LOCK_DIGEST"
+          test "$(jq -er .commit docs/somniel-panel.lock.json)" = "$SOURCE"
+          git diff --quiet
+          # Ensure no simultaneous app release or unresolved signed pointer transaction.
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$BASE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=main&per_page=20" --jq '[.workflow_runs[] | select(.status != "completed")] | length')" = 0
+          for history in sur-content-history sur-content-history-v2; do
+            if test -n "$(git ls-remote origin "refs/heads/$history")"; then
+              git fetch --depth 1 origin "refs/heads/$history"
+              if git cat-file -e FETCH_HEAD:pending.json 2>/dev/null; then echo 'Pending SUR publication; hold'; exit 1; fi
+            fi
+          done
+          # Existing owner rules must explicitly allow an ordinary non-force
+          # fast-forward and prohibit non-FF. Unknown/stricter effective rules
+          # hold the qualified candidate; never bypass protection.
+          rules=$(gh api "repos/$GITHUB_REPOSITORY/rules/branches/main" 2>/dev/null || true)
+          branch_policy=$(gh api "repos/$GITHUB_REPOSITORY/branches/main" 2>/dev/null || true)
+          if ! jq -e 'type=="array" and ([.[].type]|unique|sort)==["deletion","non_fast_forward"]' <<<"$rules" >/dev/null ||
+             ! jq -e '.protected == true and .protection.enabled == false and (.protection.required_status_checks.contexts|length)==0' <<<"$branch_policy" >/dev/null; then
+            echo "Qualified candidate retained for policy review: $branch; existing full qualification run $run" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          # Exact remote candidate has only the observed main as parent. The
+          # server's non-fast-forward protection is the atomic base lease.
+          git fetch --depth 2 origin "refs/heads/$branch"
+          test "$(git rev-parse FETCH_HEAD)" = "$head"
+          test "$(git show -s --format=%P FETCH_HEAD)" = "$BASE"
+          test "$(git rev-parse FETCH_HEAD^{tree})" = "$(git rev-parse HEAD^{tree})"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$BASE"
+          git push origin "$head:refs/heads/main"
+          merged="$head"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$merged"
+          # The same protected existing normal production release workflow is
+          # explicitly dispatched; no alternate or manual signing path.
+          for attempt in 1 2 3; do
+            test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$merged"
+            existing=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=main&head_sha=$merged" --jq '[.workflow_runs[] | select(.head_sha == "'"$merged"'" and .head_branch=="main")][0].id // empty')
+            if test -n "$existing"; then echo "Exact normal release admitted: $existing"; exit 0; fi
+            if gh workflow run release.yml --ref main; then
+              for wait in $(seq 1 20); do
+                test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$merged"
+                launched=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=main&head_sha=$merged" --jq '[.workflow_runs[] | select(.head_sha == "'"$merged"'" and .head_branch=="main")][0].id // empty')
+                if test -n "$launched"; then echo "Exact normal release admitted: $launched"; exit 0; fi
+                sleep 5
+              done
+              echo 'Normal dispatch response accepted but exact run not observed; hold for recovery'
+              exit 1
+            fi
+            sleep 10
+          done
+          echo 'Exact fast-forward complete but normal release dispatch failed; report recovery required'
+          exit 1
+
+  recover-qualified-release:
+    if: github.ref == 'refs/heads/main' && needs.detect.outputs.recover_head != ''
+    needs: detect
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      contents: read
+      actions: write
+    env:
+      HEAD_SHA: ${{ needs.detect.outputs.recover_head }}
+      CANDIDATE_BRANCH: ${{ needs.detect.outputs.recover_branch }}
+      QUALIFIED_RUN: ${{ needs.detect.outputs.recover_run }}
+      BASE: ${{ needs.detect.outputs.base }}
+      SOURCE: ${{ needs.detect.outputs.source }}
+      DIGEST: ${{ needs.detect.outputs.digest }}
+      LOCK_DIGEST: ${{ needs.detect.outputs.lock_digest }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {ref: main, fetch-depth: 2, persist-credentials: false}
+      - name: Verify exact already-qualified source and recover a never-dispatched normal release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          test "$(git show -s --format=%P HEAD)" = "$BASE"
+          test "$(git show -s --format=%s HEAD)" = "Synchronize compatible canonical Somniel Login visual $SOURCE"
+          test "$CANDIDATE_BRANCH" = "sync/canonical-panel-${SOURCE:0:12}-${BASE:0:12}"
+          test "$(git ls-remote origin "refs/heads/$CANDIDATE_BRANCH" | cut -f1)" = "$HEAD_SHA"
+          test "$(git diff --name-only "$BASE" HEAD | sort | tr '\n' ' ')" = 'docs/somniel-panel.lock.json public/somniel-panel.mjs '
+          test "$(sha256sum public/somniel-panel.mjs | cut -d ' ' -f1)" = "$DIGEST"
+          test "$(sha256sum docs/somniel-panel.lock.json | cut -d ' ' -f1)" = "$LOCK_DIGEST"
+          python3 scripts/sync-somniel-panel.py --verify-local
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QUALIFIED_RUN" | jq -e --arg head "$HEAD_SHA" --arg branch "$CANDIDATE_BRANCH" '.head_sha==$head and .head_branch==$branch and .event=="workflow_dispatch" and .path==".github/workflows/release.yml" and .conclusion=="success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QUALIFIED_RUN/jobs" --jq '[.jobs[] | select(.name=="browser" and .conclusion=="success")]|length' | grep -qx 1
+          rules=$(gh api "repos/$GITHUB_REPOSITORY/rules/branches/main")
+          branch_policy=$(gh api "repos/$GITHUB_REPOSITORY/branches/main")
+          jq -e 'type=="array" and ([.[].type]|unique|sort)==["deletion","non_fast_forward"]' <<<"$rules" >/dev/null
+          jq -e '.protected == true and .protection.enabled == false and (.protection.required_status_checks.contexts|length)==0' <<<"$branch_policy" >/dev/null
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=main&per_page=20" --jq '[.workflow_runs[] | select(.status != "completed")] | length')" = 0
+          for history in sur-content-history sur-content-history-v2; do
+            if test -n "$(git ls-remote origin "refs/heads/$history")"; then
+              git fetch --depth 1 origin "refs/heads/$history"
+              if git cat-file -e FETCH_HEAD:pending.json 2>/dev/null; then echo 'Pending SUR publication; hold'; exit 1; fi
+            fi
+          done
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$HEAD_SHA"
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=main&head_sha=$HEAD_SHA" --jq '[.workflow_runs[] | select(.head_sha == "'"$HEAD_SHA"'" and .head_branch=="main")]|length')
+          if test "$existing" != 0; then echo 'Exact main run already exists; no recovery dispatch'; exit 0; fi
+          gh workflow run release.yml --ref main
+          for wait in $(seq 1 20); do
+            test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$HEAD_SHA"
+            recovered=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=main&head_sha=$HEAD_SHA" --jq '[.workflow_runs[] | select(.head_sha == "'"$HEAD_SHA"'" and .head_branch=="main")][0].id // empty')
+            if test -n "$recovered"; then echo "Recovered exact normal release: $recovered"; exit 0; fi
+            sleep 5
+          done
+          echo 'Recovery dispatch accepted but exact source run not observed; hold'
+          exit 1
