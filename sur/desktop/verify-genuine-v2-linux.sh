@@ -25,6 +25,7 @@ if command -v nmcli; then nmcli -t -f GENERAL.STATE,GENERAL.METERED device show 
 for p in /sys/class/power_supply/*; do if [ -d "$p" ]; then printf 'power source %s ' "$(basename "$p")"; cat "$p/type" "$p/online" 2>/dev/null || true; fi; done
 openbox >/tmp/metabolic-genuine-linux-wm.log 2>&1 & WM=$!
 APP=''
+OFFLINE_BUS="$RUNNER_TEMP/metabolic-offline-test-bus"
 cleanup(){ if [ -n "$APP" ]; then kill "$APP" 2>/dev/null || true; fi; kill "$WM" 2>/dev/null || true; }
 trap cleanup EXIT
 launch(){ "$@" >/tmp/metabolic-genuine-linux-app.log 2>&1 & APP=$!
@@ -40,13 +41,26 @@ same_exe(){ test "$(stat -c %s "$EXE")" = "$EXE_BYTES"; printf '%s  %s\n' "$EXE_
 close(){ xdotool windowclose "$WID"; for i in $(seq 1 20); do if ! kill -0 "$APP" 2>/dev/null; then wait "$APP"; APP=''; same_exe; return; fi; sleep 1; done; cat /tmp/metabolic-genuine-linux-app.log; echo 'App failed normal close'; exit 1; }
 # All prior bytes live only in the embedded signed factory, no pre-seeding
 # of a native slot, object cache, or browser user data.
-offline(){ sudo --preserve-env=DISPLAY,XAUTHORITY,XDG_DATA_HOME,XDG_CACHE_HOME,XDG_CONFIG_HOME,WEBKIT_DISABLE_DMABUF_RENDERER,LIBGL_ALWAYS_SOFTWARE,GDK_BACKEND,DBUS_SESSION_BUS_ADDRESS,GTK_ACCESSIBILITY,NO_AT_BRIDGE,APPIMAGE_EXTRACT_AND_RUN unshare --net -- bash -c 'ip link set lo up; test -z "$(ip route)"; echo "App-only isolated namespace with no external route"; exec runuser -u "$1" -- "$2"' _ "$USER" "$EXE"; }
+offline(){
+  rm -f "$OFFLINE_BUS"
+  sudo --preserve-env=DISPLAY,XAUTHORITY,XDG_DATA_HOME,XDG_CACHE_HOME,XDG_CONFIG_HOME,WEBKIT_DISABLE_DMABUF_RENDERER,LIBGL_ALWAYS_SOFTWARE,GDK_BACKEND,GTK_ACCESSIBILITY,NO_AT_BRIDGE,APPIMAGE_EXTRACT_AND_RUN unshare --net -- bash -c 'ip link set lo up; test -z "$(ip route)"; echo "App-only isolated namespace with no external route"; exec runuser -u "$1" -- dbus-run-session -- bash -c '''printf "%s\n" "$DBUS_SESSION_BUS_ADDRESS" > "$1"; exec "$2"''' _ "$3" "$2"' _ "$USER" "$EXE" "$OFFLINE_BUS"
+}
+offline_preference(){
+  local pid
+  pid="$(xprop -id "$WID" _NET_WM_PID | awk '{print $NF}')"
+  test "$pid" -gt 1 && test -s "$OFFLINE_BUS"
+  # The WebKit accessibility service and its client share the app's actual
+  # network namespace and own D-Bus, not a host abstract IPC socket.
+  sudo nsenter -t "$pid" --net -- ip route | tee "$RUNNER_TEMP/metabolic-offline-route.txt"
+  test ! -s "$RUNNER_TEMP/metabolic-offline-route.txt"
+  sudo nsenter -t "$pid" --net -- runuser -u "$USER" -- env DBUS_SESSION_BUS_ADDRESS="$(cat "$OFFLINE_BUS")" XDG_DATA_HOME="$XDG_DATA_HOME" GTK_ACCESSIBILITY=1 NO_AT_BRIDGE=0 /usr/bin/python3 "$PWD/sur/desktop/verify-v2-linux-preference.py" "$1"
+}
 launch offline
 NATIVE_PID="$(xprop -id "$WID" _NET_WM_PID | awk '{print $NF}')"
 test "$NATIVE_PID" -gt 1
 grep -E '(/tmp/\.mount_|/tmp/appimage_extracted_|/tmp/appimage_extracted)[^ ]*/usr/lib/.*libwebkit2gtk-4\.1' "/proc/$NATIVE_PID/maps" >/dev/null
 echo 'Actual AppImage-bundled WebKitGTK mapped in native process'
-/usr/bin/python3 sur/desktop/verify-v2-linux-preference.py seed || { cat /tmp/metabolic-genuine-linux-app.log; xwininfo -root -tree; exit 1; }
+offline_preference seed || { cat /tmp/metabolic-genuine-linux-app.log; xwininfo -root -tree; exit 1; }
 INSTALL="$(jq -r .install_id "$ROOT/state.json")"; test -n "$INSTALL" && test "$INSTALL" != null
 jq -e --argjson b "$(jq .priorBuild "$E")" '.current==null and .floor==$b' "$ROOT/state.json" >/dev/null
 python3 - "$ROOT" "$E" <<'PY'
@@ -138,7 +152,7 @@ test "$CUT" = 1
 jq -e --arg r "$TARGET" '.pending.id==$r and .pending.attempts==1' "$ROOT/state.json"
 echo 'Actual first pending verified launch interrupted; exact signed slot retained for bounded retry'
 launch offline
-/usr/bin/python3 sur/desktop/verify-v2-linux-preference.py retain
+offline_preference retain
 for i in $(seq 1 60); do
  if jq -e --arg r "$TARGET" --arg i "$INSTALL" --argjson b "$(jq .targetBuild "$E")" '.current==$r and .pending==null and .floor==$b and .install_id==$i' "$ROOT/state.json" >/dev/null; then break; fi
  sleep 1
@@ -146,7 +160,7 @@ done
 jq -e --arg r "$TARGET" --arg i "$INSTALL" --argjson b "$(jq .targetBuild "$E")" '.current==$r and .pending==null and .floor==$b and .install_id==$i' "$ROOT/state.json"
 close
 launch offline
-/usr/bin/python3 sur/desktop/verify-v2-linux-preference.py retain
+offline_preference retain
 jq -e --arg r "$TARGET" --arg i "$INSTALL" '.current==$r and .pending==null and .install_id==$i' "$ROOT/state.json"
 close
 echo "PASS actual standalone Linux AppImage genuine cold missing-object delta $DELTA B, signed target $TARGET health-committed and twice reopened offline; native UI measurement preference retained, install identity unchanged; same AppImage SHA $EXE_SHA ($EXE_BYTES B); no cache injection, reinstall or policy override"
