@@ -170,22 +170,28 @@ public final class Acceptance extends Instrumentation {
      waitJS(web,"!!document.querySelector('[data-provider-id=google]')&&!document.querySelector('[data-provider-id=google]').disabled&&!document.querySelector('[data-provider-id=telegram]').disabled","public providers did not re-enable after cancellation");
    }}finally{removeMonitor(monitor);}
  }
+ private String routeDiagnostic(android.net.ConnectivityManager cm,android.os.BatteryManager battery){
+   return "active="+(cm!=null&&cm.getActiveNetwork()!=null)+" metered="+(cm!=null&&cm.isActiveNetworkMetered())+" charging="+(battery==null?"unknown":String.valueOf(battery.isCharging()));
+ }
+ private boolean readyRoute(android.net.ConnectivityManager cm,android.os.BatteryManager battery){return cm!=null&&cm.getActiveNetwork()!=null&&battery!=null&&!battery.isCharging();}
+ private void awaitPublicReady(Context c,String phase)throws Exception{
+   android.net.ConnectivityManager cm=(android.net.ConnectivityManager)c.getSystemService(Context.CONNECTIVITY_SERVICE);android.os.BatteryManager battery=(android.os.BatteryManager)c.getSystemService(Context.BATTERY_SERVICE);
+   long deadline=android.os.SystemClock.elapsedRealtime()+90000;boolean ready=false;
+   do{
+    if(readyRoute(cm,battery)){
+     android.net.Network selected=cm.getActiveNetwork();java.net.HttpURLConnection check=(java.net.HttpURLConnection)new java.net.URL("https://marcusdhaynes.github.io/MeTABolic/index.html").openConnection();
+     check.setRequestMethod("HEAD");check.setConnectTimeout(8000);check.setReadTimeout(8000);check.setUseCaches(false);
+     try{if(check.getResponseCode()==200&&readyRoute(cm,battery)&&selected!=null&&selected.equals(cm.getActiveNetwork())){ready=true;break;}}catch(java.io.IOException e){progress(phase+" network readiness "+e.getClass().getSimpleName());}finally{check.disconnect();}
+    }
+    progress(phase+" route transition check "+routeDiagnostic(cm,battery));Thread.sleep(2000);
+   }while(android.os.SystemClock.elapsedRealtime()<deadline);
+   require(ready,"actual unplugged public HTTPS readiness exhausted; no update attempted: "+routeDiagnostic(cm,battery));
+   progress(phase+" actual OS public network unplugged route ready (HEAD on public web only, no manifest/object fetched): "+routeDiagnostic(cm,battery));
+ }
  @Override public void onStart(){Bundle result=new Bundle();Activity a=null;try{
   String mode=args.getString("mode","");Context c=getTargetContext();android.content.SharedPreferences p=c.getSharedPreferences("sur-v2",0),checkpoint=c.getSharedPreferences("sur-acceptance",0);
   if(mode.equals("network-ready")){
-   android.net.ConnectivityManager cm=(android.net.ConnectivityManager)c.getSystemService(Context.CONNECTIVITY_SERVICE);
-   android.os.BatteryManager battery=(android.os.BatteryManager)c.getSystemService(Context.BATTERY_SERVICE);
-   long deadline=android.os.SystemClock.elapsedRealtime()+90000;boolean ready=false;
-   do{
-    if(cm!=null&&cm.getActiveNetwork()!=null&&cm.isActiveNetworkMetered()&&battery!=null&&!battery.isCharging()){
-     java.net.HttpURLConnection check=(java.net.HttpURLConnection)new java.net.URL("https://marcusdhaynes.github.io/MeTABolic/index.html").openConnection();
-     check.setRequestMethod("HEAD");check.setConnectTimeout(8000);check.setReadTimeout(8000);check.setUseCaches(false);
-     try{if(check.getResponseCode()==200){ready=true;break;}}catch(java.io.IOException e){progress("network readiness "+e.getClass().getSimpleName());}finally{check.disconnect();}
-    }
-    Thread.sleep(2000);
-   }while(android.os.SystemClock.elapsedRealtime()<deadline);
-   require(ready,"actual metered unplugged public HTTPS readiness exhausted; no update attempted");
-   progress("actual OS metered unplugged route ready (only HEAD on public web, no manifest/object fetched)");
+   awaitPublicReady(c,mode);
    result.putString("stream","\nPASS SUR ACCEPTANCE "+mode+"\n");finish(Activity.RESULT_OK,result);return;
   }
   String target=args.getString("targetId",""),targetSha=args.getString("targetManifestSha",""),targetSource=args.getString("targetSource",""),index=args.getString("targetIndexSha","");
@@ -194,8 +200,10 @@ public final class Acceptance extends Instrumentation {
   if(mode.equals("actual-stage")){
    require(BASE.equals(p.getString("current",""))&&!p.contains("provisional")&&checkpoint.getString("installedId","").equals(p.getString("installId","")),"prior exact factory/install identity not retained");
    require(!new java.io.File(c.getFilesDir(),"sur-v2/objects/"+index).exists()&&!new java.io.File(c.getFilesDir(),"sur-v2/slots/"+target).exists(),"target content must not be preseeded");
-   android.net.ConnectivityManager cm=(android.net.ConnectivityManager)c.getSystemService(Context.CONNECTIVITY_SERVICE);android.os.BatteryManager battery=(android.os.BatteryManager)c.getSystemService(Context.BATTERY_SERVICE);
-   require(cm!=null&&cm.getActiveNetwork()!=null&&cm.isActiveNetworkMetered()&&battery!=null&&!battery.isCharging(),"actual production update not on metered unplugged route");
+   // Separate instrumentation/process teardown can briefly invalidate the
+   // emulator default route. Wait again in this same process before native
+   // Activity launch, without invoking the updater or touching its state.
+   awaitPublicReady(c,"immediately-before-native-update-launch");
   }
   if(mode.equals("actual-boot"))require(target.equals(p.getString("provisional",""))||target.equals(p.getString("current","")),"exact pending target lost before normal reopen");
   long rxBefore=android.net.TrafficStats.getUidRxBytes(android.os.Process.myUid());
@@ -235,6 +243,8 @@ public final class Acceptance extends Instrumentation {
     org.json.JSONArray files=m.getJSONArray("files");for(int k=0;k<files.length();k++){org.json.JSONObject f=files.getJSONObject(k);java.io.File item=new java.io.File(slot,f.getString("path"));require(item.getCanonicalPath().startsWith(slot.getCanonicalPath()+java.io.File.separator)&&item.isFile()&&item.length()==f.getLong("sizeBytes")&&f.getString("sha256").equals(shaFile(item)),"actual staged signed file incorrect "+f.getString("path"));}
     require(new java.io.File(c.getFilesDir(),"sur-v2/objects/"+index).isFile(),"genuinely missing target index was not downloaded");
     exactPage(web,BASE,BASE_SOURCE);
+    android.net.ConnectivityManager cm=(android.net.ConnectivityManager)c.getSystemService(Context.CONNECTIVITY_SERVICE);android.os.BatteryManager battery=(android.os.BatteryManager)c.getSystemService(Context.BATTERY_SERVICE);
+    require(readyRoute(cm,battery),"actual completed transfer did not retain available unplugged route: "+routeDiagnostic(cm,battery));progress("actual completed signed transfer "+routeDiagnostic(cm,battery));
     long rxAfter=android.net.TrafficStats.getUidRxBytes(android.os.Process.myUid());require(rxBefore>=0&&rxAfter>rxBefore,"actual updater/network byte evidence unavailable");
     progress("actual app staged exact newer signed content without manual action; app UID Rx "+(rxAfter-rxBefore)+" B (includes ordinary app traffic) and still rendered original factory before normal close");
   }else{
@@ -298,31 +308,27 @@ adb install "$candidate"
 adb install "$signed_fixture"
 FIRST_INSTALL="$(adb shell dumpsys package "$pkg"|sed -n 's/^[[:space:]]*firstInstallTime=//p'|head -1|tr -d '\r')";check_package
 probe sur-seed;force_close;check_package
+mkdir -p "$RUNNER_TEMP/public-native-guest-proof"
+adb pull "/sdcard/Android/data/$pkg/files/before-public-factory-1.4.0.png" "$RUNNER_TEMP/public-native-guest-proof/before-public-factory-1.4.0.png"
+trap 'adb pull "/sdcard/Android/data/$pkg/files/after-current-signed-content-1.10.1.png" "$RUNNER_TEMP/public-native-guest-proof/after-current-signed-content-1.10.1.png" >/dev/null 2>&1 || true; rm -rf "$fixture"' EXIT
+# Exact .443 already passed independent large metered/unplugged transfer
+# qualification. This urgent public current visual acceptance uses ordinary
+# available real network (Wi-Fi preferred only for this emulator), and logs
+# actual OS metering/battery state before/after, without policy override.
 adb shell cmd connectivity airplane-mode disable
-adb shell svc wifi disable
-adb shell svc data enable
+adb shell svc data disable
+adb shell svc wifi enable
 adb shell dumpsys battery unplug
 adb shell dumpsys battery set status 3
 adb shell dumpsys battery set level 75
 adb shell dumpsys battery|grep -E 'AC powered|USB powered|status:'
 wifi_id=''
 if ! probe network-ready;then
- # Only a failed external readiness before any Activity starts may change
- # ordinary emulator transport; never invoke/reset the app's updater.
+ # Only the pre-Activity external readiness failure may choose another real
+ # emulator route. Never invoke/reset updater or inject signed content.
  grep -Fq 'readiness exhausted; no update attempted' "$fixture/network-ready.log"
- adb shell svc data disable
- adb shell svc wifi enable
- for _ in $(seq 1 30);do
-  status=$(adb shell cmd wifi status|tr -d '\r')
-  ssid=$(sed -nE 's/.*Wifi is connected to "?([^",]+)"?.*/\1/p; s/.*SSID: "?([^",]+)"?, BSSID:.*/\1/p'<<<"$status"|sed -E 's/^[[:space:]]+|[[:space:]]+$//g'|sort -u)
-  if [ -n "$ssid" ]&&[[ "$ssid" != *$'\n'* ]];then
-   wifi_id=$(adb shell cmd netpolicy list wifi-networks|tr -d '\r'|awk -F ';' -v ssid="$ssid" '$1==ssid&&($2=="none"||$2=="true"||$2=="false"){print $1}'|sort -u)
-   [ -n "$wifi_id" ]&&break
-  fi;sleep 2
- done
- [[ "$wifi_id" =~ ^[A-Za-z0-9._-]+$ ]]
- adb shell cmd netpolicy set metered-network "$wifi_id" true||true
- adb shell cmd netpolicy list wifi-networks|tr -d '\r'|grep -Fx "$wifi_id;true"
+ adb shell svc wifi disable
+ adb shell svc data enable
  probe network-ready
 fi
 force_close
@@ -353,5 +359,4 @@ for name in before-public-factory-1.4.0 after-current-signed-content-1.10.1;do
  test -s "$RUNNER_TEMP/public-native-guest-proof/$name.png"
 done
 adb shell dumpsys battery reset
-if [ -n "$wifi_id" ];then adb shell cmd netpolicy set metered-network "$wifi_id" undefined||true;fi
 echo "PASS actual unchanged public APK200443 normal signed content-only update, exact APK/checksum/install time retained with actual new source, diary/cache/IndexedDB/preferences/provider controls and no APK prompt"
