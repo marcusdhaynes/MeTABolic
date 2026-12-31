@@ -108,13 +108,19 @@ try {
   $diagnostic=Join-Path $root 'check-outcome.json'
   if(Test-Path $diagnostic){
    $d=Get-Content -Raw $diagnostic|ConvertFrom-Json
-   Write-Host "Actual native outcome $($d.result), native selected budget $($d.budget) bytes, pinned missing body bytes $($e.delta)"
-   if($d.result -in @('background-cancelled','throttled','backoff','manifest-transport')){[void]$wshell.AppActivate($process.Id)}
+   Write-Host "Actual native outcome $($d.result), accepted catalog offset $($d.acceptedRanges.($large[0].sha256)), native selected budget $($d.budget) bytes, pinned missing body bytes $($e.delta)"
+   if($d.result -in @('background-cancelled','throttled','backoff','manifest-transport')){# do not steal focus during native debounce/retry
+   }
    elseif($d.result -ne 'staged'){throw "Native updater safely stopped: $($d.result), cap=$($d.budget); no policy override"}
   }
   if($s.pending -and $d -and $d.result -eq 'staged'){break}
  } until ((Get-Date)-gt $deadline)
- if($s.pending.id -ne $e.targetId -or $s.pending.booted -or $s.install_id -ne $install -or $d.result -ne 'staged' -or $d.resumedBytes -lt $saved){throw 'Exact current real content not staged under native policy'}
+ $offset=$d.acceptedRanges.($large[0].sha256)
+ if($s.pending.id -ne $e.targetId -or $s.pending.booted -or $s.install_id -ne $install -or $d.result -ne 'staged' -or $d.resumeRelease -ne $e.targetId -or $offset -lt $saved){
+  Write-Host "Exact stage result=$($d|ConvertTo-Json -Compress); pending=$($s.pending.id) booted=$($s.pending.booted) expected=$($e.targetId) accepted=$offset persisted=$saved"
+  throw 'Exact current real content not staged with verified acknowledged range offset'
+ }
+ Write-Host "Verified native server accepted exact persisted catalog offset $offset bytes (saved $saved) under target signed release"
  if(Test-Path -LiteralPath $part){throw 'Partial file not atomically promoted'}
  foreach($f in $e.missing){Assert-File (Join-Path $root ('objects\'+$f.sha256)) $f.sha256 $f.sizeBytes}
  $slot=Join-Path $root ('slots\'+$e.targetId)
