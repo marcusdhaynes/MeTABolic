@@ -1,7 +1,7 @@
 import os,sys,time,pyatspi
 def find(a,name):
  try:
-  if a.name==name and a.getRoleName()=="toggle button": return a
+  if a.name==name and a.getRoleName() in ("toggle button","push button","button","check box"): return a
   for c in a:
    result=find(c,name)
    if result is not None:return result
@@ -20,6 +20,14 @@ def wait_state(pred):
   r=read()
   if r and pred(r):return r
   time.sleep(1)
+ print("Real UI accessibility diagnostic",flush=True)
+ def dump(a,depth=0):
+  if depth>12:return
+  try:
+   print("  "*depth+str(a.getRoleName())+" "+repr(a.name)+" "+str(a.getState().getStates()),flush=True)
+   for c in a:dump(c,depth+1)
+  except Exception as e:print("accessibility read error",str(e),flush=True)
+ dump(pyatspi.Registry.getDesktop(0))
  raise RuntimeError("Real accessible food measurement preference did not expose requested selected state")
 marker=os.path.join(os.environ["XDG_DATA_HOME"],"synthetic-preference-expected")
 mode=sys.argv[1]

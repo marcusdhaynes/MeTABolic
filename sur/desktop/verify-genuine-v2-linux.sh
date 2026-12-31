@@ -21,7 +21,7 @@ PART="$ROOT/objects/$LARGE_DIGEST.partial"
 curl --fail --silent --show-error --max-time 30 --max-filesize 262144 https://marcusdhaynes.github.io/MeTABolic/sur-v2/stable.json --output "$RUNNER_TEMP/linux-pinned-live-manifest.json"
 printf '%s  %s\n' "$(jq -r .targetSha "$E")" "$RUNNER_TEMP/linux-pinned-live-manifest.json" | sha256sum -c -
 echo "Actual Linux network classification evidence (read-only):"
-if command -v nmcli; then nmcli -t -f GENERAL.STATE,GENERAL.METERED device show || true; else echo 'NetworkManager CLI unavailable; native Unknown cap'; fi
+if command -v nmcli; then nmcli -t -f GENERAL.STATE,GENERAL.METERED device show || true; else echo 'NetworkManager CLI unavailable; native Unknown network classification'; fi
 for p in /sys/class/power_supply/*; do if [ -d "$p" ]; then printf 'power source %s ' "$(basename "$p")"; cat "$p/type" "$p/online" 2>/dev/null || true; fi; done
 openbox >/tmp/metabolic-genuine-linux-wm.log 2>&1 & WM=$!
 APP=''
@@ -46,7 +46,7 @@ NATIVE_PID="$(xprop -id "$WID" _NET_WM_PID | awk '{print $NF}')"
 test "$NATIVE_PID" -gt 1
 grep -E '(/tmp/\.mount_|/tmp/appimage_extracted_|/tmp/appimage_extracted)[^ ]*/usr/lib/.*libwebkit2gtk-4\.1' "/proc/$NATIVE_PID/maps" >/dev/null
 echo 'Actual AppImage-bundled WebKitGTK mapped in native process'
-/usr/bin/python3 sur/desktop/verify-v2-linux-preference.py seed
+/usr/bin/python3 sur/desktop/verify-v2-linux-preference.py seed || { cat /tmp/metabolic-genuine-linux-app.log; xwininfo -root -tree; exit 1; }
 INSTALL="$(jq -r .install_id "$ROOT/state.json")"; test -n "$INSTALL" && test "$INSTALL" != null
 jq -e --argjson b "$(jq .priorBuild "$E")" '.current==null and .floor==$b' "$ROOT/state.json" >/dev/null
 python3 - "$ROOT" "$E" <<'PY'
@@ -68,7 +68,13 @@ launch "$EXE"
 NATIVE_PID="$(xprop -id "$WID" _NET_WM_PID | awk '{print $NF}')"
 test "$NATIVE_PID" -gt 1
 SAVED=0
+LAST=''
 for i in $(seq 1 6000); do
+  if [ -f "$ROOT/check-outcome.json" ]; then
+    result="$(jq -c '{result,resumedBytes,missingBytes}' "$ROOT/check-outcome.json" 2>/dev/null || true)"
+    if [ "$result" != "$LAST" ]; then echo "Actual native result: $result"; LAST="$result"; fi
+  fi
+  if [ -f "$ROOT/objects/$LARGE_DIGEST" ]; then echo 'Native completed exact large object before interruption'; break; fi
   if [ -f "$PART" ]; then
     SAVED="$(stat -c %s "$PART")"
     if [ "$SAVED" -ge 4194304 ] && [ "$SAVED" -lt "$LARGE_SIZE" ]; then
@@ -77,7 +83,13 @@ for i in $(seq 1 6000); do
   fi
   sleep 0.05
 done
-test -z "$APP"; test "$SAVED" -ge 4194304; test -f "$PART"
+if [ -n "$APP" ] || [ "$SAVED" -lt 4194304 ] || [ ! -f "$PART" ]; then
+  cat /tmp/metabolic-genuine-linux-app.log
+  if [ -f "$ROOT/check-outcome.json" ]; then cat "$ROOT/check-outcome.json"; fi
+  jq '{floor,pending,last_check,backoff_until}' "$ROOT/state.json"
+  ls -l "$ROOT/objects/" || true
+  echo 'Did not interrupt real large object transfer'; exit 1
+fi
 SAVED="$(stat -c %s "$PART")"; test "$SAVED" -lt "$LARGE_SIZE"
 echo "Actual partial signed object retained after forced close: $SAVED bytes"
 same_exe
