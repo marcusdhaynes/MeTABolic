@@ -13,7 +13,13 @@
     "width": 1200,
     "height": 800
    }
-  ]
+  ],
+  "withGlobalTauri": true,
+  "security": {
+   "capabilities": [
+    "desktop-oauth-main"
+   ]
+  }
  },
  "bundle": {
   "active": true,

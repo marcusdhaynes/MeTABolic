@@ -1,0 +1,18 @@
+{
+  "identifier": "desktop-oauth-main",
+  "description": "Only the local MeTABolic main signed view may request identity-only desktop authentication. No general shell/network/FS command.",
+  "local": true,
+  "windows": [
+    "main"
+  ],
+  "remote": {
+    "urls": [
+      "http://sur.localhost/index.html",
+      "https://sur.localhost/index.html",
+      "sur://localhost/index.html"
+    ]
+  },
+  "permissions": [
+    "allow-desktop-oauth"
+  ]
+}

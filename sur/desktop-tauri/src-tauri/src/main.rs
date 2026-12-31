@@ -7,6 +7,7 @@
 // factory-only native launch must not activate its unfinished desktop health path.
 mod sur;
 mod sur_v2;
+mod desktop_oauth;
 
 // Factory bundle embedded in the single portable binary: build-desktop.sh
 // packs sur/desktop-tauri/bundled/ into factory.tar before `tauri build`, so
@@ -87,6 +88,7 @@ struct Runtime {
     focus_seen: AtomicBool,
     health_started: AtomicBool,
     health_done: AtomicBool,
+    oauth: Arc<desktop_oauth::Broker>,
 }
 impl Runtime {
     // One user-visible native startup is independently eligible. On Windows
@@ -218,8 +220,18 @@ fn response(status: u16, mime: &str, data: Vec<u8>) -> tauri::http::Response<Vec
         .header("X-Content-Type-Options","nosniff").header("Cache-Control","no-store").body(data).unwrap()
 }
 
+#[tauri::command]
+fn desktop_oauth(window:tauri::WebviewWindow, runtime:tauri::State<'_,Arc<Runtime>>, request:desktop_oauth::Request)->Result<desktop_oauth::Reply,String>{
+    // The ACL permits only this main local view, and native URL validation
+    // adds a second precise boundary. No URL is supplied by JavaScript.
+    let url=window.url().map_err(|_|"Sign-in unavailable")?;
+    let local=(url.scheme()=="sur"&&url.host_str()==Some("localhost"))||(cfg!(windows)&&matches!(url.scheme(),"http"|"https")&&url.host_str()==Some("sur.localhost"));
+    if window.label()!="main"||!local||url.port().is_some()||!url.username().is_empty()||url.password().is_some()||url.path()!="/index.html"||url.query().is_some()||url.fragment().is_some_and(|f|!matches!(f,"today"|"progress"|"settings"|"schedule")){return Err("Untrusted sign-in origin".into())}
+    runtime.oauth.dispatch(request)
+}
 fn main() {
     tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![desktop_oauth])
         .setup(|app| {
             let root = app.path().app_data_dir()?.join("sur-v2-desktop");
             let (factory,factory_files) = extract_factory(&root)?;
@@ -228,7 +240,7 @@ fn main() {
             }
             let mut store=sur_v2::Store::open(root.clone(),factory.clone(),factory_files).map_err(std::io::Error::other)?;
             let boot=store.begin_boot().map_err(std::io::Error::other)?;
-            let runtime=Arc::new(Runtime{store:Some(Mutex::new(store)),boot,nonce:sur_v2::nonce().map_err(std::io::Error::other)?,generation:AtomicU64::new(0),checking:AtomicBool::new(false),startup_checked:AtomicBool::new(false),focus_seen:AtomicBool::new(false),health_started:AtomicBool::new(false),health_done:AtomicBool::new(false)});
+            let runtime=Arc::new(Runtime{store:Some(Mutex::new(store)),boot,nonce:sur_v2::nonce().map_err(std::io::Error::other)?,generation:AtomicU64::new(0),checking:AtomicBool::new(false),startup_checked:AtomicBool::new(false),focus_seen:AtomicBool::new(false),health_started:AtomicBool::new(false),health_done:AtomicBool::new(false),oauth:desktop_oauth::Broker::new().map_err(std::io::Error::other)?});
             // Detect a never-rendered provisional boot; rollback is durable
             // and takes effect only on the next boot, not mid-document.
             if runtime.boot.provisional{

@@ -1,0 +1,53 @@
+name: Held desktop identity-only OAuth native compile and protocol tests
+on:
+  push:
+    branches: [verify/metabolic-desktop-oauth-unit]
+permissions: {contents: read}
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with: {node-version: '24'}
+      - name: Require isolated desktop native scope only
+        shell: bash
+        run: |
+          python - <<'PY'
+          import subprocess
+          expected={'.github/workflows/verify-metabolic-desktop-oauth-unit.yml','sur/desktop-tauri/src-tauri/Cargo.toml','sur/desktop-tauri/src-tauri/build.rs','sur/desktop-tauri/src-tauri/src/main.rs','sur/desktop-tauri/src-tauri/src/desktop_oauth.rs','sur/desktop-tauri/src-tauri/tauri.conf.json','sur/desktop-tauri/src-tauri/capabilities/desktop-oauth-main.json'}
+          actual=set(subprocess.check_output(['git','diff','--name-only','28336124624bbe9f1935471f9ae27053ebf0441c','HEAD'],text=True).splitlines());assert actual==expected,(actual,expected)
+          PY
+      - name: Install only system WebKitGTK development dependencies
+        if: runner.os == 'Linux'
+        run: |
+          if ! pkg-config --exists webkit2gtk-4.1 javascriptcoregtk-4.1; then
+            sudo apt-get update
+            sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+          fi
+      - name: Prepare inert compile-only resource fixture (never a product or executable download)
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import base64
+          p=Path('sur/desktop-tauri');(p/'bundled').mkdir(exist_ok=True)
+          (p/'bundled'/'index.html').write_text('<!doctype html><title>Compile-only inert fixture</title>')
+          (p/'bundled'/'bundled-release.json').write_text('{}')
+          icons=p/'src-tauri'/'icons';(icons/'icon.png').write_bytes(base64.b64decode((icons/'icon.png.b64').read_text()))
+          PY
+          cd sur/desktop-tauri
+          npm install --no-audit --no-fund
+          npx tauri icon src-tauri/icons/icon.png
+      - name: Compile actual desktop native app, generated command ACL and protocol tests
+        shell: bash
+        run: |
+          rustc --version
+          cargo test --manifest-path sur/desktop-tauri/src-tauri/Cargo.toml desktop_oauth::tests -- --nocapture
+          echo 'HELD compile/unit only. No native artifact publication or app deployment.'
